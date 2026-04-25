@@ -6,8 +6,8 @@ export const requireFreeRule: Rule = {
   configKey: 'rules.requireFree',
   checkLine(line: LineMetadata, _config: vscode.WorkspaceConfiguration): LintResult[] {
     const results: LintResult[] = [];
-    
-    // Solo aplica a la primera línea
+
+    // Only applies to the first line
     if (line.index !== 0) return results;
 
     const firstLine = line.text.trim().toUpperCase();

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { LintResult, AutoFix, Rule, LineMetadata } from './types';
 import { isComment } from './helpers';
 
-// ── Reglas ────────────────────────────────────────────────────
+// Rules
 import { dateAsCharRule } from './rules/dateAsChar';
 import { timestampAsCharRule } from './rules/timestampAsChar';
 import { sqlDateFunctionsRule } from './rules/sqlDateFunctions';
@@ -15,12 +15,10 @@ import { indicatorLiteralRule } from './rules/indicatorLiteral';
 import { copyLibraryRule } from './rules/copyLibrary';
 import { sqlInjectionRule } from './rules/sqlInjection';
 
-// Re-exportar para uso externo si se necesita
+// Re-export for external use if needed
 export { LintResult, AutoFix };
 
-// ─────────────────────────────────────────────────────────────
-// Orquestador principal del linter RPG
-// ─────────────────────────────────────────────────────────────
+// Principal orchestrator of the RPG linter
 export class IntelliQA {
   private diagnosticCollection: vscode.DiagnosticCollection;
   private config!: vscode.WorkspaceConfiguration;
@@ -61,14 +59,14 @@ export class IntelliQA {
     const results: LintResult[] = [];
     const linesMetadata: LineMetadata[] = [];
 
-    // ── 1. Filtrar reglas activas y separar por tipo ───────────────
+    // 1. Filter active rules and separate by type
     const activeRules = this.allRules.filter(rule => this.config.get<boolean>(rule.configKey, true));
     if (activeRules.length === 0) return;
 
     const lineRules = activeRules.filter(r => r.checkLine);
     const documentRules = activeRules.filter(r => r.checkDocument);
 
-    // ── 2. Pre-calcular metadatos de las líneas (Pase único I) ──────
+    // 2. Pre-calculate line metadata (Single pass I)
     for (let i = 0; i < document.lineCount; i++) {
       const text = document.lineAt(i).text;
       linesMetadata.push({
@@ -79,14 +77,14 @@ export class IntelliQA {
       });
     }
 
-    // ── 3. Ejecutar reglas globales de documento ────────────────────
+    //  3. Run global document rules 
     for (const rule of documentRules) {
       if (rule.checkDocument) {
         results.push(...rule.checkDocument(linesMetadata, this.config));
       }
     }
 
-    // ── 4. Ejecutar reglas de línea (Pase único II) ──────────────────
+    //  4. Execute line-based rules (Single pass II)
     if (lineRules.length > 0) {
       for (const line of linesMetadata) {
         for (const rule of lineRules) {
@@ -97,7 +95,7 @@ export class IntelliQA {
       }
     }
 
-    // ── 5. Convertir a diagnósticos de VS Code ────────────────────
+    // 5. Convert to VS Code diagnostics
     const diagnostics: vscode.Diagnostic[] = results.map(result => {
       const range = new vscode.Range(
         new vscode.Position(result.line, result.column),
@@ -112,9 +110,7 @@ export class IntelliQA {
     this.diagnosticCollection.set(document.uri, diagnostics);
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // Aplicar correcciones automáticas disponibles
-  // ─────────────────────────────────────────────────────────────
+  // Apply available auto-fixes
   async applyAutoFixes(editor: vscode.TextEditor): Promise<void> {
     const document = editor.document;
     const fixable = Array.from(

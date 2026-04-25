@@ -1,8 +1,6 @@
 import * as vscode from 'vscode';
 
-// ─────────────────────────────────────────────────────────────
-// Tipos compartidos entre todas las reglas del linter
-// ─────────────────────────────────────────────────────────────
+// Shared types between all linter rules
 
 export interface AutoFix {
   label: string;

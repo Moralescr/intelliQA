@@ -9,10 +9,7 @@ export const copyLibraryRule: Rule = {
   configKey: 'rules.copyLibrary',
   checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration): LintResult[] {
     const results: LintResult[] = [];
-    
-    // Original implementation didn't check for comments, but we can keep it as is
-    // actually, /copy could be inside a comment block? No, it's a compiler directive.
-    
+
     const match = line.text.match(copyPattern);
     if (match) {
       const directive = match[1]; // copy o include

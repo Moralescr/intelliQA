@@ -15,7 +15,7 @@ export function activate(context: vscode.ExtensionContext) {
   linter = new IntelliQA(diagnosticCollection);
   reportProvider = new RpgReportProvider();
 
-  // Analizar al abrir un archivo RPG
+  // Analyze when RPG file is opened
   context.subscriptions.push(
     vscode.workspace.onDidOpenTextDocument((doc) => {
       if (isRpgFile(doc)) {
@@ -24,7 +24,7 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Analizar al guardar
+  // Analyze when RPG file is saved
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (isRpgFile(doc)) {
@@ -33,7 +33,7 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Analizar al cambiar contenido (con debounce)
+  // Analyze when content changes (with debounce)
   let debounceTimer: NodeJS.Timeout;
   context.subscriptions.push(
     vscode.workspace.onDidChangeTextDocument((event) => {
@@ -46,7 +46,7 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Comando: Analizar archivo actual
+  // Command: Analyze current RPG file
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.runAnalysis', () => {
       const editor = vscode.window.activeTextEditor;
@@ -59,7 +59,7 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Comando: Mostrar reporte
+  // Command: Show report
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.showReport', () => {
       const editor = vscode.window.activeTextEditor;
@@ -72,7 +72,7 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Comando: Aplicar correcciones automáticas
+  // Command: Apply auto fixes
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.fixAll', async () => {
       const editor = vscode.window.activeTextEditor;
@@ -83,14 +83,14 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Analizar archivos ya abiertos al activar la extensión
+  // Analyze already open RPG files when the extension is activated
   vscode.workspace.textDocuments.forEach((doc) => {
     if (isRpgFile(doc)) {
       linter.analyze(doc);
     }
   });
 
-  // Limpiar diagnósticos al cerrar archivo
+  // Clean up diagnostics when the RPG file is closed
   context.subscriptions.push(
     vscode.workspace.onDidCloseTextDocument((doc) => {
       diagnosticCollection.delete(doc.uri);

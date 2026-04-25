@@ -12,8 +12,8 @@ export const indicatorLiteralRule: Rule = {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.indicatorLiteral', 'warning'));
 
-    // ── PASADA 1: recolectar variables declaradas como IND ──────
-    const indicatorVars  = new Set<string>();
+    // Get variables declared as IND
+    const indicatorVars = new Set<string>();
 
     for (const line of lines) {
       if (line.isComment) continue;
@@ -23,18 +23,18 @@ export const indicatorLiteralRule: Rule = {
       }
     }
 
-    // Si no hay indicadores, no hay nada que reportar en la pasada 2
+    // if no indicators found, return results
     if (indicatorVars.size === 0) return results;
 
-    // ── PASADA 2: detectar asignaciones con '1' o '0' ──────────
+    // Get assignments with '1' or '0'
     for (const line of lines) {
       if (line.isComment) continue;
 
       let match;
       assignPattern.lastIndex = 0;
       while ((match = assignPattern.exec(line.text)) !== null) {
-        const varName   = match[1];
-        const literal   = match[2];
+        const varName = match[1];
+        const literal = match[2];
         const suggested = literal === '1' ? '*ON' : '*OFF';
 
         if (!indicatorVars.has(varName.toLowerCase())) continue;
