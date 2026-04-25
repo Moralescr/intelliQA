@@ -1,0 +1,302 @@
+{
+  "name": "intelliqa",
+  "displayName": "IntelliQA RPG Linter",
+  "description": "Revisión de estándares de código RPG ILE/Free para AS/400 e IBM i",
+  "version": "1.0.0",
+  "publisher": "rpg-tools",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "RPG",
+    "AS400",
+    "IBMi",
+    "ILE RPG",
+    "linter",
+    "code standards"
+  ],
+  "icon": "icon.png",
+  "activationEvents": [
+    "onLanguage:rpg",
+    "onLanguage:rpgle",
+    "onLanguage:plaintext"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "rpgle",
+        "aliases": [
+          "RPG ILE",
+          "RPGLE",
+          "RPG"
+        ],
+        "extensions": [
+          ".rpgle",
+          ".sqlrpgle",
+          ".rpg",
+          ".RPGLE",
+          ".SQLRPGLE"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "rpgle",
+        "scopeName": "source.rpgle",
+        "path": "./syntaxes/rpgle.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "intelliQA.runAnalysis",
+        "title": "RPG: Analizar estándares del archivo actual",
+        "icon": "$(search)"
+      },
+      {
+        "command": "intelliQA.showReport",
+        "title": "RPG: Mostrar reporte de análisis",
+        "icon": "$(report)"
+      },
+      {
+        "command": "intelliQA.fixAll",
+        "title": "RPG: Aplicar correcciones automáticas",
+        "icon": "$(wrench)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "intelliQA.runAnalysis",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|rpg|RPG)$/",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "intelliQA.runAnalysis",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|rpg|RPG)$/",
+          "group": "intelliQA"
+        },
+        {
+          "command": "intelliQA.fixAll",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|rpg|RPG)$/",
+          "group": "intelliQA"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "RPG AS/400 Linter",
+      "properties": {
+        "intelliQA.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Habilitar/deshabilitar el linter de RPG"
+        },
+        "intelliQA.severity.dateAsChar": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "error",
+          "description": "Severidad para variables de fecha declaradas como CHAR en lugar de DATE"
+        },
+        "intelliQA.severity.noIndicators": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para uso de indicadores numéricos (*IN01, etc.)"
+        },
+        "intelliQA.severity.globalVariables": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para variables globales no documentadas"
+        },
+        "intelliQA.severity.magicNumbers": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para números mágicos en el código"
+        },
+        "intelliQA.severity.namingConvention": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "information",
+          "description": "Severidad para violaciones de convenciones de nombres"
+        },
+        "intelliQA.severity.deprecatedOpcodes": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para opcodes obsoletos (MOVE, MOVEL, etc.)"
+        },
+        "intelliQA.severity.copyLibrary": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "error",
+          "description": "Severidad para uso de librerías distintas a *LIBL en /copy o /include"
+        },
+        "intelliQA.severity.sqlInjection": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para posibles vulnerabilidades de inyección SQL"
+        },
+        "intelliQA.severity.timestampAsChar": {
+          "type": "string",
+          "enum": ["error", "warning", "information", "hint"],
+          "default": "error",
+          "description": "Severidad para timestamps declarados como CHAR"
+        },
+        "intelliQA.severity.nullableFields": {
+          "type": "string",
+          "enum": ["error", "warning", "information", "hint"],
+          "default": "warning",
+          "description": "Severidad para campos ALWNULL sin %NULLIND"
+        },
+        "intelliQA.severity.sqlDateFunctions": {
+          "type": "string",
+          "enum": ["error", "warning", "information", "hint"],
+          "default": "error",
+          "description": "Severidad para mal uso de funciones de fecha SQL"
+        },
+        "intelliQA.severity.indicatorLiteral": {
+          "type": "string",
+          "enum": ["error", "warning", "information", "hint"],
+          "default": "warning",
+          "description": "Severidad para asignación de literales '0'/'1' a indicadores"
+        },
+        "intelliQA.rules.dateAsChar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar variables de fecha declaradas como CHAR"
+        },
+        "intelliQA.rules.noIndicators": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar uso de indicadores numéricos"
+        },
+        "intelliQA.rules.requireFree": {
+          "type": "boolean",
+          "default": true,
+          "description": "Requerir formato FREE (**FREE) al inicio del archivo"
+        },
+        "intelliQA.rules.namingConvention": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar convenciones de nombres"
+        },
+        "intelliQA.rules.deprecatedOpcodes": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar uso de opcodes obsoletos"
+        },
+        "intelliQA.rules.magicNumbers": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar números mágicos en el código"
+        },
+        "intelliQA.rules.copyLibrary": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar uso de librerías en directivas /copy e /include"
+        },
+        "intelliQA.rules.sqlInjection": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar posibles vulnerabilidades de inyección SQL"
+        },
+        "intelliQA.rules.timestampAsChar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar timestamps declarados como CHAR"
+        },
+        "intelliQA.rules.nullableFields": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar campos ALWNULL sin indicadores nulos"
+        },
+        "intelliQA.rules.sqlDateFunctions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar mal uso de funciones de fecha SQL"
+        },
+        "intelliQA.rules.indicatorLiteral": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar asignación de literales a indicadores"
+        },
+        "intelliQA.datePatterns": {
+          "type": "array",
+          "default": [
+            "fecha",
+            "date",
+            "fec",
+            "dt",
+            "vto",
+            "vig",
+            "vencimiento"
+          ],
+          "description": "Patrones de nombres que indican variables de fecha"
+        }
+      }
+    },
+    "diagnosticCollection": "intelliQA"
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.85.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.3.0",
+    "@vscode/vsce": "^2.22.0"
+  }
+}
