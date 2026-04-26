@@ -210,6 +210,23 @@
           "default": "warning",
           "description": "Severidad para asignación de literales '0'/'1' a indicadores"
         },
+        "intelliQA.severity.ctlOptAz": {
+          "type": "string",
+          "enum": ["error", "warning", "information", "hint"],
+          "default": "error",
+          "description": "Severidad para parámetros de compilación CTL-OPT faltantes en programas AZ"
+        },
+        "intelliQA.severity.fileUsage": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para archivos declarados con USAGE(*UPDATE/*OUTPUT/*DELETE) que no se utilizan"
+        },
         "intelliQA.rules.dateAsChar": {
           "type": "boolean",
           "default": true,
@@ -269,6 +286,16 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar asignación de literales a indicadores"
+        },
+        "intelliQA.rules.ctlOptAz": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar parámetros de compilación CTL-OPT en programas que inicien con AZ"
+        },
+        "intelliQA.rules.fileUsage": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que el uso de los archivos coincida con su declaración USAGE"
         },
         "intelliQA.datePatterns": {
           "type": "array",

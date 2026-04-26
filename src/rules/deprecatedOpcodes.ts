@@ -14,7 +14,7 @@ const DEPRECATED_OPCODES: Record<string, string> = {
   'OCCURS': 'Debería usar DIM',
   'AZ0375': 'Se debe usar los built functions modernas',
   'AZ4676': 'No es permitido usar APIS antiguas',
-  'Autoriza7': 'Se debe cambiar a AZ7',
+  'AUTORIZA7': 'Se debe cambiar a AZ7',
 };
 
 const pattern = new RegExp(

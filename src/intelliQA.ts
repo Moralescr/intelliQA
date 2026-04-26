@@ -14,6 +14,8 @@ import { nullableFieldsRule } from './rules/nullableFields';
 import { indicatorLiteralRule } from './rules/indicatorLiteral';
 import { copyLibraryRule } from './rules/copyLibrary';
 import { sqlInjectionRule } from './rules/sqlInjection';
+import { ctlOptAzRule } from './rules/ctlOptAz';
+import { fileUsageRule } from './rules/fileUsage';
 
 // Re-export for external use if needed
 export { LintResult, AutoFix };
@@ -34,7 +36,9 @@ export class IntelliQA {
     nullableFieldsRule,
     indicatorLiteralRule,
     copyLibraryRule,
-    sqlInjectionRule
+    sqlInjectionRule,
+    ctlOptAzRule,
+    fileUsageRule
   ];
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection) {
@@ -77,10 +81,11 @@ export class IntelliQA {
       });
     }
 
-    //  3. Run global document rules 
+    //  3. Run global document rules
+    const filename = document.uri.path.split('/').pop() ?? '';
     for (const rule of documentRules) {
       if (rule.checkDocument) {
-        results.push(...rule.checkDocument(linesMetadata, this.config));
+        results.push(...rule.checkDocument(linesMetadata, this.config, filename));
       }
     }
 
