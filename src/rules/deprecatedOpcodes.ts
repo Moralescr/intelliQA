@@ -15,6 +15,7 @@ const DEPRECATED_OPCODES: Record<string, string> = {
   'AZ0375': 'Se debe usar los built functions modernas',
   'AZ4676': 'No es permitido usar APIS antiguas',
   'AUTORIZA7': 'Se debe cambiar a AZ7',
+  'GETDATE': 'Programa obsoleto, recuerda usar funciones del lenguaje'
 };
 
 const pattern = new RegExp(

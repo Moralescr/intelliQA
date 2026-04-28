@@ -17,10 +17,8 @@ import { sqlInjectionRule } from './rules/sqlInjection';
 import { ctlOptAzRule } from './rules/ctlOptAz';
 import { fileUsageRule } from './rules/fileUsage';
 
-// Re-export for external use if needed
 export { LintResult, AutoFix };
 
-// Principal orchestrator of the RPG linter
 export class IntelliQA {
   private diagnosticCollection: vscode.DiagnosticCollection;
   private config!: vscode.WorkspaceConfiguration;
@@ -63,14 +61,14 @@ export class IntelliQA {
     const results: LintResult[] = [];
     const linesMetadata: LineMetadata[] = [];
 
-    // 1. Filter active rules and separate by type
+    // Filter active rules and separate by type
     const activeRules = this.allRules.filter(rule => this.config.get<boolean>(rule.configKey, true));
     if (activeRules.length === 0) return;
 
     const lineRules = activeRules.filter(r => r.checkLine);
     const documentRules = activeRules.filter(r => r.checkDocument);
 
-    // 2. Pre-calculate line metadata (Single pass I)
+
     for (let i = 0; i < document.lineCount; i++) {
       const text = document.lineAt(i).text;
       linesMetadata.push({
@@ -81,7 +79,6 @@ export class IntelliQA {
       });
     }
 
-    //  3. Run global document rules
     const filename = document.uri.path.split('/').pop() ?? '';
     for (const rule of documentRules) {
       if (rule.checkDocument) {
@@ -89,7 +86,6 @@ export class IntelliQA {
       }
     }
 
-    //  4. Execute line-based rules (Single pass II)
     if (lineRules.length > 0) {
       for (const line of linesMetadata) {
         for (const rule of lineRules) {
@@ -100,7 +96,6 @@ export class IntelliQA {
       }
     }
 
-    // 5. Convert to VS Code diagnostics
     const diagnostics: vscode.Diagnostic[] = results.map(result => {
       const range = new vscode.Range(
         new vscode.Position(result.line, result.column),
@@ -115,7 +110,6 @@ export class IntelliQA {
     this.diagnosticCollection.set(document.uri, diagnostics);
   }
 
-  // Apply available auto-fixes
   async applyAutoFixes(editor: vscode.TextEditor): Promise<void> {
     const document = editor.document;
     const fixable = Array.from(

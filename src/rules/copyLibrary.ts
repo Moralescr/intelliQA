@@ -12,7 +12,7 @@ export const copyLibraryRule: Rule = {
 
     const match = line.text.match(copyPattern);
     if (match) {
-      const directive = match[1]; // copy o include
+      const directive = match[1]; // copy or include
       const library = match[2];
 
       if (library.toUpperCase() !== '*LIBL') {
