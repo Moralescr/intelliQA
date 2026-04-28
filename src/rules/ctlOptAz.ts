@@ -1,0 +1,83 @@
+import * as vscode from 'vscode';
+import { LintResult, Rule, LineMetadata } from '../types';
+import { getSeverity } from '../helpers';
+
+// Required CTL-OPT parameters for programs
+const REQUIRED_PARAMS: { key: string; pattern: RegExp; label: string }[] = [
+  { key: 'dftactgrp', pattern: /dftactgrp\s*\(\s*\*no\s*\)/i, label: 'DFTACTGRP(*NO)' },
+  { key: 'alwnull', pattern: /alwnull\s*\(\s*\*usrctl\s*\)/i, label: 'ALWNULL(*USRCTL)' },
+  { key: 'nodebugio', pattern: /option\s*\([^)]*\*nodebugio[^)]*\)/i, label: 'OPTION(*NODEBUGIO:*SRCSTMT)' },
+  { key: 'datfmt', pattern: /datfmt\s*\(\s*\*iso\s*\)/i, label: 'DATFMT(*ISO)' },
+  { key: 'actgrp', pattern: /actgrp\s*\(\s*\*caller\s*\)/i, label: 'ACTGRP(*CALLER)' },
+  { key: 'copyright', pattern: /copyright\s*\(\s*'AZ7 - Copyright CLAI Payments Technologies\.\(C\) Since 1993\.'\s*\)/i, label: "COPYRIGHT('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.')" },
+];
+
+export const ctlOptAzRule: Rule = {
+  name: 'CTL-001',
+  configKey: 'rules.ctlOptAz',
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename?: string): LintResult[] {
+    const results: LintResult[] = [];
+
+    // Applies to all programs
+    if (!filename) {
+      return results;
+    }
+
+    const severity = getSeverity(config.get<string>('severity.ctlOptAz', 'error'));
+
+    // Collect the CTL-OPT block: start at the line containing CTL-OPT
+    // and accumulate lines until the statement-terminating semicolon is found.
+    const ctlOptLines: LineMetadata[] = [];
+    let inCtlOpt = false;
+    let ctlOptContent = '';
+
+    for (const line of lines) {
+      if (line.isComment) continue;
+
+      if (!inCtlOpt && /CTL-OPT/i.test(line.text)) {
+        inCtlOpt = true;
+      }
+
+      if (inCtlOpt) {
+        ctlOptLines.push(line);
+        ctlOptContent += ' ' + line.text;
+        // Stop once we hit the closing semicolon
+        if (line.text.includes(';')) {
+          break;
+        }
+      }
+    }
+
+    // If there is no CTL-OPT at all, report on line 0
+    if (ctlOptLines.length === 0) {
+      const allLabels = REQUIRED_PARAMS.map(p => p.label).join(', ');
+      results.push({
+        line: 0,
+        column: 0,
+        endColumn: lines[0]?.text.length ?? 0,
+        message: `⛔ REGLA CTL-001: El programa "${filename}" no tiene declaración CTL-OPT. Se requieren: ${allLabels}.`,
+        rule: 'CTL-001',
+        severity
+      });
+      return results;
+    }
+
+    // Check each required parameter
+    const missing = REQUIRED_PARAMS.filter(p => !p.pattern.test(ctlOptContent));
+
+    if (missing.length > 0) {
+      const reportLine = ctlOptLines[0].index;
+      const missingLabels = missing.map(p => p.label).join(', ');
+      results.push({
+        line: reportLine,
+        column: 0,
+        endColumn: ctlOptLines[0].text.length,
+        message: `⛔ REGLA CTL-001: Al programa "${filename}" le faltan parámetros de compilación en CTL-OPT: ${missingLabels}.`,
+        rule: 'CTL-001',
+        severity
+      });
+    }
+
+    return results;
+  }
+};
