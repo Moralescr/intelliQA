@@ -32,7 +32,7 @@ export const dateAsCharRule: Rule = {
         line: line.index,
         column: col,
         endColumn: col + match[2].length + match[3].length + 3,
-        message: `⚠️ REGLA DATE-001: La variable "${match[1]}" parece ser una fecha pero está declarada como ${match[2]}(${charLen}). Use DATE, TIME o TIMESTAMP en su lugar.`,
+        message: `REGLA DATE-001: La variable "${match[1]}" parece ser una fecha pero está declarada como ${match[2]}(${charLen}). Use DATE, TIME o TIMESTAMP en su lugar.`,
         rule: 'DATE-001',
         severity,
         fix: {

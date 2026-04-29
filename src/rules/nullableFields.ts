@@ -24,7 +24,7 @@ export const nullableFieldsRule: Rule = {
         line: 0,
         column: 0,
         endColumn: 0,
-        message: `⚠️ REGLA NULL-001: El programa usa campos con ALWNULL pero no parece manejar indicadores nulos (%NULLIND). Verifique el manejo de valores nulos en SQL embebido.`,
+        message: `REGLA NULL-001: El programa usa campos con ALWNULL pero no parece manejar indicadores nulos (%NULLIND). Verifique el manejo de valores nulos en SQL embebido.`,
         rule: 'NULL-001',
         severity
       });

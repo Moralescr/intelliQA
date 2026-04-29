@@ -27,7 +27,7 @@ export const sqlDateFunctionsRule: Rule = {
             line: line.index,
             column: match.index,
             endColumn: match.index + match[0].length,
-            message: `⚠️ REGLA DATE-003: Evite convertir campos de fecha a CHAR en SQL. Use funciones como DATE(), TIMESTAMP_FORMAT() o parámetros con tipo DATE directamente.`,
+            message: `REGLA DATE-003: Evite convertir campos de fecha a CHAR en SQL. Use funciones como DATE(), TIMESTAMP_FORMAT() o parámetros con tipo DATE directamente.`,
             rule: 'DATE-003',
             severity
           });

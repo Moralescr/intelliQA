@@ -16,7 +16,7 @@ export const requireFreeRule: Rule = {
         line: 0,
         column: 0,
         endColumn: line.text.length,
-        message: `⚠️ REGLA FMT-001: El archivo debe comenzar con **FREE para usar formato libre. El código en formato fijo es considerado obsoleto.`,
+        message: `REGLA FMT-001: El archivo debe comenzar con **FREE para usar formato libre. El código en formato fijo es considerado obsoleto.`,
         rule: 'FMT-001',
         severity: vscode.DiagnosticSeverity.Warning
       });

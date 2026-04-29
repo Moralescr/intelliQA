@@ -16,6 +16,8 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 | `IND-002`   | Assignment of '0' or '1' literals to indicators | 🟡 Warning |
 | `CPY-001`   | Use of libraries other than `*LIBL` in `/copy` and `/include` directives | 🟡 Warning |
 | `SQL-001`   | Possible SQL injections (concatenation or `EXECUTE IMMEDIATE`) | 🟡 Warning |
+| `SQL-002`   | Use of `SELECT *` instead of explicit columns | 🟡 Warning |
+| `BIF-001`   | Assigning `%found`, `%eof`, `%equal` to variables or indicators | 🔴 Error |
 | `CTL-001`   | Required CTL-OPT compile parameters (DFTACTGRP, ALWNULL, etc.) | 🔴 Error |
 | `FIL-001`   | File usage validation (INPUT, OUTPUT, UPDATE, DELETE) against declaration | 🟡 Warning |
 

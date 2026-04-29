@@ -18,7 +18,7 @@ export const namingConventionsRule: Rule = {
         line: line.index,
         column: col,
         endColumn: col + constMatch[1].length,
-        message: `💡 REGLA NOM-001: La constante "${constMatch[1]}" debe estar en MAYÚSCULAS (ej: ${constMatch[1].toUpperCase()}).`,
+        message: `REGLA NOM-001: La constante "${constMatch[1]}" debe estar en MAYÚSCULAS (ej: ${constMatch[1].toUpperCase()}).`,
         rule: 'NOM-001',
         severity: getSeverity(config.get<string>('severity.namingConvention', 'information'))
       });

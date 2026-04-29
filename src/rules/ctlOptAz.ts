@@ -55,7 +55,7 @@ export const ctlOptAzRule: Rule = {
         line: 0,
         column: 0,
         endColumn: lines[0]?.text.length ?? 0,
-        message: `⛔ REGLA CTL-001: El programa "${filename}" no tiene declaración CTL-OPT. Se requieren: ${allLabels}.`,
+        message: `REGLA CTL-001: El programa "${filename}" no tiene declaración CTL-OPT. Se requieren: ${allLabels}.`,
         rule: 'CTL-001',
         severity
       });
@@ -72,7 +72,7 @@ export const ctlOptAzRule: Rule = {
         line: reportLine,
         column: 0,
         endColumn: ctlOptLines[0].text.length,
-        message: `⛔ REGLA CTL-001: Al programa "${filename}" le faltan parámetros de compilación en CTL-OPT: ${missingLabels}.`,
+        message: `REGLA CTL-001: Al programa "${filename}" le faltan parámetros de compilación en CTL-OPT: ${missingLabels}.`,
         rule: 'CTL-001',
         severity
       });

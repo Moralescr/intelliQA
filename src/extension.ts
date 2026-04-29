@@ -72,6 +72,15 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
+  // Command: Show Settings UI
+  context.subscriptions.push(
+    vscode.commands.registerCommand('intelliQA.showSettings', () => {
+      import('./settingsUI').then(({ showSettingsUI }) => {
+        showSettingsUI(context);
+      });
+    })
+  );
+
   // Command: Apply auto fixes
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.fixAll', async () => {

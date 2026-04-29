@@ -20,7 +20,7 @@ export const sqlInjectionRule: Rule = {
         line: line.index,
         column: execMatch.index || 0,
         endColumn: (execMatch.index || 0) + execMatch[0].length,
-        message: `⚠️ REGLA SQL-001: Posible inyección SQL. El uso de EXECUTE IMMEDIATE impide usar marcadores de parámetros (?). Considere usar PREPARE y EXECUTE USING.`,
+        message: `REGLA SQL-001: Posible inyección SQL. El uso de EXECUTE IMMEDIATE impide usar marcadores de parámetros (?). Considere usar PREPARE y EXECUTE USING.`,
         rule: 'SQL-001',
         severity
       });
@@ -36,7 +36,7 @@ export const sqlInjectionRule: Rule = {
           line: line.index,
           column: sqlMatch.index || 0,
           endColumn: (sqlMatch.index || 0) + sqlMatch[0].length,
-          message: `⚠️ REGLA SQL-001: Posible inyección SQL. Se detectó concatenación en una cadena SQL. Evite concatenar valores directamente, use marcadores de parámetros (?).`,
+          message: `REGLA SQL-001: Posible inyección SQL. Se detectó concatenación en una cadena SQL. Evite concatenar valores directamente, use marcadores de parámetros (?).`,
           rule: 'SQL-001',
           severity
         });

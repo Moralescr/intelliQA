@@ -15,7 +15,6 @@ const DEPRECATED_OPCODES: Record<string, string> = {
   'AZ0375': 'Se debe usar los built functions modernas',
   'AZ4676': 'No es permitido usar APIS antiguas',
   'AUTORIZA7': 'Se debe cambiar a AZ7',
-  'GETDATE': 'Programa obsoleto, recuerda usar funciones del lenguaje'
 };
 
 const pattern = new RegExp(
@@ -28,7 +27,7 @@ export const deprecatedOpcodesRule: Rule = {
   configKey: 'rules.deprecatedOpcodes',
   checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration): LintResult[] {
     const results: LintResult[] = [];
-    if (line.isComment) return results;
+    //if (line.isComment) return results;
 
     let match;
     pattern.lastIndex = 0;
@@ -39,7 +38,7 @@ export const deprecatedOpcodesRule: Rule = {
           line: line.index,
           column: match.index,
           endColumn: match.index + match[0].length,
-          message: `⚠️ REGLA OPC-001: Opcode obsoleto "${opcode}". ${DEPRECATED_OPCODES[opcode]}.`,
+          message: `REGLA OPC-001: Opcode obsoleto "${opcode}". ${DEPRECATED_OPCODES[opcode]}.`,
           rule: 'OPC-001',
           severity: getSeverity(config.get<string>('severity.deprecatedOpcodes', 'warning'))
         });

@@ -128,7 +128,7 @@ export const fileUsageRule: Rule = {
                       line: line.index,
                       column: 0,
                       endColumn: text.length,
-                      message: `⚠️ REGLA FIL-001: Operación inválida. La instrucción "${op}" no está permitida para el archivo "${fileName}" con USAGE(${Array.from(info.declaredUsages).map(u => '*' + u).join(':')}).`,
+                      message: `REGLA FIL-001: Operación inválida. La instrucción "${op}" no está permitida para el archivo "${fileName}" con USAGE(${Array.from(info.declaredUsages).map(u => '*' + u).join(':')}).`,
                       rule: 'FIL-001',
                       severity
                     });
@@ -150,7 +150,7 @@ export const fileUsageRule: Rule = {
             line: info.line,
             column: 0,
             endColumn: info.name.length + 6,
-            message: `⚠️ REGLA FIL-001: El archivo "${fileName}" está declarado con USAGE(*${declared}) pero no se encontró ninguna instrucción que justifique este privilegio.`,
+            message: `REGLA FIL-001: El archivo "${fileName}" está declarado con USAGE(*${declared}) pero no se encontró ninguna instrucción que justifique este privilegio.`,
             rule: 'FIL-001',
             severity
           });

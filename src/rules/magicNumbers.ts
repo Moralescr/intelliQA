@@ -22,7 +22,7 @@ export const magicNumbersRule: Rule = {
         line: line.index,
         column: match.index,
         endColumn: match.index + match[0].length,
-        message: `💡 REGLA NUM-001: Número mágico "${match[1]}" detectado. Defina una constante con DCL-C para mejorar legibilidad y mantenimiento.`,
+        message: `REGLA NUM-001: Número mágico "${match[1]}" detectado. Defina una constante con DCL-C para mejorar legibilidad y mantenimiento.`,
         rule: 'NUM-001',
         severity
       });

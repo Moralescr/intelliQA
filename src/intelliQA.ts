@@ -16,6 +16,9 @@ import { copyLibraryRule } from './rules/copyLibrary';
 import { sqlInjectionRule } from './rules/sqlInjection';
 import { ctlOptAzRule } from './rules/ctlOptAz';
 import { fileUsageRule } from './rules/fileUsage';
+import { unusedDefinitionsRule } from './rules/unusedDefinitions';
+import { selectAsteriskRule } from './rules/selectAsterisk';
+import { bifAssignmentRule } from './rules/bifAssignment';
 
 export { LintResult, AutoFix };
 
@@ -36,7 +39,10 @@ export class IntelliQA {
     copyLibraryRule,
     sqlInjectionRule,
     ctlOptAzRule,
-    fileUsageRule
+    fileUsageRule,
+    unusedDefinitionsRule,
+    selectAsteriskRule,
+    bifAssignmentRule
   ];
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection) {

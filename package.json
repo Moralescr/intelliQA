@@ -67,12 +67,22 @@
         "command": "intelliQA.fixAll",
         "title": "RPG: Aplicar correcciones automáticas",
         "icon": "$(wrench)"
+      },
+      {
+        "command": "intelliQA.showSettings",
+        "title": "RPG: Configurar reglas de IntelliQA",
+        "icon": "$(settings-gear)"
       }
     ],
     "menus": {
       "editor/title": [
         {
           "command": "intelliQA.runAnalysis",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|rpg|RPG)$/",
+          "group": "navigation"
+        },
+        {
+          "command": "intelliQA.showSettings",
           "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|rpg|RPG)$/",
           "group": "navigation"
         }
@@ -227,6 +237,39 @@
           "default": "warning",
           "description": "Severidad para archivos declarados con USAGE(*UPDATE/*OUTPUT/*DELETE) que no se utilizan"
         },
+        "intelliQA.severity.unusedDefinitions": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para variables, constantes o prototipos definidos que no se utilizan"
+        },
+        "intelliQA.severity.selectAsterisk": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para uso de SELECT * en lugar de especificar columnas"
+        },
+        "intelliQA.severity.bifAssignment": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "error",
+          "description": "Severidad para la asignación de BIFs (%FOUND, %EOF, etc) a variables"
+        },
         "intelliQA.rules.dateAsChar": {
           "type": "boolean",
           "default": true,
@@ -296,6 +339,21 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar que el uso de los archivos coincida con su declaración USAGE"
+        },
+        "intelliQA.rules.unusedDefinitions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que los variables, constantes o prototipos definidos se usen en el programa"
+        },
+        "intelliQA.rules.selectAsterisk": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que no se use SELECT * en sentencias SQL"
+        },
+        "intelliQA.rules.bifAssignment": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar la asignación directa de %FOUND, %EOF y %EQUAL"
         },
         "intelliQA.datePatterns": {
           "type": "array",

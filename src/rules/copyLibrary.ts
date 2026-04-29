@@ -25,7 +25,7 @@ export const copyLibraryRule: Rule = {
           line: line.index,
           column: libraryIndex,
           endColumn: libraryIndex + library.length,
-          message: `⚠️ REGLA CPY-001: No se permite una librería diferente a *LIBL en la definición de un /${directive.toLowerCase()}. Librería encontrada: "${library}".`,
+          message: `REGLA CPY-001: No se permite una librería diferente a *LIBL en la definición de un /${directive.toLowerCase()}. Librería encontrada: "${library}".`,
           rule: 'CPY-001',
           severity,
           fix: {

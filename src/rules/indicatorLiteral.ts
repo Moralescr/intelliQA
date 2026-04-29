@@ -28,7 +28,7 @@ export const indicatorLiteralRule: Rule = {
         line: lineIndex,
         column: literalIndex,
         endColumn: literalIndex + 3,
-        message: `⚠️ REGLA IND-002: La variable indicador "${varName}" no debe ${action} con '${literal}'. Use ${suggested} en su lugar. Ejemplo: ${example}`,
+        message: `REGLA IND-002: La variable indicador "${varName}" no debe ${action} con '${literal}'. Use ${suggested} en su lugar. Ejemplo: ${example}`,
         rule: 'IND-002',
         severity,
         fix: {

@@ -28,7 +28,7 @@ export const timestampAsCharRule: Rule = {
         line: line.index,
         column: col,
         endColumn: col + match[2].length,
-        message: `⚠️ REGLA DATE-002: La variable "${match[1]}" parece ser un TIMESTAMP pero está declarada como ${match[2]}(${charLen}). Use TIMESTAMP en su lugar.`,
+        message: `REGLA DATE-002: La variable "${match[1]}" parece ser un TIMESTAMP pero está declarada como ${match[2]}(${charLen}). Use TIMESTAMP en su lugar.`,
         rule: 'DATE-002',
         severity
       });
