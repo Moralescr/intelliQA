@@ -19,6 +19,7 @@ import { fileUsageRule } from './rules/fileUsage';
 import { unusedDefinitionsRule } from './rules/unusedDefinitions';
 import { selectAsteriskRule } from './rules/selectAsterisk';
 import { bifAssignmentRule } from './rules/bifAssignment';
+import { unusedSubroutinesRule } from './rules/unusedSubroutines';
 
 export { LintResult, AutoFix };
 
@@ -42,7 +43,8 @@ export class IntelliQA {
     fileUsageRule,
     unusedDefinitionsRule,
     selectAsteriskRule,
-    bifAssignmentRule
+    bifAssignmentRule,
+    unusedSubroutinesRule
   ];
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection) {

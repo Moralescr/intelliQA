@@ -28,7 +28,8 @@ export function showSettingsUI(context: vscode.ExtensionContext) {
     { id: 'fileUsage', label: 'Uso de archivos (USAGE)' },
     { id: 'unusedDefinitions', label: 'Definiciones sin usar' },
     { id: 'selectAsterisk', label: 'Uso de SELECT *' },
-    { id: 'bifAssignment', label: 'Asignación de %FOUND/%EOF/%EQUAL' }
+    { id: 'bifAssignment', label: 'Asignación de %FOUND/%EOF/%EQUAL' },
+    { id: 'unusedSubroutines', label: 'Subrutinas sin usar' }
   ];
 
   const config = vscode.workspace.getConfiguration('intelliQA');

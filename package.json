@@ -270,6 +270,17 @@
           "default": "error",
           "description": "Severidad para la asignación de BIFs (%FOUND, %EOF, etc) a variables"
         },
+        "intelliQA.severity.unusedSubroutines": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para subrutinas definidas que no se utilizan"
+        },
         "intelliQA.rules.dateAsChar": {
           "type": "boolean",
           "default": true,
@@ -354,6 +365,11 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar la asignación directa de %FOUND, %EOF y %EQUAL"
+        },
+        "intelliQA.rules.unusedSubroutines": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que las subrutinas definidas se usen en el programa"
         },
         "intelliQA.datePatterns": {
           "type": "array",
