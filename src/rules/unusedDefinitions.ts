@@ -3,7 +3,7 @@ import { LintResult, Rule, LineMetadata } from '../types';
 import { getSeverity } from '../helpers';
 
 function escapeRegExp(string: string) {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); 
+  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export const unusedDefinitionsRule: Rule = {
@@ -11,7 +11,7 @@ export const unusedDefinitionsRule: Rule = {
   configKey: 'rules.unusedDefinitions',
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration): LintResult[] {
     const results: LintResult[] = [];
-    const severity = getSeverity(config.get<string>('severity.unusedDefinitions', 'warning'));
+    const severity = getSeverity(config.get<string>('severity.unusedDefinitions', 'information'));
 
     interface DefinitionInfo {
       name: string;
@@ -23,7 +23,7 @@ export const unusedDefinitionsRule: Rule = {
 
     const definitions = new Map<string, DefinitionInfo>();
 
-    // 1. Collect all definitions
+    // Collect all definitions
     const dclRegex = /^\s*DCL-(S|C|PR|DS)\s+([a-zA-Z0-9_@#$]+)/i;
 
     for (const line of lines) {
@@ -33,7 +33,7 @@ export const unusedDefinitionsRule: Rule = {
       if (match) {
         const type = match[1].toUpperCase();
         const name = match[2].toUpperCase();
-        
+
         const column = line.text.toUpperCase().indexOf(name);
 
         definitions.set(name, {
@@ -48,7 +48,7 @@ export const unusedDefinitionsRule: Rule = {
 
     if (definitions.size === 0) return results;
 
-    // 2. Scan for usages
+    // Scan for usages
     for (const line of lines) {
       if (line.isComment) continue;
 
@@ -64,7 +64,7 @@ export const unusedDefinitionsRule: Rule = {
           // Replace the declaration part with spaces to only match other usages in the same line
           const declRegex = new RegExp(`DCL-${info.type}\\s+${escapedName}`);
           const textWithoutDecl = upperText.replace(declRegex, '');
-          
+
           if (regex.test(textWithoutDecl)) {
             info.isUsed = true;
           }
@@ -76,7 +76,7 @@ export const unusedDefinitionsRule: Rule = {
       }
     }
 
-    // 3. Report unused
+    // Report unused
     for (const [name, info] of definitions) {
       if (!info.isUsed) {
         let typeName = 'La definición';

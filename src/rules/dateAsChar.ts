@@ -15,15 +15,14 @@ export const dateAsCharRule: Rule = {
     if (!match) return results;
 
     const datePatterns = config.get<string[]>('datePatterns', [
-      'fecha', 'date', 'fec', 'dt', 'vto', 'vig', 'vencimiento', 'inicio', 'fin',
-      'desde', 'hasta', 'nacimiento', 'alta', 'baja', 'registro', 'creacion', 'modificacion'
+      'startDate', 'endDate', 'date', 'dueDate', ' birthdate',
     ]);
     const severity = getSeverity(config.get<string>('severity.dateAsChar', 'error'));
 
-    const varName  = match[1].toLowerCase();
-    const charLen  = parseInt(match[3]);
+    const varName = match[1].toLowerCase();
+    const charLen = parseInt(match[3]);
 
-    const isDateName   = datePatterns.some(p => varName.includes(p.toLowerCase()));
+    const isDateName = datePatterns.some(p => varName.includes(p.toLowerCase()));
     const isDateLength = [6, 7, 8, 10].includes(charLen);
 
     if (isDateName && isDateLength) {

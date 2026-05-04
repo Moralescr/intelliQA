@@ -52,9 +52,9 @@ export function activate(context: vscode.ExtensionContext) {
       const editor = vscode.window.activeTextEditor;
       if (editor && isRpgFile(editor.document)) {
         linter.analyze(editor.document);
-        vscode.window.showInformationMessage('✅ Análisis RPG completado. Revisa los problemas en el panel inferior.');
+        vscode.window.showInformationMessage('Análisis RPG completado. Revisa los problemas en el panel inferior.');
       } else {
-        vscode.window.showWarningMessage('⚠️ El archivo actual no es un archivo RPG.');
+        vscode.window.showWarningMessage('El archivo actual no es un archivo RPG.');
       }
     })
   );
@@ -67,7 +67,7 @@ export function activate(context: vscode.ExtensionContext) {
         const diagnostics = diagnosticCollection.get(editor.document.uri) || [];
         reportProvider.showReport(editor.document, Array.from(diagnostics));
       } else {
-        vscode.window.showWarningMessage('⚠️ Abre un archivo RPG para ver el reporte.');
+        vscode.window.showWarningMessage('Abre un archivo RPG para ver el reporte.');
       }
     })
   );
@@ -87,7 +87,7 @@ export function activate(context: vscode.ExtensionContext) {
       const editor = vscode.window.activeTextEditor;
       if (editor && isRpgFile(editor.document)) {
         await linter.applyAutoFixes(editor);
-        vscode.window.showInformationMessage('🔧 Correcciones automáticas aplicadas.');
+        vscode.window.showInformationMessage('Correcciones automáticas aplicadas.');
       }
     })
   );
@@ -108,7 +108,7 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 function isRpgFile(doc: vscode.TextDocument): boolean {
-  const rpgExtensions = ['.rpgle', '.sqlrpgle', '.rpg', '.RPGLE', '.SQLRPGLE', '.RPG'];
+  const rpgExtensions = ['.rpgle', '.sqlrpgle', '.clle', '.RPGLE', '.SQLRPGLE', '.CLLE'];
   const fileName = doc.fileName.toLowerCase();
   return rpgExtensions.some(ext => fileName.endsWith(ext.toLowerCase())) ||
     doc.languageId === 'rpgle';

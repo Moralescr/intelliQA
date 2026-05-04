@@ -3,18 +3,28 @@ import { LintResult, Rule, LineMetadata } from '../types';
 import { getSeverity } from '../helpers';
 
 const DEPRECATED_OPCODES: Record<string, string> = {
-  'MOVE': 'Use el operador de asignación (=) o %SUBST',
-  'MOVEL': 'Use el operador de asignación (=) o %SUBST',
   'SETON': 'Use variables INDICATOR con asignación directa',
   'SETOF': 'Use variables INDICATOR con asignación directa',
   'GOTO': 'Use estructuras de control (IF/ELSE/DOW/DOU/FOR)',
-  'COMP': 'Use las estructuras IF/ELSEIF/SELECT con comparaciones directas',
-  'DEBUG': 'Remueva instrucciones DEBUG antes de producción',
-  'DUMP': 'Remueva instrucciones DUMP antes de producción',
   'OCCURS': 'Debería usar DIM',
+  'OVERLAY': 'Debería usar la palabra clave POS en lugar de OVERLAY para posicionar subcampos en una DS',
   'AZ0375': 'Se debe usar los built functions modernas',
   'AZ4676': 'No es permitido usar APIS antiguas',
-  'AUTORIZA7': 'Se debe cambiar a AZ7',
+  'AZ0000H': 'No es permitido usar APIS antiguas',
+  'AZ0000': 'No es permitido usar APIS antiguas',
+  'AZ2633P': 'No es permitido usar APIS antiguas',
+  'AZ4501': 'No es permitido usar APIS antiguas',
+  'AZ4500': 'No es permitido usar APIS antiguas',
+  'AZ2656': 'No es permitido usar APIS antiguas',
+  'AZ4507': 'No es permitido usar APIS antiguas',
+  'AZ0393': 'No es permitido usar APIS antiguas',
+  'AZ4505': 'No es permitido usar APIS antiguas',
+  'AUTORIZA7': 'Se debe cambiar por la palabra "AZ7"',
+  'AZ4TST': 'No es permitido usar librerías quemadas',
+  'AS400': 'Se debe usar IBM i',
+  'AS/400': 'Se debe usar IBM i',
+  'POWER I': 'Se debe usar IBM i',
+  'TARJETA': 'No se debe usar el termino "tarjeta", en su lugar usar cuentas primarias o número de cuenta primario',
 };
 
 const pattern = new RegExp(
@@ -38,7 +48,7 @@ export const deprecatedOpcodesRule: Rule = {
           line: line.index,
           column: match.index,
           endColumn: match.index + match[0].length,
-          message: `REGLA OPC-001: Opcode obsoleto "${opcode}". ${DEPRECATED_OPCODES[opcode]}.`,
+          message: `REGLA OPC-001: Código obsoleto: "${opcode}". ${DEPRECATED_OPCODES[opcode]}.`,
           rule: 'OPC-001',
           severity: getSeverity(config.get<string>('severity.deprecatedOpcodes', 'warning'))
         });

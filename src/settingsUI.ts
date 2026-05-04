@@ -29,7 +29,9 @@ export function showSettingsUI(context: vscode.ExtensionContext) {
     { id: 'unusedDefinitions', label: 'Definiciones sin usar' },
     { id: 'selectAsterisk', label: 'Uso de SELECT *' },
     { id: 'bifAssignment', label: 'Asignación de %FOUND/%EOF/%EQUAL' },
-    { id: 'unusedSubroutines', label: 'Subrutinas sin usar' }
+    { id: 'unusedSubroutines', label: 'Subrutinas sin usar' },
+    { id: 'noKds', label: 'Uso de %KDS en búsquedas' },
+    { id: 'requireInz', label: 'Inicialización con INZ' }
   ];
 
   const config = vscode.workspace.getConfiguration('intelliQA');

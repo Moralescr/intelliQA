@@ -16,7 +16,7 @@ export const copyLibraryRule: Rule = {
       const library = match[2];
 
       if (library.toUpperCase() !== '*LIBL') {
-        const severity = getSeverity(config.get<string>('severity.copyLibrary', 'warning'));
+        const severity = getSeverity(config.get<string>('severity.copyLibrary', 'error'));
         const directiveIndex = line.text.toLowerCase().indexOf(`/${directive.toLowerCase()}`);
         const afterDirective = line.text.substring(directiveIndex + directive.length + 1);
         const libraryIndex = directiveIndex + directive.length + 1 + afterDirective.indexOf(library);

@@ -151,8 +151,8 @@ export class RpgReportProvider {
 <div class="section">
   <h2>🔍 Detalle de problemas</h2>
   ${diagnostics.length === 0
-      ? '<div class="clean">✅ ¡Excelente! No se encontraron violaciones de estándares.</div>'
-      : `<table>
+        ? '<div class="clean">✅ ¡Excelente! No se encontraron violaciones de estándares.</div>'
+        : `<table>
     <thead><tr><th>Tipo</th><th>Regla</th><th>Ubicación</th><th>Descripción</th></tr></thead>
     <tbody>${diagnosticRows}</tbody>
   </table>`}

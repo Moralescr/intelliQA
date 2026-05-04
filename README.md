@@ -20,6 +20,8 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 | `BIF-001`   | Assigning `%found`, `%eof`, `%equal` to variables or indicators | 🔴 Error |
 | `CTL-001`   | Required CTL-OPT compile parameters (DFTACTGRP, ALWNULL, etc.) | 🔴 Error |
 | `FIL-001`   | File usage validation (INPUT, OUTPUT, UPDATE, DELETE) against declaration | 🟡 Warning |
+| `OPC-002`   | Use of `%KDS` in search operations (CHAIN, SETLL, etc.) | 🟡 Warning |
+| `VAR-001`   | Required explicit initialization with `INZ` for `DCL-S` | 🟡 Warning |
 
 ---
 
@@ -51,7 +53,7 @@ code .
 
 ### Automatic analysis
 Activates automatically when:
-- Opening a `.rpgle`, `.sqlrpgle`, `.rpg` file
+- Opening a `.rpgle`, `.sqlrpgle`, or `.clle` file
 - Saving the file
 - Modifying the content (after 800ms)
 

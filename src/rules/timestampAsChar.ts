@@ -2,8 +2,8 @@ import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
 import { getSeverity } from '../helpers';
 
-const tsPatterns  = ['timestamp', 'ts', 'tstmp', 'timest', 'hora', 'time', 'hms'];
-const dclPattern  = /^\s*DCL-S\s+(\w+)\s+(CHAR|VARCHAR)\s*\(\s*(\d+)\s*\)/i;
+const tsPatterns = ['time', 'startTime', 'endTime', 'datetime', 'timestamp'];
+const dclPattern = /^\s*DCL-S\s+(\w+)\s+(CHAR|VARCHAR)\s*\(\s*(\d+)\s*\)/i;
 
 export const timestampAsCharRule: Rule = {
   name: 'DATE-002',
@@ -17,9 +17,9 @@ export const timestampAsCharRule: Rule = {
 
     const severity = getSeverity(config.get<string>('severity.timestampAsChar', 'error'));
 
-    const varName  = match[1].toLowerCase();
-    const charLen  = parseInt(match[3]);
-    const isTimestampName   = tsPatterns.some(p => varName.includes(p));
+    const varName = match[1].toLowerCase();
+    const charLen = parseInt(match[3]);
+    const isTimestampName = tsPatterns.some(p => varName.includes(p));
     const isTimestampLength = [19, 20, 26].includes(charLen);
 
     if (isTimestampName && isTimestampLength) {

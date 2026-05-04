@@ -7,7 +7,7 @@ export const unusedSubroutinesRule: Rule = {
   configKey: 'rules.unusedSubroutines',
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration): LintResult[] {
     const results: LintResult[] = [];
-    const severity = getSeverity(config.get<string>('severity.unusedSubroutines', 'warning'));
+    const severity = getSeverity(config.get<string>('severity.unusedSubroutines', 'information'));
 
     interface SubroutineInfo {
       name: string;

@@ -21,7 +21,6 @@
   ],
   "icon": "icon.png",
   "activationEvents": [
-    "onLanguage:rpg",
     "onLanguage:rpgle",
     "onLanguage:plaintext"
   ],
@@ -32,15 +31,15 @@
         "id": "rpgle",
         "aliases": [
           "RPG ILE",
-          "RPGLE",
-          "RPG"
+          "RPGLE"
         ],
         "extensions": [
           ".rpgle",
           ".sqlrpgle",
-          ".rpg",
+          ".clle",
           ".RPGLE",
-          ".SQLRPGLE"
+          ".SQLRPGLE",
+          ".CLLE"
         ],
         "configuration": "./language-configuration.json"
       }
@@ -78,30 +77,30 @@
       "editor/title": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|rpg|RPG)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
           "group": "navigation"
         },
         {
           "command": "intelliQA.showSettings",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|rpg|RPG)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
           "group": "navigation"
         }
       ],
       "editor/context": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|rpg|RPG)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
           "group": "intelliQA"
         },
         {
           "command": "intelliQA.fixAll",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|rpg|RPG)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
           "group": "intelliQA"
         }
       ]
     },
     "configuration": {
-      "title": "RPG AS/400 Linter",
+      "title": "RPG IBM i Linter",
       "properties": {
         "intelliQA.enable": {
           "type": "boolean",
@@ -198,31 +197,56 @@
         },
         "intelliQA.severity.timestampAsChar": {
           "type": "string",
-          "enum": ["error", "warning", "information", "hint"],
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
           "default": "error",
           "description": "Severidad para timestamps declarados como CHAR"
         },
         "intelliQA.severity.nullableFields": {
           "type": "string",
-          "enum": ["error", "warning", "information", "hint"],
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
           "default": "warning",
           "description": "Severidad para campos ALWNULL sin %NULLIND"
         },
         "intelliQA.severity.sqlDateFunctions": {
           "type": "string",
-          "enum": ["error", "warning", "information", "hint"],
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
           "default": "error",
           "description": "Severidad para mal uso de funciones de fecha SQL"
         },
         "intelliQA.severity.indicatorLiteral": {
           "type": "string",
-          "enum": ["error", "warning", "information", "hint"],
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
           "default": "warning",
           "description": "Severidad para asignación de literales '0'/'1' a indicadores"
         },
         "intelliQA.severity.ctlOptAz": {
           "type": "string",
-          "enum": ["error", "warning", "information", "hint"],
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
           "default": "error",
           "description": "Severidad para parámetros de compilación CTL-OPT faltantes en programas AZ"
         },
@@ -245,7 +269,7 @@
             "information",
             "hint"
           ],
-          "default": "warning",
+          "default": "information",
           "description": "Severidad para variables, constantes o prototipos definidos que no se utilizan"
         },
         "intelliQA.severity.selectAsterisk": {
@@ -278,12 +302,34 @@
             "information",
             "hint"
           ],
-          "default": "warning",
+          "default": "information",
           "description": "Severidad para subrutinas definidas que no se utilizan"
+        },
+        "intelliQA.severity.noKds": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para uso de %KDS en operaciones de búsqueda"
+        },
+        "intelliQA.severity.requireInz": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para variables definidas sin inicialización explícita (INZ)"
         },
         "intelliQA.rules.dateAsChar": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Verificar variables de fecha declaradas como CHAR"
         },
         "intelliQA.rules.noIndicators": {
@@ -323,17 +369,17 @@
         },
         "intelliQA.rules.timestampAsChar": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Verificar timestamps declarados como CHAR"
         },
         "intelliQA.rules.nullableFields": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Verificar campos ALWNULL sin indicadores nulos"
         },
         "intelliQA.rules.sqlDateFunctions": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Verificar mal uso de funciones de fecha SQL"
         },
         "intelliQA.rules.indicatorLiteral": {
@@ -370,6 +416,16 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar que las subrutinas definidas se usen en el programa"
+        },
+        "intelliQA.rules.noKds": {
+          "type": "boolean",
+          "default": true,
+          "description": "No permitir el uso de %KDS en operaciones de búsqueda"
+        },
+        "intelliQA.rules.requireInz": {
+          "type": "boolean",
+          "default": true,
+          "description": "Requerir inicialización explícita (INZ) en todas las variables"
         },
         "intelliQA.datePatterns": {
           "type": "array",
