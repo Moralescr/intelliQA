@@ -32,7 +32,8 @@ export const requireInzRule: Rule = {
             !upperText.includes('TEMPLATE') && 
             !upperText.includes('IMPORT') && 
             !upperText.includes('EXPORT') &&
-            !upperText.includes('BASED(')) {
+            !upperText.includes('BASED(') &&
+            !/LIKE\s*\(/.test(upperText)) {
           
           const col = Math.max(0, line.text.search(/DCL-S/i));
           results.push({
