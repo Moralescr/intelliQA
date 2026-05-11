@@ -8,7 +8,7 @@ export const requireInzRule: Rule = {
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.requireInz', 'warning'));
-    
+
     let inPrOrPi = false;
 
     for (const line of lines) {
@@ -28,13 +28,13 @@ export const requireInzRule: Rule = {
 
       // Standalone variables (DCL-S)
       if (/^DCL-S\b/i.test(upperText)) {
-        if (!upperText.includes('INZ') && 
-            !upperText.includes('TEMPLATE') && 
-            !upperText.includes('IMPORT') && 
-            !upperText.includes('EXPORT') &&
-            !upperText.includes('BASED(') &&
-            !/LIKE\s*\(/.test(upperText)) {
-          
+        if (!upperText.includes('INZ') &&
+          !upperText.includes('TEMPLATE') &&
+          !upperText.includes('IMPORT') &&
+          !upperText.includes('EXPORT') &&
+          !upperText.includes('BASED(') &&
+          !/LIKE\s*\(/.test(upperText)) {
+
           const col = Math.max(0, line.text.search(/DCL-S/i));
           results.push({
             line: line.index,
@@ -45,7 +45,7 @@ export const requireInzRule: Rule = {
             severity
           });
         }
-      } 
+      }
     }
 
     return results;

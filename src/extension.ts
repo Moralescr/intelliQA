@@ -7,7 +7,7 @@ let diagnosticCollection: vscode.DiagnosticCollection;
 let reportProvider: RpgReportProvider;
 
 export function activate(context: vscode.ExtensionContext) {
-  console.log('RPG IBM I Linter activado');
+  console.log('IntelliQA activado');
 
   diagnosticCollection = vscode.languages.createDiagnosticCollection('intelliQA');
   context.subscriptions.push(diagnosticCollection);

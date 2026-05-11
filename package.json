@@ -1,7 +1,7 @@
 {
   "name": "intelliqa",
   "displayName": "IntelliQA RPG Linter",
-  "description": "Revisión de estándares de código RPG ILE/Free para AS/400 e IBM i",
+  "description": "Revisión de estándares de código RPG full free para IBM i",
   "version": "1.0.0",
   "publisher": "rpg-tools",
   "engines": {
@@ -78,12 +78,17 @@
         {
           "command": "intelliQA.runAnalysis",
           "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "intelliQA.showReport",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
+          "group": "navigation@2"
         },
         {
           "command": "intelliQA.showSettings",
           "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
-          "group": "navigation"
+          "group": "navigation@3"
         }
       ],
       "editor/context": [
@@ -100,7 +105,7 @@
       ]
     },
     "configuration": {
-      "title": "RPG IBM i Linter",
+      "title": "IntelliQA",
       "properties": {
         "intelliQA.enable": {
           "type": "boolean",
