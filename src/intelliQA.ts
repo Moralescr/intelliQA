@@ -139,8 +139,8 @@ export class IntelliQA {
       const line = document.lineAt(diag.range.start.line);
       const text = line.text;
       const fixedText = text
-        .replace(/CHAR\s*\(\s*(?:6|7|8|10)\s*\)/gi, 'DATE')
-        .replace(/VARCHAR\s*\(\s*(?:6|7|8|10)\s*\)/gi, 'DATE');
+        .replace(/CHAR\s*\(\s*\d+\s*\)/gi, 'DATE')
+        .replace(/VARCHAR\s*\(\s*\d+\s*\)/gi, 'DATE');
 
       if (fixedText !== text) {
         workspaceEdit.replace(document.uri, line.range, fixedText);

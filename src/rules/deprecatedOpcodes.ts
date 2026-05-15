@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
 import { getSeverity } from '../helpers';
 
+const FORBIDDEN_IN_COMMENTS: string[] = ['AUTORIZA7', 'AS/400', 'AS400', 'POWER I']; // Palabras que también se validan en comentarios
+
 const DEPRECATED_OPCODES: Record<string, string> = {
   'SETON': 'Use variables INDICATOR con asignación directa',
   'SETOF': 'Use variables INDICATOR con asignación directa',
@@ -24,7 +26,6 @@ const DEPRECATED_OPCODES: Record<string, string> = {
   'AS400': 'Se debe usar IBM i',
   'AS/400': 'Se debe usar IBM i',
   'POWER I': 'Se debe usar IBM i',
-  'TARJETA': 'No se debe usar el termino "tarjeta", en su lugar usar cuentas primarias o número de cuenta primario',
 };
 
 const pattern = new RegExp(
@@ -37,13 +38,16 @@ export const deprecatedOpcodesRule: Rule = {
   configKey: 'rules.deprecatedOpcodes',
   checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration): LintResult[] {
     const results: LintResult[] = [];
-    //if (line.isComment) return results;
 
     let match;
     pattern.lastIndex = 0;
     while ((match = pattern.exec(line.text)) !== null) {
       const opcode = match[1].toUpperCase();
       if (DEPRECATED_OPCODES[opcode]) {
+        if (line.isComment && !FORBIDDEN_IN_COMMENTS.includes(opcode)) {
+          continue;
+        }
+
         results.push({
           line: line.index,
           column: match.index,

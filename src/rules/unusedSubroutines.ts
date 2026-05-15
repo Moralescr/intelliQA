@@ -19,7 +19,7 @@ export const unusedSubroutinesRule: Rule = {
     const subroutines = new Map<string, SubroutineInfo>();
 
     // Collect all subroutine definitions
-    const begsrRegex = /^\s*BEGSR\s+([a-zA-Z0-9_@#$*]+)/i;
+    const begsrRegex = /\bBEGSR\s+([a-zA-Z0-9_@#$*]+)/i;
 
     for (const line of lines) {
       if (line.isComment) continue;
@@ -41,7 +41,7 @@ export const unusedSubroutinesRule: Rule = {
     if (subroutines.size === 0) return results;
 
     // Scan for usages
-    const exsrRegex = /^\s*EXSR\s+([a-zA-Z0-9_@#$*]+)/i;
+    const exsrRegex = /\bEXSR\s+([a-zA-Z0-9_@#$*]+)/i;
 
     for (const line of lines) {
       if (line.isComment) continue;
