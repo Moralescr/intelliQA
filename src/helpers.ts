@@ -7,8 +7,11 @@ import * as vscode from 'vscode';
  * Free format:  starts with //
  * Fixed format: column 7 = *
  */
-export function isComment(line: string): boolean {
+export function isComment(line: string, filename: string = ''): boolean {
   const trimmed = line.trim();
+  if (filename.toLowerCase().endsWith('.clle')) {
+    return trimmed.startsWith('/*');
+  }
   return trimmed.startsWith('//') || /^.{6}\*/.test(line);
 }
 

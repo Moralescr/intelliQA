@@ -30,6 +30,11 @@ export const fileUsageRule: Rule = {
 
       const dclfMatch = line.text.match(/^\s*DCL-F\s+(\w+)/i);
       if (dclfMatch) {
+        // Skip PRTF (Printer) and DSPF (Workstation) definitions
+        if (/\b(?:PRINTER|WORKSTN)\b/i.test(line.text)) {
+          continue;
+        }
+
         const fileName = dclfMatch[1].toUpperCase();
         const declaredUsages = new Set<string>();
         const recordFormats = new Set<string>();
@@ -57,7 +62,7 @@ export const fileUsageRule: Rule = {
           // Additionally, a very common RPG convention is that the record format is 'R' + fileName.
           recordFormats.add(fileName);
           formatToFile.set(fileName, fileName);
-          
+
           const conventionalFormat = `R${fileName}`;
           recordFormats.add(conventionalFormat);
           formatToFile.set(conventionalFormat, fileName);
@@ -84,7 +89,7 @@ export const fileUsageRule: Rule = {
       { ops: ['DELETE'], justifies: 'DELETE' }
     ];
 
-    // Maps operations to the usages that ALLOW them (according to the user's table)
+    // Maps operations to the usages that ALLOW them 
     const allowedUsagesByOp: Record<string, string[]> = {
       'READ': ['INPUT', 'UPDATE', 'DELETE'],
       'READE': ['INPUT', 'UPDATE', 'DELETE'],
@@ -150,7 +155,7 @@ export const fileUsageRule: Rule = {
             line: info.line,
             column: 0,
             endColumn: info.name.length + 6,
-            message: `REGLA FIL-001: El archivo "${fileName}" está declarado con USAGE(*${declared}) pero no se encontró ninguna instrucción que justifique este privilegio.`,
+            message: `REGLA FIL-001: El archivo "${fileName}" está declarado con USAGE(*${declared}) pero no se encontró ninguna instrucción que justifique esa definición.`,
             rule: 'FIL-001',
             severity
           });

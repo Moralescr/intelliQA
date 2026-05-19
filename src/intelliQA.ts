@@ -81,17 +81,17 @@ export class IntelliQA {
     const documentRules = activeRules.filter(r => r.checkDocument);
 
 
+    const filename = document.uri.path.split('/').pop() ?? '';
     for (let i = 0; i < document.lineCount; i++) {
       const text = document.lineAt(i).text;
       linesMetadata.push({
         index: i,
         text,
-        isComment: isComment(text),
+        isComment: isComment(text, filename),
         upperText: text.toUpperCase()
       });
     }
 
-    const filename = document.uri.path.split('/').pop() ?? '';
     for (const rule of documentRules) {
       if (rule.checkDocument) {
         results.push(...rule.checkDocument(linesMetadata, this.config, filename));
@@ -102,7 +102,7 @@ export class IntelliQA {
       for (const line of linesMetadata) {
         for (const rule of lineRules) {
           if (rule.checkLine) {
-            results.push(...rule.checkLine(line, this.config));
+            results.push(...rule.checkLine(line, this.config, filename));
           }
         }
       }

@@ -15,7 +15,7 @@ export const copyLibraryRule: Rule = {
       const directive = match[1]; // copy or include
       const library = match[2];
 
-      if (library.toUpperCase() !== '*LIBL') {
+      if (library.toUpperCase() !== '*LIBL' && library.toUpperCase() !== 'LIBFTP') {
         const severity = getSeverity(config.get<string>('severity.copyLibrary', 'error'));
         const directiveIndex = line.text.toLowerCase().indexOf(`/${directive.toLowerCase()}`);
         const afterDirective = line.text.substring(directiveIndex + directive.length + 1);
@@ -25,7 +25,7 @@ export const copyLibraryRule: Rule = {
           line: line.index,
           column: libraryIndex,
           endColumn: libraryIndex + library.length,
-          message: `REGLA CPY-001: No se permite una librería diferente a *LIBL en la definición de un /${directive.toLowerCase()}. Librería encontrada: "${library}".`,
+          message: `REGLA CPY-001: No se permite una librería diferente a *LIBL o LIBFTP en la definición de un /${directive.toLowerCase()}. Librería encontrada: "${library}".`,
           rule: 'CPY-001',
           severity,
           fix: {

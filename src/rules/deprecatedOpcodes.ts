@@ -10,7 +10,7 @@ const DEPRECATED_OPCODES: Record<string, string> = {
   'GOTO': 'Use estructuras de control (IF/ELSE/DOW/DOU/FOR)',
   'OCCURS': 'Debería usar DIM',
   'OVERLAY': 'Debería usar la palabra clave POS en lugar de OVERLAY para posicionar subcampos en una DS',
-  'AZ0375': 'Se debe usar los built functions modernas',
+  'AZ0375': 'Se debe usar las nuevas funciones incorporadas(%time, %date...)',
   'AZ4676': 'No es permitido usar APIS antiguas',
   'AZ0000H': 'No es permitido usar APIS antiguas',
   'AZ0000': 'No es permitido usar APIS antiguas',

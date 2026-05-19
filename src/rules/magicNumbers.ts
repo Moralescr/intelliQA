@@ -8,7 +8,7 @@ const allowedContexts = [/DCL-S|DCL-C|DCL-DS/i, /\*\*FREE/i];
 export const magicNumbersRule: Rule = {
   name: 'NUM-001',
   configKey: 'rules.magicNumbers',
-  checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration): LintResult[] {
+  checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
     if (line.isComment) return results;
     if (allowedContexts.some(ctx => ctx.test(line.text))) return results;
@@ -17,7 +17,11 @@ export const magicNumbersRule: Rule = {
 
     let match;
     magicPattern.lastIndex = 0;
-    while ((match = magicPattern.exec(line.text)) !== null) {
+    let codeText = line.text.split('//')[0];
+    if (filename.toLowerCase().endsWith('.clle')) {
+      codeText = codeText.replace(/\/\*.*?\*\//g, '');
+    }
+    while ((match = magicPattern.exec(codeText)) !== null) {
       results.push({
         line: line.index,
         column: match.index,

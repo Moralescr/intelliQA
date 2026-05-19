@@ -27,12 +27,13 @@ export const requireInzRule: Rule = {
       if (inPrOrPi) continue;
 
       // Standalone variables (DCL-S)
-      if (/^DCL-S\b/i.test(upperText)) {
+      if (/\bDCL-S\b/i.test(upperText)) {
         if (!upperText.includes('INZ') &&
           !upperText.includes('TEMPLATE') &&
           !upperText.includes('IMPORT') &&
           !upperText.includes('EXPORT') &&
           !upperText.includes('BASED(') &&
+          !upperText.includes('CTDATA') &&
           !/LIKE\s*\(/.test(upperText)) {
 
           const col = Math.max(0, line.text.search(/DCL-S/i));

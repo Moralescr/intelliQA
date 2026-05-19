@@ -18,8 +18,8 @@ export const ctlOptAzRule: Rule = {
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename?: string): LintResult[] {
     const results: LintResult[] = [];
 
-    // Applies to all programs
-    if (!filename) {
+    // Applies to all programs except .clle
+    if (!filename || filename.toLowerCase().endsWith('.clle')) {
       return results;
     }
 
