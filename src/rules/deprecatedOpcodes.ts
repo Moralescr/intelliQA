@@ -54,7 +54,7 @@ export const deprecatedOpcodesRule: Rule = {
           endColumn: match.index + match[0].length,
           message: `REGLA OPC-001: Código obsoleto: "${opcode}". ${DEPRECATED_OPCODES[opcode]}.`,
           rule: 'OPC-001',
-          severity: getSeverity(config.get<string>('severity.deprecatedOpcodes', 'warning'))
+          severity: getSeverity(config.get<string>('severity.deprecatedOpcodes', 'information'))
         });
       }
     }

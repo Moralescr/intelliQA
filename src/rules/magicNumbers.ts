@@ -13,7 +13,7 @@ export const magicNumbersRule: Rule = {
     if (line.isComment) return results;
     if (allowedContexts.some(ctx => ctx.test(line.text))) return results;
 
-    const severity = getSeverity(config.get<string>('severity.magicNumbers', 'warning'));
+    const severity = getSeverity(config.get<string>('severity.magicNumbers', 'information'));
 
     let match;
     magicPattern.lastIndex = 0;
