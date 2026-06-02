@@ -20,10 +20,6 @@
     "code standards"
   ],
   "icon": "icon.png",
-  "activationEvents": [
-    "onLanguage:rpgle",
-    "onLanguage:plaintext"
-  ],
   "main": "./out/extension.js",
   "contributes": {
     "languages": [
@@ -134,7 +130,6 @@
           "default": "warning",
           "description": "Severidad para requerir formato FREE (**FREE) al inicio del archivo"
         },
-
         "intelliQA.severity.magicNumbers": {
           "type": "string",
           "enum": [
@@ -327,7 +322,6 @@
           "default": false,
           "description": "Verificar variables de fecha declaradas como CHAR"
         },
-
         "intelliQA.rules.requireFree": {
           "type": "boolean",
           "default": true,
