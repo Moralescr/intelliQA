@@ -123,7 +123,7 @@
           "default": "error",
           "description": "Severidad para variables de fecha declaradas como CHAR en lugar de DATE"
         },
-        "intelliQA.severity.noIndicators": {
+        "intelliQA.severity.requireFree": {
           "type": "string",
           "enum": [
             "error",
@@ -132,19 +132,9 @@
             "hint"
           ],
           "default": "warning",
-          "description": "Severidad para uso de indicadores numéricos (*IN01, etc.)"
+          "description": "Severidad para requerir formato FREE (**FREE) al inicio del archivo"
         },
-        "intelliQA.severity.globalVariables": {
-          "type": "string",
-          "enum": [
-            "error",
-            "warning",
-            "information",
-            "hint"
-          ],
-          "default": "warning",
-          "description": "Severidad para variables globales no documentadas"
-        },
+
         "intelliQA.severity.magicNumbers": {
           "type": "string",
           "enum": [
@@ -337,11 +327,7 @@
           "default": false,
           "description": "Verificar variables de fecha declaradas como CHAR"
         },
-        "intelliQA.rules.noIndicators": {
-          "type": "boolean",
-          "default": true,
-          "description": "Verificar uso de indicadores numéricos"
-        },
+
         "intelliQA.rules.requireFree": {
           "type": "boolean",
           "default": true,
@@ -431,19 +417,6 @@
           "type": "boolean",
           "default": true,
           "description": "Requerir inicialización explícita (INZ) en todas las variables"
-        },
-        "intelliQA.datePatterns": {
-          "type": "array",
-          "default": [
-            "fecha",
-            "date",
-            "fec",
-            "dt",
-            "vto",
-            "vig",
-            "vencimiento"
-          ],
-          "description": "Patrones de nombres que indican variables de fecha"
         }
       }
     },

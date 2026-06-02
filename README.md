@@ -1,31 +1,38 @@
-# IntelliQA Linter 🔍
+# IntelliQA Linter
 
 VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 
 ---
 
-## ✨ Features
+## Features
 
 ### Implemented Rules
 
 | Rule        | Description | Default Severity |
 |-------------|-------------|----------------------|
-| `DATE-001`  | Date variables declared as CHAR/VARCHAR | 🔴 Error |
-| `DATE-002`  | Timestamp variables declared as CHAR | 🔴 Error |
-| `NOM-001`   | Constants not declared in UPPERCASE | 🔵 Information |
-| `IND-002`   | Assignment of '0' or '1' literals to indicators | 🟡 Warning |
-| `CPY-001`   | Use of libraries other than `*LIBL` in `/copy` and `/include` directives | 🟡 Warning |
-| `SQL-001`   | Possible SQL injections (concatenation or `EXECUTE IMMEDIATE`) | 🟡 Warning |
-| `SQL-002`   | Use of `SELECT *` instead of explicit columns | 🟡 Warning |
-| `BIF-001`   | Assigning `%found`, `%eof`, `%equal` to variables or indicators | 🔴 Error |
-| `CTL-001`   | Required CTL-OPT compile parameters (DFTACTGRP, ALWNULL, etc.) | 🔴 Error |
-| `FIL-001`   | File usage validation (INPUT, OUTPUT, UPDATE, DELETE) against declaration | 🟡 Warning |
-| `OPC-002`   | Use of `%KDS` in search operations (CHAIN, SETLL, etc.) | 🟡 Warning |
-| `VAR-001`   | Required explicit initialization with `INZ` for `DCL-S` | 🟡 Warning |
+| `BIF-001`   | Assigning `%found`, `%eof`, `%equal` built-in functions to variables or indicators | Error |
+| `CPY-001`   | Use of libraries other than `*LIBL` or `LIBFTP` in `/copy` and `/include` directives | Error |
+| `CTL-001`   | Required CTL-OPT compile parameters (DFTACTGRP, ALWNULL, option, datfmt, actgrp, copyright) | Error |
+| `DATE-001`  | Date variables declared as CHAR/VARCHAR instead of DATE | Error |
+| `DATE-002`  | Timestamp variables declared as CHAR/VARCHAR instead of TIME or TIMESTAMP | Error |
+| `DATE-003`  | Inefficient conversion of date fields using CHAR() inside SQL blocks | Error |
+| `DEF-001`   | Defined standalone variables, constants, prototypes, or data structures that are never used | Information |
+| `FIL-001`   | File usage validation (INPUT, OUTPUT, UPDATE, DELETE) against declaration and unused privileges | Warning |
+| `FMT-001`   | Missing `**FREE` directive at the beginning of the file | Warning |
+| `IND-002`   | Assignment of '0' or '1' literals to indicator variables instead of *OFF or *ON | Warning |
+| `NOM-001`   | Constant identifiers not declared in UPPERCASE | Information |
+| `NULL-001`  | Program uses nullable fields (ALWNULL) but doesn't handle null indicators (%NULLIND) | Warning |
+| `NUM-001`   | Magic numbers (numeric literal constants of 3 or more digits) detected in code | Information |
+| `OPC-001`   | Use of deprecated opcodes (SETON, SETOF, GOTO, OCCURS, OVERLAY) or legacy APIs | Information |
+| `OPC-002`   | Use of key data structures (%KDS) in record search operations (CHAIN, SETLL, etc.) | Warning |
+| `SQL-001`   | Possible SQL injection vulnerabilities (string concatenation or EXECUTE IMMEDIATE) | Warning |
+| `SQL-002`   | Use of `SELECT *` inside SQL statements instead of explicit columns | Warning |
+| `SUB-001`   | Declared subroutines that are never invoked in the program | Information |
+| `VAR-001`   | Standalone variables defined without explicit initialization using INZ | Warning |
 
 ---
 
-## 🚀 Installation
+## Installation
 
 ### Option 1: From VSIX (recommended)
 ```bash
@@ -49,7 +56,7 @@ code .
 ```
 ---
 
-## 📋 Usage
+## Usage
 
 ### Automatic analysis
 Activates automatically when:
@@ -60,14 +67,15 @@ Activates automatically when:
 ### Available commands
 | Command | Description |
 |---------|-------------|
-| `RPG: Analyze standards of current file` | Run manual analysis |
-| `RPG: Show analysis report` | View detailed HTML report |
+| `RPG: Analyze standards of current file` | Run manual analysis of the open file |
+| `RPG: Show analysis report` | View detailed HTML report in a WebView |
+| `RPG: Configure IntelliQA rules` | Open configuration UI to activate/deactivate rules and define severity levels (Error, Warning, Info, Hint) for each rule |
 
 Access: `Ctrl+Shift+P` → search "RPG:"
 
 ---
 
-## 🔧 Adding new rules
+## Adding new rules
 
 Thanks to the modular architecture, adding a new rule is very simple.
 1. Create a new file in the `src/rules/` folder.
@@ -91,7 +99,7 @@ export const myNewRule: Rule = {
         line: line.index,
         column: 0,
         endColumn: line.text.length,
-        message: '⚠️ RULE XXX-001: Description of the problem.',
+        message: 'RULE XXX-001: Description of the problem.',
         rule: 'XXX-001',
         severity: vscode.DiagnosticSeverity.Warning
       });
@@ -113,7 +121,7 @@ private allRules: Rule[] = [
 
 ---
 
-## 📦 Project Structure
+## Project Structure
 
 ```text
 intelliQA/
