@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
-import { IntelliQA } from './intelliQA';
+import { IntelliQA, sessionIgnores } from './intelliQA';
 import { RpgReportProvider } from './reportProvider';
+import { IntelliQACodeActionProvider } from './codeActions';
+import { registerChatParticipant } from './chatParticipant';
 
 let linter: IntelliQA;
 let diagnosticCollection: vscode.DiagnosticCollection;
@@ -92,6 +94,42 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
+  // Command: Ignore rule temporarily in-memory (per session/editor)
+  context.subscriptions.push(
+    vscode.commands.registerCommand('intelliQA.ignoreRule', async (uri: vscode.Uri, ruleId: string) => {
+      const relPath = vscode.workspace.asRelativePath(uri);
+      const ignoreTarget = ruleId.toLowerCase();
+      
+      let fileIgnores = sessionIgnores.get(relPath);
+      if (!fileIgnores) {
+        fileIgnores = new Set<string>();
+        sessionIgnores.set(relPath, fileIgnores);
+      }
+      
+      if (!fileIgnores.has(ignoreTarget)) {
+        fileIgnores.add(ignoreTarget);
+        vscode.window.showInformationMessage(`Ignorada regla ${ruleId} temporalmente para el archivo ${relPath} (se restablecerá al cerrar el archivo).`);
+        
+        // Re-analyze document to update diagnostics
+        const doc = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri.toString());
+        if (doc) {
+          linter.analyze(doc);
+        }
+      }
+    })
+  );
+
+  // Register Code Actions Provider for RPGLE files (supporting all schemes like file, member, etc.)
+  context.subscriptions.push(
+    vscode.languages.registerCodeActionsProvider(
+      { language: 'rpgle' },
+      new IntelliQACodeActionProvider(),
+      {
+        providedCodeActionKinds: IntelliQACodeActionProvider.providedCodeActionKinds
+      }
+    )
+  );
+
   // Analyze already open RPG files when the extension is activated
   vscode.workspace.textDocuments.forEach((doc) => {
     if (isRpgFile(doc)) {
@@ -99,12 +137,17 @@ export function activate(context: vscode.ExtensionContext) {
     }
   });
 
-  // Clean up diagnostics when the RPG file is closed
+  // Clean up diagnostics and session ignores when the RPG file is closed
   context.subscriptions.push(
     vscode.workspace.onDidCloseTextDocument((doc) => {
       diagnosticCollection.delete(doc.uri);
+      const relPath = vscode.workspace.asRelativePath(doc.uri);
+      sessionIgnores.delete(relPath);
     })
   );
+
+  // Register the Chat Participant
+  registerChatParticipant(context);
 }
 
 function isRpgFile(doc: vscode.TextDocument): boolean {

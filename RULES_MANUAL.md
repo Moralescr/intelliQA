@@ -61,7 +61,7 @@ Este manual describe en detalle las **19 reglas** implementadas en la extensión
   3. `OPTION(*NODEBUGIO:*SRCSTMT)` - Mejora el soporte de depuración.
   4. `DATFMT(*ISO)` - Establece el formato de fecha ISO estándar.
   5. `ACTGRP(*CALLER)` - Define que el programa herede el grupo de activación del llamador.
-  6. `COPYRIGHT('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.')` - Leyenda de propiedad intelectual obligatoria.
+  6. `COPYRIGHT('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.')` - Leyenda de propiedad intelectual obligatoria (se permiten variantes para los productos: EVERYCARD, PAYTESTER, AZ7, RECONPRIME y CRYPTGRID).
 * **Ejemplo Incorrecto:**
   ```rpgle
   **FREE

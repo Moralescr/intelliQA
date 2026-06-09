@@ -9,7 +9,7 @@ const REQUIRED_PARAMS: { key: string; pattern: RegExp; label: string }[] = [
   { key: 'nodebugio', pattern: /option\s*\([^)]*\*nodebugio[^)]*\)/i, label: 'OPTION(*NODEBUGIO:*SRCSTMT)' },
   { key: 'datfmt', pattern: /datfmt\s*\(\s*\*iso\s*\)/i, label: 'DATFMT(*ISO)' },
   { key: 'actgrp', pattern: /actgrp\s*\(\s*\*caller\s*\)/i, label: 'ACTGRP(*CALLER)' },
-  { key: 'copyright', pattern: /copyright\s*\(\s*'AZ7 - Copyright CLAI Payments Technologies\.\(C\) Since 1993\.'\s*\)/i, label: "COPYRIGHT('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.')" },
+  { key: 'copyright', pattern: /copyright\s*\(\s*'(?:EVERYCARD|PAYTESTER|AZ7|RECONPRIME|CRYPTGRID)\s*-\s*Copyright\s+CLAI\s+Payments\s+Technologies\.\(C\)\s+Since\s+1993\.'\s*\)/i, label: "COPYRIGHT (Revisar formato)" },
 ];
 
 export const ctlOptAzRule: Rule = {

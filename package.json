@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "publisher": "rpg-tools",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.90.0"
   },
   "categories": [
     "Linters",
@@ -411,10 +411,32 @@
           "type": "boolean",
           "default": true,
           "description": "Requerir inicialización explícita (INZ) en todas las variables"
+        },
+        "intelliQA.ignoreList": {
+          "type": "object",
+          "default": {},
+          "description": "Lista de reglas y parámetros ignorados por archivo/programa."
         }
       }
     },
-    "diagnosticCollection": "intelliQA"
+    "diagnosticCollection": "intelliQA",
+    "chatParticipants": [
+      {
+        "id": "intelliQA",
+        "name": "intelliQA",
+        "description": "Asistente inteligente de RPGLE y estándares de calidad.",
+        "commands": [
+          {
+            "name": "explicar",
+            "description": "Explica un error detectado en el archivo RPG actual."
+          },
+          {
+            "name": "refactorizar",
+            "description": "Convierte lógica RPG heredada a formato libre."
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
@@ -423,9 +445,9 @@
     "package": "vsce package"
   },
   "devDependencies": {
-    "@types/vscode": "^1.85.0",
     "@types/node": "^20.0.0",
-    "typescript": "^5.3.0",
-    "@vscode/vsce": "^2.22.0"
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^2.22.0",
+    "typescript": "^5.3.0"
   }
 }

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
 import { getSeverity } from '../helpers';
 
-const FORBIDDEN_IN_COMMENTS: string[] = ['AUTORIZA7', 'AS/400', 'AS400', 'POWER I']; // Palabras que también se validan en comentarios
+const FORBIDDEN_IN_COMMENTS: string[] = ['AUTORIZA7', 'AS/400', 'AS400', 'POWER I'];
 
 const DEPRECATED_OPCODES: Record<string, string> = {
   'SETON': 'Use variables INDICATOR con asignación directa',
@@ -26,6 +26,7 @@ const DEPRECATED_OPCODES: Record<string, string> = {
   'AS400': 'Se debe usar IBM i',
   'AS/400': 'Se debe usar IBM i',
   'POWER I': 'Se debe usar IBM i',
+  'COMP': 'No esta permitido usar COMP en archivos lógicos(LF)'
 };
 
 const pattern = new RegExp(
