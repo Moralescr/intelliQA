@@ -224,31 +224,4 @@ export class IntelliQA {
     this.diagnosticCollection.set(document.uri, diagnostics);
   }
 
-  async applyAutoFixes(editor: vscode.TextEditor): Promise<void> {
-    const document = editor.document;
-    const fixable = Array.from(
-      this.diagnosticCollection.get(document.uri) || []
-    ).filter(d => d.code === 'DATE-001');
-
-    if (fixable.length === 0) {
-      vscode.window.showInformationMessage('No hay correcciones automáticas disponibles.');
-      return;
-    }
-
-    const workspaceEdit = new vscode.WorkspaceEdit();
-
-    for (const diag of fixable) {
-      const line = document.lineAt(diag.range.start.line);
-      const text = line.text;
-      const fixedText = text
-        .replace(/CHAR\s*\(\s*\d+\s*\)/gi, 'DATE')
-        .replace(/VARCHAR\s*\(\s*\d+\s*\)/gi, 'DATE');
-
-      if (fixedText !== text) {
-        workspaceEdit.replace(document.uri, line.range, fixedText);
-      }
-    }
-
-    await vscode.workspace.applyEdit(workspaceEdit);
-  }
 }

@@ -83,17 +83,6 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Command: Apply auto fixes
-  context.subscriptions.push(
-    vscode.commands.registerCommand('intelliQA.fixAll', async () => {
-      const editor = vscode.window.activeTextEditor;
-      if (editor && isRpgFile(editor.document)) {
-        await linter.applyAutoFixes(editor);
-        vscode.window.showInformationMessage('Correcciones automáticas aplicadas.');
-      }
-    })
-  );
-
   // Command: Ignore rule temporarily in-memory (per session/editor)
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.ignoreRule', async (uri: vscode.Uri, ruleId: string) => {

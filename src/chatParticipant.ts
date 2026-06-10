@@ -7,43 +7,32 @@ interface Skill {
   prompt: string;
 }
 
-function parseMarkdownSkills(mdContent: string): Skill[] {
-  const skills: Skill[] = [];
-  // Split by headings starting with # or ## (supporting both single and double hashtags)
-  const sections = mdContent.split(/(?:^|\n)#+\s+/);
-  
-  for (const section of sections) {
-    const lines = section.split('\n');
-    const title = lines[0].trim();
-    if (!title) continue;
-    
-    const prompt = lines.slice(1).join('\n').trim();
-    skills.push({
-      command: title.toLowerCase(),
-      prompt
-    });
-  }
-  
-  return skills;
-}
-
 export function registerChatParticipant(context: vscode.ExtensionContext) {
   // Create the chat participant
   const participant = vscode.chat.createChatParticipant('intelliQA', async (request, contextChat, response, token) => {
-    // 1. Load skills.md dynamically so changes are applied instantly without reloading the extension
+    // Load skills dynamically from resources/skills/ folder so changes are applied instantly
     let skills: Skill[] = [];
     try {
-      const skillsPath = path.join(context.extensionPath, 'skills.md');
-      if (fs.existsSync(skillsPath)) {
-        const rawData = fs.readFileSync(skillsPath, 'utf8');
-        skills = parseMarkdownSkills(rawData);
+      const skillsFolder = path.join(context.extensionPath, 'resources', 'skills');
+      if (fs.existsSync(skillsFolder)) {
+        const files = fs.readdirSync(skillsFolder);
+        for (const file of files) {
+          if (file.endsWith('.md')) {
+            const filePath = path.join(skillsFolder, file);
+            const content = fs.readFileSync(filePath, 'utf8').trim();
+            const command = path.basename(file, '.md').toLowerCase();
+            if (content) {
+              skills.push({ command, prompt: content });
+            }
+          }
+        }
       }
     } catch (err) {
-      response.markdown(`Error al leer el archivo de habilidades \`skills.md\`: ${(err as Error).message}`);
+      response.markdown(`Error al leer la carpeta de habilidades \`resources/skills\`: ${(err as Error).message}`);
       return;
     }
 
-    // 2. Match the skill
+    // Match the skill
     // Can be triggered via a slash command (e.g. /explicar) or by typing the command directly (e.g. @intelliQA documentar)
     let matchedSkill: Skill | undefined;
     let userMessage = request.prompt.trim();
@@ -60,14 +49,14 @@ export function registerChatParticipant(context: vscode.ExtensionContext) {
       }
     }
 
-    // 3. Fallback if no skill is matched
+    // Fallback if no skill is matched
     if (!matchedSkill) {
       const availableCommands = skills.map(s => `- \`/${s.command}\` o escribiendo \`@intelliQA ${s.command}\``).join('\n');
-      response.markdown(`¡Hola! Soy el asistente inteligente de **IntelliQA**.\n\nNo he detectado un comando o habilidad válida en tu consulta.\n\n**Habilidades disponibles en \`skills.md\`**:\n${availableCommands}`);
+      response.markdown(`¡Hola! Soy el asistente inteligente de **IntelliQA**.\n\nNo he detectado un comando o habilidad válida en tu consulta.\n\n**Habilidades disponibles (cargadas desde \`resources/skills/\`)**:\n${availableCommands}`);
       return;
     }
 
-    // 4. Get active editor selection or full document content
+    // Get active editor selection or full document content
     const activeEditor = vscode.window.activeTextEditor;
     if (!activeEditor) {
       response.markdown('Abre un archivo RPG en el editor antes de enviar la consulta al asistente.');
@@ -82,9 +71,9 @@ export function registerChatParticipant(context: vscode.ExtensionContext) {
 
     try {
       // Query the available chat models
-      const models = await vscode.lm.selectChatModels({ family: 'gpt-4' });
+      const models = await vscode.lm.selectChatModels();
       if (models.length === 0) {
-        response.markdown('No se encontró ningún modelo de lenguaje GPT-4 activo en VS Code. Asegúrate de tener habilitado GitHub Copilot.');
+        response.markdown('No se encontró ningún modelo de lenguaje activo en VS Code. Asegúrate de tener habilitado GitHub Copilot u otro proveedor de modelos.');
         return;
       }
       const model = models[0];
@@ -112,6 +101,6 @@ export function registerChatParticipant(context: vscode.ExtensionContext) {
   if (fs.existsSync(iconPath)) {
     participant.iconPath = vscode.Uri.file(iconPath);
   }
-  
+
   context.subscriptions.push(participant);
 }

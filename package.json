@@ -3,10 +3,14 @@
   "displayName": "IntelliQA RPG Linter",
   "description": "Revisión de estándares de código RPG full free para IBM i",
   "version": "1.0.0",
-  "publisher": "rpg-tools",
+  "publisher": "Adrian Morales Guadamúz",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"
   },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "categories": [
     "Linters",
     "Programming Languages"
@@ -59,11 +63,6 @@
         "icon": "$(report)"
       },
       {
-        "command": "intelliQA.fixAll",
-        "title": "RPG: Aplicar correcciones automáticas",
-        "icon": "$(wrench)"
-      },
-      {
         "command": "intelliQA.showSettings",
         "title": "RPG: Configurar reglas de IntelliQA",
         "icon": "$(settings-gear)"
@@ -90,11 +89,6 @@
       "editor/context": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
-          "group": "intelliQA"
-        },
-        {
-          "command": "intelliQA.fixAll",
           "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
           "group": "intelliQA"
         }
@@ -433,6 +427,10 @@
           {
             "name": "refactorizar",
             "description": "Convierte lógica RPG heredada a formato libre."
+          },
+          {
+            "name": "documentar",
+            "description": "Genera comentarios y documentación técnica para el código RPGLE."
           }
         ]
       }
