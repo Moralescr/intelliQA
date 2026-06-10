@@ -65,13 +65,7 @@ export const dateAsCharRule: Rule = {
           endColumn: col + decl.type.length + decl.match[3].length + 3,
           message: `REGLA DATE-001: La variable "${decl.name}" es usada en conversiones de fecha, pero está declarada como ${decl.type.toUpperCase()}(${decl.length}). Use DATE, TIME o TIMESTAMP en su lugar.`,
           rule: 'DATE-001',
-          severity,
-          fix: {
-            label: 'Cambiar a DATE',
-            replacement: 'DATE',
-            startCol: col,
-            endCol: col + decl.type.length + decl.match[3].length + 3
-          }
+          severity
         });
       }
     }

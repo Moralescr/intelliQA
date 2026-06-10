@@ -2,13 +2,6 @@ import * as vscode from 'vscode';
 
 // Shared types between all linter rules
 
-export interface AutoFix {
-  label: string;
-  replacement: string;
-  startCol: number;
-  endCol: number;
-}
-
 export interface LintResult {
   line: number;
   column: number;
@@ -16,7 +9,6 @@ export interface LintResult {
   message: string;
   rule: string;
   severity: vscode.DiagnosticSeverity;
-  fix?: AutoFix;
 }
 
 export interface LineMetadata {

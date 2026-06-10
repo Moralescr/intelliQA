@@ -27,13 +27,7 @@ export const copyLibraryRule: Rule = {
           endColumn: libraryIndex + library.length,
           message: `REGLA CPY-001: No se permite una librería diferente a *LIBL o LIBFTP en la definición de un /${directive.toLowerCase()}. Librería encontrada: "${library}".`,
           rule: 'CPY-001',
-          severity,
-          fix: {
-            label: `Cambiar '${library}' por '*LIBL'`,
-            replacement: '*LIBL',
-            startCol: libraryIndex,
-            endCol: libraryIndex + library.length
-          }
+          severity
         });
       }
     }

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { LintResult, AutoFix, Rule, LineMetadata } from './types';
+import { LintResult, Rule, LineMetadata } from './types';
 import { isComment } from './helpers';
 
 // Rules
@@ -23,7 +23,7 @@ import { unusedSubroutinesRule } from './rules/unusedSubroutines';
 import { noKdsRule } from './rules/noKds';
 import { requireInzRule } from './rules/requireInz';
 
-export { LintResult, AutoFix };
+export { LintResult };
 
 export const sessionIgnores = new Map<string, Set<string>>();
 

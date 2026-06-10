@@ -67,13 +67,7 @@ export const timestampAsCharRule: Rule = {
           endColumn: col + decl.type.length + decl.match[3].length + 3,
           message: `REGLA DATE-002: La variable "${decl.name}" es usada en conversiones con %${targetType}, pero está declarada como ${decl.type.toUpperCase()}(${decl.length}). Use ${targetType} en su lugar.`,
           rule: 'DATE-002',
-          severity,
-          fix: {
-            label: `Cambiar a ${targetType}`,
-            replacement: targetType,
-            startCol: col,
-            endCol: col + decl.type.length + decl.match[3].length + 3
-          }
+          severity
         });
       }
     }

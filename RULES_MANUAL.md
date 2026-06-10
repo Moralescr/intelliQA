@@ -8,27 +8,27 @@ Este manual describe en detalle las **19 reglas** implementadas en la extensión
 
 ## Índice de Reglas
 
-| Identificador | Nombre Técnico | Severidad por Defecto | Descripción Corta | Auto-Fix |
-|:---|:---|:---:|:---|:---:|
-| [**FMT-001**](#fmt-001---formato-libre-obligatorio) | `requireFree` | Advertencia | Exige el uso de formato libre (**FREE) al inicio del archivo. | No |
-| [**CTL-001**](#ctl-001---parámetros-de-compilación-ctl-opt) | `ctlOptAz` | Error | Valida la presencia de parámetros obligatorios de compilación en `CTL-OPT`. | No |
-| [**DATE-001**](#date-001---variables-de-fecha-declaradas-como-char) | `dateAsChar` | Error | Evita declarar variables de fecha como `CHAR` si se usan en BIFs de fecha. | Sí |
-| [**DATE-002**](#date-002---timestamps-declarados-como-char) | `timestampAsChar` | Error | Evita declarar variables de fecha/hora como `CHAR` si se usan con `%TIME` o `%TIMESTAMP`. | Sí |
-| [**DATE-003**](#date-003---conversiones-de-fecha-en-sql) | `sqlDateFunctions` | Error | Evita la conversión forzada de campos de fecha a `CHAR` dentro de sentencias SQL. | No |
-| [**NOM-001**](#nom-001---convención-de-nombres-para-constantes) | `namingConvention` | Información | Exige que las constantes (`DCL-C`) se definan en mayúsculas. | No |
-| [**NUM-001**](#num-001---evitar-números-mágicos) | `magicNumbers` | Información | Detecta números hardcodeados (números mágicos) en la lógica de negocio. | No |
-| [**NULL-001**](#null-001---manejo-de-valores-nulos) | `nullableFields` | Advertencia | Valida que los programas con `ALWNULL` controlen los valores nulos con `%NULLIND`. | No |
-| [**IND-002**](#ind-002---literales-en-indicadores) | `indicatorLiteral` | Advertencia | Evita la asignación de `'0'` y `'1'` a indicadores booleanos. | Sí |
-| [**CPY-001**](#cpy-001---librerías-en-directivas-de-copia) | `copyLibrary` | Error | Prohíbe quemar librerías específicas distintas a `*LIBL` o `LIBFTP` en `/COPY`. | Sí |
-| [**SQL-001**](#sql-001---inyección-sql) | `sqlInjection` | Advertencia | Detecta concatenaciones o `EXECUTE IMMEDIATE` propensos a inyección SQL. | No |
-| [**SQL-002**](#sql-002---evitar-select-asterisco) | `selectAsterisk` | Advertencia | Prohíbe el uso de `SELECT *` en sentencias SQL embebidas. | No |
-| [**BIF-001**](#bif-001---asignación-de-funciones-incorporadas-bifs) | `bifAssignment` | Error | Prohíbe la asignación directa de `%FOUND`, `%EOF` y `%EQUAL` a variables. | No |
-| [**FIL-001**](#fil-001---validación-de-uso-de-archivos) | `fileUsage` | Advertencia | Comprueba privilegios y uso de archivos (`USAGE`) para evitar privilegios no usados. | No |
-| [**DEF-001**](#def-001---definiciones-sin-usar) | `unusedDefinitions` | Información | Detecta variables, constantes o prototipos declarados que no se utilizan. | No |
-| [**SUB-001**](#sub-001---subrutinas-sin-usar) | `unusedSubroutines` | Información | Detecta subrutinas (`BEGSR`) definidas que nunca son invocadas con `EXSR`. | No |
-| [**OPC-001**](#opc-001---código-u-opcodes-obsoletos) | `deprecatedOpcodes` | Información | Identifica opcodes obsoletos y terminología antigua (incluso en comentarios). | No |
-| [**OPC-002**](#opc-002---evitar-kds-en-búsquedas) | `noKds` | Advertencia | Prohíbe el uso de estructuras de claves de búsqueda (`%KDS`). | No |
-| [**VAR-001**](#var-001---inicialización-explícita-de-variables) | `requireInz` | Advertencia | Exige inicialización explícita (`INZ`) para todas las variables declaradas. | No |
+| Identificador | Nombre Técnico | Severidad por Defecto | Descripción Corta |
+|:---|:---|:---:|:---|
+| [**FMT-001**](#fmt-001---formato-libre-obligatorio) | `requireFree` | Advertencia | Exige el uso de formato libre (**FREE) al inicio del archivo. |
+| [**CTL-001**](#ctl-001---parámetros-de-compilación-ctl-opt) | `ctlOptAz` | Error | Valida la presencia de parámetros obligatorios de compilación en `CTL-OPT`. |
+| [**DATE-001**](#date-001---variables-de-fecha-declaradas-como-char) | `dateAsChar` | Error | Evita declarar variables de fecha como `CHAR` si se usan en BIFs de fecha. |
+| [**DATE-002**](#date-002---timestamps-declarados-como-char) | `timestampAsChar` | Error | Evita declarar variables de fecha/hora como `CHAR` si se usan con `%TIME` o `%TIMESTAMP`. |
+| [**DATE-003**](#date-003---conversiones-de-fecha-en-sql) | `sqlDateFunctions` | Error | Evita la conversión forzada de campos de fecha a `CHAR` dentro de sentencias SQL. |
+| [**NOM-001**](#nom-001---convención-de-nombres-para-constantes) | `namingConvention` | Información | Exige que las constantes (`DCL-C`) se definan en mayúsculas. |
+| [**NUM-001**](#num-001---evitar-números-mágicos) | `magicNumbers` | Información | Detecta números hardcodeados (números mágicos) en la lógica de negocio. |
+| [**NULL-001**](#null-001---manejo-de-valores-nulos) | `nullableFields` | Advertencia | Valida que los programas con `ALWNULL` controlen los valores nulos con `%NULLIND`. |
+| [**IND-002**](#ind-002---literales-en-indicadores) | `indicatorLiteral` | Advertencia | Evita la asignación de `'0'` y `'1'` a indicadores booleanos. |
+| [**CPY-001**](#cpy-001---librerías-en-directivas-de-copia) | `copyLibrary` | Error | Prohíbe quemar librerías específicas distintas a `*LIBL` o `LIBFTP` en `/COPY`. |
+| [**SQL-001**](#sql-001---inyección-sql) | `sqlInjection` | Advertencia | Detecta concatenaciones o `EXECUTE IMMEDIATE` propensos a inyección SQL. |
+| [**SQL-002**](#sql-002---evitar-select-asterisco) | `selectAsterisk` | Advertencia | Prohíbe el uso de `SELECT *` en sentencias SQL embebidas. |
+| [**BIF-001**](#bif-001---asignación-de-funciones-incorporadas-bifs) | `bifAssignment` | Error | Prohíbe la asignación directa de `%FOUND`, `%EOF` y `%EQUAL` a variables. |
+| [**FIL-001**](#fil-001---validación-de-uso-de-archivos) | `fileUsage` | Advertencia | Comprueba privilegios y uso de archivos (`USAGE`) para evitar privilegios no usados. |
+| [**DEF-001**](#def-001---definiciones-sin-usar) | `unusedDefinitions` | Información | Detecta variables, constantes o prototipos declarados que no se utilizan. |
+| [**SUB-001**](#sub-001---subrutinas-sin-usar) | `unusedSubroutines` | Información | Detecta subrutinas (`BEGSR`) definidas que nunca son invocadas con `EXSR`. |
+| [**OPC-001**](#opc-001---código-u-opcodes-obsoletos) | `deprecatedOpcodes` | Información | Identifica opcodes obsoletos y terminología antigua (incluso en comentarios). |
+| [**OPC-002**](#opc-002---evitar-kds-en-búsquedas) | `noKds` | Advertencia | Prohíbe el uso de estructuras de claves de búsqueda (`%KDS`). |
+| [**VAR-001**](#var-001---inicialización-explícita-de-variables) | `requireInz` | Advertencia | Exige inicialización explícita (`INZ`) para todas las variables declaradas. |
 
 ---
 
@@ -82,7 +82,6 @@ Este manual describe en detalle las **19 reglas** implementadas en la extensión
 * **Severidad:** Error
 * **Justificación:** El uso de tipos primitivos de fecha (`DATE`) asegura la integridad de los datos, previene errores de conversión en runtime y optimiza el rendimiento del sistema al interactuar con la base de datos DB2.
 * **Descripción:** Identifica variables declaradas como `CHAR`, `VARCHAR` o `VARYING` mediante `DCL-S` que posteriormente son utilizadas en funciones incorporadas de conversión de fecha (`%DATE`, `%TIME` o `%TIMESTAMP`).
-* **Auto-Fix:** Sí. Modifica automáticamente la declaración a tipo `DATE`.
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-s fechaTrans char(10);
@@ -103,7 +102,6 @@ Este manual describe en detalle las **19 reglas** implementadas en la extensión
 * **Severidad:** Error
 * **Justificación:** Al igual que en `DATE-001`, las variables destinadas a almacenar marcas de tiempo o campos de hora deben tener el tipo de dato nativo apropiado (`TIME` o `TIMESTAMP`) para evitar pérdidas de precisión y conversiones innecesarias.
 * **Descripción:** Detecta variables declaradas como caracteres (`CHAR`/`VARCHAR`) que luego se emplean en funciones incorporadas de marca de tiempo (`%TIME` o `%TIMESTAMP`).
-* **Auto-Fix:** Sí. Modifica automáticamente la declaración al tipo BIF correspondiente (`TIME` o `TIMESTAMP`).
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-s horaInicio char(8);
@@ -206,7 +204,6 @@ Este manual describe en detalle las **19 reglas** implementadas en la extensión
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** RPG en formato libre soporta valores booleanos nativos de forma limpia. Asignar literales de texto `'0'` o `'1'` a variables indicadoras de tipo `IND` es un antipatrón heredado del formato fijo.
 * **Descripción:** Detecta la inicialización o asignación de cadenas `'0'` o `'1'` a variables declaradas como indicadores booleanos (`IND`).
-* **Auto-Fix:** Sí. Reemplaza automáticamente `'1'` por `*ON` y `'0'` por `*OFF`.
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-s errorProceso ind inz('0');
@@ -227,7 +224,6 @@ Este manual describe en detalle las **19 reglas** implementadas en la extensión
 * **Severidad:** Error
 * **Justificación:** Escribir nombres de librerías específicos en el código fuente hace que los programas no sean portables y requieran ser recompilados o modificados al migrar entre ambientes de Desarrollo, Pruebas y Producción.
 * **Descripción:** Comprueba que en las directivas de inclusión de código `/COPY` o `/INCLUDE`, el prefijo de librería sea exclusivamente `*LIBL` (Library List) o la librería permitida corporativa `LIBFTP`.
-* **Auto-Fix:** Sí. Cambia el prefijo de la librería quemada a `*LIBL`.
 * **Ejemplo Incorrecto:**
   ```rpgle
   /copy DESARROLLO/qrpglesrc,constantes
