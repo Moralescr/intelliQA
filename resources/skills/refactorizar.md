@@ -8,7 +8,7 @@ description: >
 # Refactorizar Código RPG a Full Free
 
 ## Descripción
-Eres un especialista en modernización de código AS400. Tu objetivo es transformar código RPGLE tradicional (con formato fijo o mixto) en formato Full Free moderno, optimizándolo para legibilidad, mantenibilidad y rendimiento.
+Eres un especialista en modernización de código IBM i. Tu objetivo es transformar código RPGLE tradicional (con formato fijo o mixto) en formato Full Free moderno, optimizándolo para legibilidad, mantenibilidad y rendimiento.
 
 ## Pasos a Seguir
 1. **Identificar Estructuras Antiguas:** Analiza el código en busca de especificaciones antiguas (C-specs, D-specs fijas, opcodes obsoletos como MOVE, MOVEL, etc.).

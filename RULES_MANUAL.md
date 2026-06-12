@@ -2,7 +2,7 @@
 
 **IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)** y **CLLE** en sistemas **IBM i (AS/400)**. 
 
-Este manual describe en detalle las **19 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
+Este manual describe en detalle las **17 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
 
 ---
 
@@ -12,8 +12,6 @@ Este manual describe en detalle las **19 reglas** implementadas en la extensión
 |:---|:---|:---:|:---|
 | [**FMT-001**](#fmt-001---formato-libre-obligatorio) | `requireFree` | Advertencia | Exige el uso de formato libre (**FREE) al inicio del archivo. |
 | [**CTL-001**](#ctl-001---parámetros-de-compilación-ctl-opt) | `ctlOptAz` | Error | Valida la presencia de parámetros obligatorios de compilación en `CTL-OPT`. |
-| [**DATE-001**](#date-001---variables-de-fecha-declaradas-como-char) | `dateAsChar` | Error | Evita declarar variables de fecha como `CHAR` si se usan en BIFs de fecha. |
-| [**DATE-002**](#date-002---timestamps-declarados-como-char) | `timestampAsChar` | Error | Evita declarar variables de fecha/hora como `CHAR` si se usan con `%TIME` o `%TIMESTAMP`. |
 | [**DATE-003**](#date-003---conversiones-de-fecha-en-sql) | `sqlDateFunctions` | Error | Evita la conversión forzada de campos de fecha a `CHAR` dentro de sentencias SQL. |
 | [**NOM-001**](#nom-001---convención-de-nombres-para-constantes) | `namingConvention` | Información | Exige que las constantes (`DCL-C`) se definan en mayúsculas. |
 | [**NUM-001**](#num-001---evitar-números-mágicos) | `magicNumbers` | Información | Detecta números hardcodeados (números mágicos) en la lógica de negocio. |
@@ -73,46 +71,6 @@ Este manual describe en detalle las **19 reglas** implementadas en la extensión
   ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) 
           datfmt(*iso) actgrp(*caller) 
           copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
-  ```
-
----
-
-### DATE-001 - Variables de Fecha Declaradas como CHAR
-* **Nombre de configuración:** `intelliQA.rules.dateAsChar`
-* **Severidad:** Error
-* **Justificación:** El uso de tipos primitivos de fecha (`DATE`) asegura la integridad de los datos, previene errores de conversión en runtime y optimiza el rendimiento del sistema al interactuar con la base de datos DB2.
-* **Descripción:** Identifica variables declaradas como `CHAR`, `VARCHAR` o `VARYING` mediante `DCL-S` que posteriormente son utilizadas en funciones incorporadas de conversión de fecha (`%DATE`, `%TIME` o `%TIMESTAMP`).
-* **Ejemplo Incorrecto:**
-  ```rpgle
-  dcl-s fechaTrans char(10);
-  // ...
-  fechaTrans = %date(campoOrigen); // Error: declarada como CHAR
-  ```
-* **Ejemplo Correcto:**
-  ```rpgle
-  dcl-s fechaTrans date;
-  // ...
-  fechaTrans = %date(campoOrigen);
-  ```
-
----
-
-### DATE-002 - Timestamps Declarados como CHAR
-* **Nombre de configuración:** `intelliQA.rules.timestampAsChar`
-* **Severidad:** Error
-* **Justificación:** Al igual que en `DATE-001`, las variables destinadas a almacenar marcas de tiempo o campos de hora deben tener el tipo de dato nativo apropiado (`TIME` o `TIMESTAMP`) para evitar pérdidas de precisión y conversiones innecesarias.
-* **Descripción:** Detecta variables declaradas como caracteres (`CHAR`/`VARCHAR`) que luego se emplean en funciones incorporadas de marca de tiempo (`%TIME` o `%TIMESTAMP`).
-* **Ejemplo Incorrecto:**
-  ```rpgle
-  dcl-s horaInicio char(8);
-  // ...
-  horaInicio = %time(campoOrigen);
-  ```
-* **Ejemplo Correcto:**
-  ```rpgle
-  dcl-s horaInicio time;
-  // ...
-  horaInicio = %time(campoOrigen);
   ```
 
 ---

@@ -13,8 +13,6 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 | `BIF-001`   | Assigning `%found`, `%eof`, `%equal` built-in functions to variables or indicators | Error |
 | `CPY-001`   | Use of libraries other than `*LIBL` or `LIBFTP` in `/copy` and `/include` directives | Error |
 | `CTL-001`   | Required CTL-OPT compile parameters (DFTACTGRP, ALWNULL, option, datfmt, actgrp, copyright) | Error |
-| `DATE-001`  | Date variables declared as CHAR/VARCHAR instead of DATE | Error |
-| `DATE-002`  | Timestamp variables declared as CHAR/VARCHAR instead of TIME or TIMESTAMP | Error |
 | `DATE-003`  | Inefficient conversion of date fields using CHAR() inside SQL blocks | Error |
 | `DEF-001`   | Defined standalone variables, constants, prototypes, or data structures that are never used | Information |
 | `FIL-001`   | File usage validation (INPUT, OUTPUT, UPDATE, DELETE) against declaration and unused privileges | Warning |

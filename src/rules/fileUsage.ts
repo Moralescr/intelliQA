@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
-import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { LintResult, Rule, LineMetadata, Statement } from '../types';
+import { getSeverity, parseStatements } from '../helpers';
 
 /**
  * Rule FIL-001: Validates that files declared with USAGE(*INPUT/*UPDATE/*OUTPUT/*DELETE)
@@ -9,7 +9,7 @@ import { getSeverity } from '../helpers';
 export const fileUsageRule: Rule = {
   name: 'FIL-001',
   configKey: 'rules.fileUsage',
-  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration): LintResult[] {
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.fileUsage', 'warning'));
 
@@ -24,14 +24,15 @@ export const fileUsageRule: Rule = {
     const files = new Map<string, FileInfo>();
     const formatToFile = new Map<string, string>(); // Maps record formats to file names
 
-    // Identify DCL-F declarations
-    for (const line of lines) {
-      if (line.isComment) continue;
+    // Group lines into statements ended with semicolon using the shared helper
+    const statements = parseStatements(lines, filename);
 
-      const dclfMatch = line.text.match(/^\s*DCL-F\s+(\w+)/i);
+    // Identify DCL-F declarations
+    for (const stmt of statements) {
+      const dclfMatch = stmt.text.match(/^\s*DCL-F\s+(\w+)/i);
       if (dclfMatch) {
         // Skip PRTF (Printer) and DSPF (Workstation) definitions
-        if (/\b(?:PRINTER|WORKSTN)\b/i.test(line.text)) {
+        if (/\b(?:PRINTER|WORKSTN)\b/i.test(stmt.text)) {
           continue;
         }
 
@@ -40,7 +41,7 @@ export const fileUsageRule: Rule = {
         const recordFormats = new Set<string>();
 
         // Extract USAGE (e.g.: USAGE(*INPUT:*UPDATE))
-        const usageMatch = line.text.match(/USAGE\s*\(\s*([^)]+)\s*\)/i);
+        const usageMatch = stmt.text.match(/USAGE\s*\(\s*([^)]+)\s*\)/i);
         if (usageMatch) {
           const parts = usageMatch[1].split(':');
           parts.forEach(p => {
@@ -52,14 +53,13 @@ export const fileUsageRule: Rule = {
         }
 
         // Extract RENAME (if any) to track the record format
-        const renameMatch = line.text.match(/RENAME\s*\(\s*(\w+)\s*:\s*(\w+)\s*\)/i);
+        const renameMatch = stmt.text.match(/RENAME\s*\(\s*(\w+)\s*:\s*(\w+)\s*\)/i);
         if (renameMatch) {
           const newName = renameMatch[2].toUpperCase();
           recordFormats.add(newName);
           formatToFile.set(newName, fileName);
         } else {
-          // If no rename, we assume the file name can be used in opcodes (common in simple programs)
-          // Additionally, a very common RPG convention is that the record format is 'R' + fileName.
+          // If no rename, we assume the file name can be used in opcodes
           recordFormats.add(fileName);
           formatToFile.set(fileName, fileName);
 
@@ -72,7 +72,7 @@ export const fileUsageRule: Rule = {
           name: fileName,
           recordFormats,
           declaredUsages,
-          line: line.index,
+          line: stmt.startLine,
           actualUsages: new Set<string>()
         });
       }
@@ -80,8 +80,7 @@ export const fileUsageRule: Rule = {
 
     if (files.size === 0) return results;
 
-    // Scan for usage in the code based on the provided table
-    // Maps operations to the usages that justify them
+    // Scan for usage in the code based on the statements
     const opcodes = [
       { ops: ['READ', 'READE', 'READP', 'READPE', 'CHAIN', 'SETLL', 'SETGT', 'EXFMT'], justifies: 'INPUT' },
       { ops: ['WRITE', 'EXFMT'], justifies: 'OUTPUT' },
@@ -89,7 +88,6 @@ export const fileUsageRule: Rule = {
       { ops: ['DELETE'], justifies: 'DELETE' }
     ];
 
-    // Maps operations to the usages that ALLOW them 
     const allowedUsagesByOp: Record<string, string[]> = {
       'READ': ['INPUT', 'UPDATE', 'DELETE'],
       'READE': ['INPUT', 'UPDATE', 'DELETE'],
@@ -101,21 +99,20 @@ export const fileUsageRule: Rule = {
       'WRITE': ['OUTPUT', 'UPDATE'],
       'UPDATE': ['UPDATE'],
       'DELETE': ['DELETE'],
-      'EXFMT': ['INPUT', 'OUTPUT', 'UPDATE'] // Display files
+      'EXFMT': ['INPUT', 'OUTPUT', 'UPDATE']
     };
 
-    for (const line of lines) {
-      if (line.isComment) continue;
-      const text = line.upperText;
+    for (const stmt of statements) {
+      const text = stmt.text;
 
-      // Skip declaration lines to avoid matching USAGE(*UPDATE) or other declarations as operations
+      // Skip declaration statements
       if (/^\s*DCL-/.test(text)) continue;
 
       for (const { ops, justifies } of opcodes) {
         for (const op of ops) {
           const opRegex = new RegExp(`\\b${op}\\b`);
           if (opRegex.test(text)) {
-            // Check if the associated format or file is in the same line
+            // Check if the associated format or file is in the same statement
             for (const [format, fileName] of formatToFile) {
               const wordRegex = new RegExp(`\\b${format}\\b`);
               if (wordRegex.test(text)) {
@@ -130,9 +127,9 @@ export const fileUsageRule: Rule = {
 
                   if (!isAllowed) {
                     results.push({
-                      line: line.index,
+                      line: stmt.startLine,
                       column: 0,
-                      endColumn: text.length,
+                      endColumn: stmt.startLineText.length,
                       message: `REGLA FIL-001: Operación inválida. La instrucción "${op}" no está permitida para el archivo "${fileName}" con USAGE(${Array.from(info.declaredUsages).map(u => '*' + u).join(':')}).`,
                       rule: 'FIL-001',
                       severity
@@ -149,7 +146,6 @@ export const fileUsageRule: Rule = {
     // Validation of unused privileges (Over-privilege)
     for (const [fileName, info] of files) {
       for (const declared of info.declaredUsages) {
-        // Validate all declared options
         if (!info.actualUsages.has(declared)) {
           results.push({
             line: info.line,

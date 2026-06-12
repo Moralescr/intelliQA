@@ -24,3 +24,11 @@ export interface Rule {
   checkLine?: (line: LineMetadata, config: vscode.WorkspaceConfiguration, filename?: string) => LintResult[];
   checkDocument?: (lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename?: string) => LintResult[];
 }
+
+export interface Statement {
+  startLine: number;
+  endLine: number;
+  text: string;
+  rawText: string;
+  startLineText: string;
+}

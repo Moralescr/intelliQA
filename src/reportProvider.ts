@@ -16,7 +16,8 @@ export class RpgReportProvider {
       { enableScripts: true }
     );
 
-    this.panel.webview.html = this.generateHtml(document, diagnostics);
+    const nonce = this.getNonce();
+    this.panel.webview.html = this.generateHtml(document, diagnostics, nonce);
 
     this.panel.webview.onDidReceiveMessage((msg) => {
       if (msg.command === 'goToLine') {
@@ -31,7 +32,16 @@ export class RpgReportProvider {
     });
   }
 
-  private generateHtml(document: vscode.TextDocument, diagnostics: vscode.Diagnostic[]): string {
+  private getNonce(): string {
+    let text = '';
+    const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    for (let i = 0; i < 32; i++) {
+      text += possible.charAt(Math.floor(Math.random() * possible.length));
+    }
+    return text;
+  }
+
+  private generateHtml(document: vscode.TextDocument, diagnostics: vscode.Diagnostic[], nonce: string): string {
     const fileName = path.basename(document.fileName);
     const errors = diagnostics.filter(d => d.severity === vscode.DiagnosticSeverity.Error);
     const warnings = diagnostics.filter(d => d.severity === vscode.DiagnosticSeverity.Warning);
@@ -76,6 +86,7 @@ export class RpgReportProvider {
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Reporte RPG Linter</title>
 <style>
@@ -158,7 +169,7 @@ export class RpgReportProvider {
   </table>`}
 </div>
 
-<script>
+<script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 function goTo(line, col) {
   vscode.postMessage({ command: 'goToLine', line, col });

@@ -1,30 +1,33 @@
 import * as vscode from 'vscode';
-import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { LintResult, Rule, LineMetadata, Statement } from '../types';
+import { getSeverity, parseStatements } from '../helpers';
 
 export const requireInzRule: Rule = {
   name: 'VAR-001',
   configKey: 'rules.requireInz',
-  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration): LintResult[] {
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.requireInz', 'warning'));
 
+    // Group lines into statements ended with semicolon using the shared helper
+    const statements = parseStatements(lines, filename);
+
     let inPrOrPi = false;
 
-    for (const line of lines) {
-      if (line.isComment) continue;
-      const upperText = line.upperText.trim();
-      if (!upperText) continue;
+    for (const stmt of statements) {
+      const upperText = stmt.text;
 
       // Track Procedure Interfaces or Prototypes (params don't need INZ)
       if (/\bDCL-PR\b|\bDCL-PI\b/i.test(upperText)) {
         inPrOrPi = true;
       }
-      if (/\bEND-PR\b|\bEND-PI\b/i.test(upperText)) {
-        inPrOrPi = false;
+
+      if (inPrOrPi) {
+        if (/\bEND-PR\b|\bEND-PI\b/i.test(upperText)) {
+          inPrOrPi = false;
+        }
         continue;
       }
-      if (inPrOrPi) continue;
 
       // Standalone variables (DCL-S)
       if (/\bDCL-S\b/i.test(upperText)) {
@@ -36,11 +39,11 @@ export const requireInzRule: Rule = {
           !upperText.includes('CTDATA') &&
           !/LIKE\s*\(/.test(upperText)) {
 
-          const col = Math.max(0, line.text.search(/DCL-S/i));
+          const col = Math.max(0, stmt.startLineText.search(/DCL-S/i));
           results.push({
-            line: line.index,
+            line: stmt.startLine,
             column: col,
-            endColumn: line.text.length,
+            endColumn: stmt.startLineText.length,
             message: 'REGLA VAR-001: Todas las variables definidas deben inicializarse explícitamente con INZ.',
             rule: 'VAR-001',
             severity

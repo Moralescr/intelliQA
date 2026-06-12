@@ -12,14 +12,12 @@ export function showSettingsUI(context: vscode.ExtensionContext) {
   );
 
   const rules = [
-    { id: 'dateAsChar', label: 'Fechas como CHAR' },
     { id: 'requireFree', label: 'Requerir formato FREE' },
     { id: 'namingConvention', label: 'Convenciones de nombres' },
     { id: 'deprecatedOpcodes', label: 'Opcodes obsoletos' },
     { id: 'magicNumbers', label: 'Números mágicos' },
     { id: 'copyLibrary', label: 'Librerías en /copy' },
     { id: 'sqlInjection', label: 'Prevención de inyección SQL' },
-    { id: 'timestampAsChar', label: 'Timestamps como CHAR' },
     { id: 'nullableFields', label: 'Campos ALWNULL sin indicadores' },
     { id: 'sqlDateFunctions', label: 'Uso de funciones de fecha SQL' },
     { id: 'indicatorLiteral', label: 'Literales en indicadores' },
@@ -34,8 +32,9 @@ export function showSettingsUI(context: vscode.ExtensionContext) {
   ];
 
   const config = vscode.workspace.getConfiguration('intelliQA');
+  const nonce = getNonce();
 
-  panel.webview.html = getWebviewContent(rules, config);
+  panel.webview.html = getWebviewContent(rules, config, nonce);
 
   panel.webview.onDidReceiveMessage(
     async message => {
@@ -44,14 +43,20 @@ export function showSettingsUI(context: vscode.ExtensionContext) {
           try {
             const { rules: rulesData, severities: severitiesData } = message.data;
             
-            // Save active/inactive states
+            // Save active/inactive states only if changed
             for (const key of Object.keys(rulesData)) {
-              await config.update(`rules.${key}`, rulesData[key], vscode.ConfigurationTarget.Global);
+              const currentValue = config.get<boolean>(`rules.${key}`);
+              if (currentValue !== rulesData[key]) {
+                await config.update(`rules.${key}`, rulesData[key], vscode.ConfigurationTarget.Global);
+              }
             }
             
-            // Save severity levels
+            // Save severity levels only if changed
             for (const key of Object.keys(severitiesData)) {
-              await config.update(`severity.${key}`, severitiesData[key], vscode.ConfigurationTarget.Global);
+              const currentValue = config.get<string>(`severity.${key}`);
+              if (currentValue !== severitiesData[key]) {
+                await config.update(`severity.${key}`, severitiesData[key], vscode.ConfigurationTarget.Global);
+              }
             }
             
             vscode.window.showInformationMessage('Configuración de IntelliQA guardada exitosamente.');
@@ -66,7 +71,16 @@ export function showSettingsUI(context: vscode.ExtensionContext) {
   );
 }
 
-function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration) {
+function getNonce() {
+  let text = '';
+  const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  for (let i = 0; i < 32; i++) {
+    text += possible.charAt(Math.floor(Math.random() * possible.length));
+  }
+  return text;
+}
+
+function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration, nonce: string) {
   const cards = rules.map(rule => {
     const isChecked = config.get<boolean>(`rules.${rule.id}`, true);
     const severity = config.get<string>(`severity.${rule.id}`, 'warning');
@@ -97,6 +111,7 @@ function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration) 
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Configuración IntelliQA</title>
     <style>
@@ -251,7 +266,7 @@ function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration) 
         </form>
     </div>
 
-    <script>
+    <script nonce="${nonce}">
         const vscode = acquireVsCodeApi();
         
         function save() {

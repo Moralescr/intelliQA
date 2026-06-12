@@ -102,17 +102,6 @@
           "default": true,
           "description": "Habilitar/deshabilitar el linter de RPG"
         },
-        "intelliQA.severity.dateAsChar": {
-          "type": "string",
-          "enum": [
-            "error",
-            "warning",
-            "information",
-            "hint"
-          ],
-          "default": "error",
-          "description": "Severidad para variables de fecha declaradas como CHAR en lugar de DATE"
-        },
         "intelliQA.severity.requireFree": {
           "type": "string",
           "enum": [
@@ -178,17 +167,6 @@
           ],
           "default": "warning",
           "description": "Severidad para posibles vulnerabilidades de inyección SQL"
-        },
-        "intelliQA.severity.timestampAsChar": {
-          "type": "string",
-          "enum": [
-            "error",
-            "warning",
-            "information",
-            "hint"
-          ],
-          "default": "error",
-          "description": "Severidad para timestamps declarados como CHAR"
         },
         "intelliQA.severity.nullableFields": {
           "type": "string",
@@ -311,11 +289,6 @@
           "default": "warning",
           "description": "Severidad para variables definidas sin inicialización explícita (INZ)"
         },
-        "intelliQA.rules.dateAsChar": {
-          "type": "boolean",
-          "default": false,
-          "description": "Verificar variables de fecha declaradas como CHAR"
-        },
         "intelliQA.rules.requireFree": {
           "type": "boolean",
           "default": true,
@@ -345,11 +318,6 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar posibles vulnerabilidades de inyección SQL"
-        },
-        "intelliQA.rules.timestampAsChar": {
-          "type": "boolean",
-          "default": false,
-          "description": "Verificar timestamps declarados como CHAR"
         },
         "intelliQA.rules.nullableFields": {
           "type": "boolean",
@@ -437,15 +405,20 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
+    "vscode:prepublish": "npm run esbuild-base -- --minify",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "package": "vsce package"
+    "esbuild-base": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node",
+    "esbuild": "npm run esbuild-base -- --sourcemap",
+    "esbuild-watch": "npm run esbuild-base -- --sourcemap --watch",
+    "package": "vsce package",
+    "test": "npm run compile && node out/test/runTests.js"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^2.22.0",
+    "esbuild": "^0.28.1",
     "typescript": "^5.3.0"
   }
 }
