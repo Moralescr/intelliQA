@@ -1,0 +1,27 @@
+# Source files (bundled by esbuild)
+src/**
+!out/extension.js
+
+# Development artifacts
+node_modules/**
+out/**/*.map
+out/test/**
+out/chatParticipant.js
+out/codeActions.js
+out/helpers.js
+out/intelliQA.js
+out/reportProvider.js
+out/settingsUI.js
+out/types.js
+out/rules/**
+
+# Config and tooling
+.vscode/**
+.git/**
+.gitignore
+tsconfig.json
+package-lock.json
+*.ts
+
+# Documentation (keep README.md and LICENSE)
+RULES_MANUAL.md

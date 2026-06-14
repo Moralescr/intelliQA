@@ -13,7 +13,7 @@ export function isComment(line: string, filename: string = ''): boolean {
   if (filename.toLowerCase().endsWith('.clle')) {
     return trimmed.startsWith('/*');
   }
-  return trimmed.startsWith('//') || trimmed.startsWith('*') || /^.{6}\*/.test(line);
+  return trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*') || /^.{6}\*/.test(line);
 }
 
 /**

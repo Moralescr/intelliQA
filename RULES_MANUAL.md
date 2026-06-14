@@ -18,6 +18,7 @@ Este manual describe en detalle las **17 reglas** implementadas en la extensión
 | [**NULL-001**](#null-001---manejo-de-valores-nulos) | `nullableFields` | Advertencia | Valida que los programas con `ALWNULL` controlen los valores nulos con `%NULLIND`. |
 | [**IND-002**](#ind-002---literales-en-indicadores) | `indicatorLiteral` | Advertencia | Evita la asignación de `'0'` y `'1'` a indicadores booleanos. |
 | [**CPY-001**](#cpy-001---librerías-en-directivas-de-copia) | `copyLibrary` | Error | Prohíbe quemar librerías específicas distintas a `*LIBL` o `LIBFTP` en `/COPY`. |
+| [**CPY-002**](#cpy-002---aviso-de-copyright-en-comentarios) | `copyrightComment` | Error | Valida nombre de empresa y coincidencia de año con la línea histórica CL00. |
 | [**SQL-001**](#sql-001---inyección-sql) | `sqlInjection` | Advertencia | Detecta concatenaciones o `EXECUTE IMMEDIATE` propensos a inyección SQL. |
 | [**SQL-002**](#sql-002---evitar-select-asterisco) | `selectAsterisk` | Advertencia | Prohíbe el uso de `SELECT *` en sentencias SQL embebidas. |
 | [**BIF-001**](#bif-001---asignación-de-funciones-incorporadas-bifs) | `bifAssignment` | Error | Prohíbe la asignación directa de `%FOUND`, `%EOF` y `%EQUAL` a variables. |
@@ -189,6 +190,30 @@ Este manual describe en detalle las **17 reglas** implementadas en la extensión
 * **Ejemplo Correcto:**
   ```rpgle
   /copy *libl/qrpglesrc,constantes
+  ```
+
+---
+
+### CPY-002 - Aviso de Copyright en Comentarios
+* **Nombre de configuración:** `intelliQA.rules.copyrightComment`
+* **Severidad:** Error
+* **Justificación:** Asegurar que los comentarios de copyright cumplan con los estándares corporativos legales, contengan la razón social oficial y reflejen el año correcto de creación inicial extraído del historial de modificaciones (`CL00`).
+* **Descripción:** Comprueba que en los comentarios del programa:
+  1. Exista la línea histórica `CL00` de creación y se extraiga su año (ej. `2019` de `23-JUL-2019`).
+  2. Exista un comentario de copyright estructurado como: `[PRODUCTO] - Copyright CLAI Payments Technologies.(C) since [AÑO].` (donde el producto sea EVERYCARD, PAYTESTER, AZ7, RECONPRIME o CRYPTGRID).
+  3. El nombre de la empresa sea exactamente `CLAI Payments Technologies`.
+  4. El año indicado en el aviso de copyright coincida exactamente con el año de creación en la línea histórica `CL00`.
+* **Ejemplo Incorrecto (Año diferente o razón social errónea):**
+  ```rpgle
+  // SEQ.  ENGINEER                      DATE           DRAFT    
+  // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+  // AZ7 - Copyright CLAI Payments.(C) since 2026.
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
+  // SEQ.  ENGINEER                      DATE           DRAFT    
+  // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+  // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
   ```
 
 ---

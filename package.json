@@ -212,6 +212,17 @@
           "default": "error",
           "description": "Severidad para parámetros de compilación CTL-OPT faltantes en programas AZ"
         },
+        "intelliQA.severity.copyrightComment": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "error",
+          "description": "Severidad para nombre de la empresa y año incorrectos en el aviso de copyright"
+        },
         "intelliQA.severity.fileUsage": {
           "type": "string",
           "enum": [
@@ -338,6 +349,11 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar parámetros de compilación CTL-OPT en programas que inicien con AZ"
+        },
+        "intelliQA.rules.copyrightComment": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar nombre de la empresa y año en el aviso de copyright"
         },
         "intelliQA.rules.fileUsage": {
           "type": "boolean",

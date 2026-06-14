@@ -66,7 +66,7 @@ export class RpgReportProvider {
       const col = d.range.start.character + 1;
 
       return `
-        <tr class="diag-row" onclick="goTo(${d.range.start.line}, ${d.range.start.character})">
+        <tr class="diag-row" data-severity="${severityText.toLowerCase()}" data-line="${d.range.start.line}" data-col="${d.range.start.character}">
           <td>${icon} <span class="sev-${severityText.toLowerCase()}">${severityText}</span></td>
           <td><code>${d.code}</code></td>
           <td>Línea ${line}:${col}</td>
@@ -129,6 +129,36 @@ export class RpgReportProvider {
   .badge { background: var(--accent); color: white; padding: 1px 7px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
   .empty { text-align: center; color: var(--text-dim); padding: 30px; }
   .clean { color: var(--success); font-size: 1.1rem; text-align: center; padding: 20px; }
+  
+  /* Filter bar styles */
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  .filter-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.2s;
+    outline: none;
+  }
+  .filter-btn:hover {
+    color: var(--text);
+    background: var(--surface2);
+  }
+  .filter-btn.active {
+    color: var(--accent);
+    background: var(--surface2);
+    font-weight: 600;
+  }
 </style>
 </head>
 <body>
@@ -163,16 +193,72 @@ export class RpgReportProvider {
   <h2>🔍 Detalle de problemas</h2>
   ${diagnostics.length === 0
         ? '<div class="clean">✅ ¡Excelente! No se encontraron violaciones de estándares.</div>'
-        : `<table>
-    <thead><tr><th>Tipo</th><th>Regla</th><th>Ubicación</th><th>Descripción</th></tr></thead>
-    <tbody>${diagnosticRows}</tbody>
-  </table>`}
+        : `
+        <div class="filter-bar">
+          <button class="filter-btn active" data-filter="all">Todos (${diagnostics.length})</button>
+          <button class="filter-btn" data-filter="error" style="border-bottom: 2px solid var(--error);">Errores (${errors.length})</button>
+          <button class="filter-btn" data-filter="advertencia" style="border-bottom: 2px solid var(--warning);">Advertencias (${warnings.length})</button>
+          <button class="filter-btn" data-filter="información" style="border-bottom: 2px solid var(--info);">Sugerencias (${infos.length})</button>
+        </div>
+        <table>
+          <thead><tr><th>Tipo</th><th>Regla</th><th>Ubicación</th><th>Descripción</th></tr></thead>
+          <tbody>${diagnosticRows}</tbody>
+        </table>
+        `}
 </div>
 
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
-function goTo(line, col) {
-  vscode.postMessage({ command: 'goToLine', line, col });
+
+// Setup navigation event listeners on rows
+document.querySelectorAll('.diag-row').forEach(row => {
+  row.addEventListener('click', () => {
+    const line = parseInt(row.getAttribute('data-line') || '0', 10);
+    const col = parseInt(row.getAttribute('data-col') || '0', 10);
+    vscode.postMessage({ command: 'goToLine', line, col });
+  });
+});
+
+// Setup click event listeners on filter buttons
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const filter = btn.getAttribute('data-filter') || 'all';
+    filterSeverity(filter, btn);
+  });
+});
+
+function filterSeverity(severity, element) {
+  const buttons = document.querySelectorAll('.filter-btn');
+  buttons.forEach(btn => btn.classList.remove('active'));
+  element.classList.add('active');
+
+  const rows = document.querySelectorAll('.diag-row');
+  let visibleCount = 0;
+
+  rows.forEach(row => {
+    const rowSeverity = row.getAttribute('data-severity');
+    if (severity === 'all' || rowSeverity === severity) {
+      row.style.display = '';
+      visibleCount++;
+    } else {
+      row.style.display = 'none';
+    }
+  });
+
+  const emptyMessage = document.getElementById('empty-filter-message');
+  if (visibleCount === 0) {
+    if (!emptyMessage) {
+      const tbody = document.querySelector('tbody');
+      const tr = document.createElement('tr');
+      tr.id = 'empty-filter-message';
+      tr.innerHTML = \`<td colspan="4" class="empty">No hay problemas que coincidan con este filtro.</td>\`;
+      tbody.appendChild(tr);
+    }
+  } else {
+    if (emptyMessage) {
+      emptyMessage.remove();
+    }
+  }
 }
 </script>
 </body>

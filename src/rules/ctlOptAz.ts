@@ -78,54 +78,6 @@ export const ctlOptAzRule: Rule = {
       });
     }
 
-    // Validate copyright comment block
-    let copyrightCommentLine: LineMetadata | undefined;
-    let copyrightCommentContent = '';
-    const copyrightCommentRegex = /^\s*(?:\d+)?\s*(?:\/\/|\*|\/\*)\s*(.*copyright.*)$/i;
-
-    for (const line of lines) {
-      const match = line.text.match(copyrightCommentRegex);
-      if (match) {
-        copyrightCommentLine = line;
-        copyrightCommentContent = match[1].trim();
-        break;
-      }
-    }
-
-    if (!copyrightCommentLine) {
-      results.push({
-        line: ctlOptLines[0] ? ctlOptLines[0].index : 0,
-        column: 0,
-        endColumn: ctlOptLines[0] ? ctlOptLines[0].text.length : 10,
-        message: `REGLA CTL-001: El programa debe incluir un bloque de comentarios de copyright válido.`,
-        rule: 'CTL-001',
-        severity
-      });
-    } else {
-      // Remove trailing delimiters
-      const cleanContent = copyrightCommentContent.replace(/(?:\*|\/\/|\*\/)\s*$/, '').trim();
-      const productPattern = /^(EVERYCARD|PAYTESTER|AZ7|RECONPRIME|CRYPTGRID)\b/i;
-      if (!productPattern.test(cleanContent)) {
-        results.push({
-          line: copyrightCommentLine.index,
-          column: copyrightCommentLine.text.indexOf(copyrightCommentContent),
-          endColumn: copyrightCommentLine.text.length,
-          message: `REGLA CTL-001: El comentario de copyright debe iniciar con un producto válido (EVERYCARD, PAYTESTER, AZ7, RECONPRIME o CRYPTGRID).`,
-          rule: 'CTL-001',
-          severity
-        });
-      } else if (!/CLAI\s+Payments\s+Technologies/i.test(cleanContent)) {
-        results.push({
-          line: copyrightCommentLine.index,
-          column: copyrightCommentLine.text.indexOf(copyrightCommentContent),
-          endColumn: copyrightCommentLine.text.length,
-          message: `REGLA CTL-001: Al comentario de copyright le falta especificar la denominación completa "CLAI Payments Technologies".`,
-          rule: 'CTL-001',
-          severity
-        });
-      }
-    }
-
     return results;
   }
 };

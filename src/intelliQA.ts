@@ -20,6 +20,7 @@ import { bifAssignmentRule } from './rules/bifAssignment';
 import { unusedSubroutinesRule } from './rules/unusedSubroutines';
 import { noKdsRule } from './rules/noKds';
 import { requireInzRule } from './rules/requireInz';
+import { copyrightCommentRule } from './rules/copyrightComment';
 
 export { LintResult };
 
@@ -46,7 +47,8 @@ export class IntelliQA {
     bifAssignmentRule,
     unusedSubroutinesRule,
     noKdsRule,
-    requireInzRule
+    requireInzRule,
+    copyrightCommentRule
   ];
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection) {

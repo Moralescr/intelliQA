@@ -17,6 +17,7 @@ export function showSettingsUI(context: vscode.ExtensionContext) {
     { id: 'deprecatedOpcodes', label: 'Opcodes obsoletos' },
     { id: 'magicNumbers', label: 'Números mágicos' },
     { id: 'copyLibrary', label: 'Librerías en /copy' },
+    { id: 'copyrightComment', label: 'Aviso de copyright en comentarios' },
     { id: 'sqlInjection', label: 'Prevención de inyección SQL' },
     { id: 'nullableFields', label: 'Campos ALWNULL sin indicadores' },
     { id: 'sqlDateFunctions', label: 'Uso de funciones de fecha SQL' },

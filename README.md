@@ -124,18 +124,25 @@ private allRules: Rule[] = [
 ```text
 intelliQA/
 ├── src/
-│   ├── rules/                # Individual rule modules
-│   │   ├── dateAsChar.ts
+│   ├── rules/                # Individual rule modules (17 rules)
+│   │   ├── sqlDateFunctions.ts
 │   │   ├── sqlInjection.ts
 │   │   └── ...
+│   ├── test/                 # Unit tests and VS Code mock
+│   │   ├── mockVscode.ts
+│   │   └── runTests.ts
 │   ├── extension.ts          # Entry point, command registration
 │   ├── intelliQA.ts          # Main orchestrator (Single-Pass Engine)
 │   ├── reportProvider.ts     # HTML Report in WebView
+│   ├── settingsUI.ts         # Configuration panel WebView
+│   ├── codeActions.ts        # Quick Fix code actions
+│   ├── chatParticipant.ts    # VS Code Chat Participant integration
 │   ├── types.ts              # Global interfaces (LineMetadata, Rule)
 │   └── helpers.ts            # Utility functions
+├── resources/
+│   └── skills/               # Chat participant skill prompts
 ├── syntaxes/
 │   └── rpgle.tmLanguage.json # RPG syntax highlighting
-├── test/
 ├── language-configuration.json
 ├── package.json
 └── README.md

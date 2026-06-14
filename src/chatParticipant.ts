@@ -67,13 +67,13 @@ export function registerChatParticipant(context: vscode.ExtensionContext) {
     const selection = activeEditor.selection;
     const codeSnippet = selection.isEmpty ? document.getText() : document.getText(selection);
 
-    response.progress(`Ejecutando habilidad *${matchedSkill.command}* con Copilot...`);
+    response.progress(`Ejecutando habilidad *${matchedSkill.command}*...`);
 
     try {
       // Query the available chat models
       const models = await vscode.lm.selectChatModels();
       if (models.length === 0) {
-        response.markdown('No se encontró ningún modelo de lenguaje activo en VS Code. Asegúrate de tener habilitado GitHub Copilot u otro proveedor de modelos.');
+        response.markdown('No se encontró ningún modelo de lenguaje activo en VS Code. Asegúrate de tener habilitado un proveedor de modelos de IA (como GitHub Copilot, Gemini u otros).');
         return;
       }
       const model = models[0];

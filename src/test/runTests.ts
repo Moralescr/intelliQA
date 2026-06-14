@@ -17,6 +17,7 @@ import { unusedDefinitionsRule } from '../rules/unusedDefinitions';
 import { unusedSubroutinesRule } from '../rules/unusedSubroutines';
 import { deprecatedOpcodesRule } from '../rules/deprecatedOpcodes';
 import { noKdsRule } from '../rules/noKds';
+import { copyrightCommentRule } from '../rules/copyrightComment';
 import { isComment } from '../helpers';
 import { LineMetadata } from '../types';
 
@@ -142,6 +143,46 @@ function testMagicNumbers() {
     const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
     assert.strictEqual(results.length, 0, 'DCL-S declarations should not trigger magic numbers');
   }
+
+  // Test Case 6: Numbers used in multiplication/division calculations -> should pass
+  {
+    const code = `variable1 = variable1 * 100;
+                  variable2 = variable2 / 1000;`;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 0, 'Numbers in multiplication or division calculations should not trigger magic numbers');
+  }
+
+  // Test Case 7: Numbers used in addition/subtraction calculations -> should pass
+  {
+    const code = `variable1 = variable1 + 500;
+                  variable2 = 1000 - variable2;`;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 0, 'Numbers in addition or subtraction calculations should not trigger magic numbers');
+  }
+
+  // Test Case 8: Numbers used in comparisons like <, >, <=, >= -> should pass
+  {
+    const code = `if variable1 <= 500;
+                  endif;
+                  if variable2 >= 1000;
+                  endif;
+                  if variable3 < 200;
+                  endif;`;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 0, 'Numbers in comparisons should not trigger magic numbers');
+  }
+
+  // Test Case 9: Numbers assigned directly with = -> should fail
+  {
+    const code = `variable1 = 500;`;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 1, 'Numbers assigned directly with = should trigger magic numbers');
+    assert.strictEqual(results[0].rule, 'NUM-001');
+  }
 }
 
 function testFileUsage() {
@@ -217,7 +258,7 @@ function testCtlOptAz() {
     assert.strictEqual(results[0].rule, 'CTL-001');
   }
 
-  // Test Case 3: CTL-OPT with all parameters but missing comment block -> should fail
+  // Test Case 3: CTL-OPT with all parameters -> should pass
   {
     const code = `
       CTL-OPT
@@ -230,11 +271,10 @@ function testCtlOptAz() {
     `;
     const lines = createLineMetadata(code);
     const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 1, 'Should find 1 error for missing copyright comment block');
-    assert.strictEqual(results[0].rule, 'CTL-001');
+    assert.strictEqual(results.length, 0, 'Should pass when all required parameters are present');
   }
 
-  // Test Case 4: CTL-OPT with all parameters and valid comment block starting and ending with * -> should pass
+  // Test Case 4: CTL-OPT missing copyright parameter -> should fail
   {
     const code = `
       CTL-OPT
@@ -242,135 +282,28 @@ function testCtlOptAz() {
         alwnull(*usrctl)
         option(*nodebugio)
         datfmt(*iso)
-        actgrp(*caller)
-        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
-      *----------------------------------------------------------------*
-      * AZ7 - Copyright CLAI Payments Technologies.(C) Since 2026.      *
-      *----------------------------------------------------------------*
+        actgrp(*caller);
     `;
     const lines = createLineMetadata(code);
     const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 0, 'Should pass when valid copyright comment block starting and ending with * is present');
+    assert.strictEqual(results.length, 1, 'Should fail when copyright parameter is missing');
+    assert.ok(results[0].message.includes('COPYRIGHT'), 'Error should mention missing copyright');
   }
 
-  // Test Case 5: CTL-OPT with all parameters and valid comment block starting and ending with // -> should pass
+  // Test Case 5: CTL-OPT missing datfmt parameter -> should fail
   {
     const code = `
       CTL-OPT
         dftactgrp(*no)
         alwnull(*usrctl)
         option(*nodebugio)
-        datfmt(*iso)
         actgrp(*caller)
         copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
-      //-----------------------------------------------------------------//
-      // EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 2026.      //
-      //-----------------------------------------------------------------//
     `;
     const lines = createLineMetadata(code);
     const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 0, 'Should pass when valid copyright comment block starting and ending with // is present');
-  }
-
-  // Test Case 6: CTL-OPT with all parameters and valid comment block starting with /* and ending with */ -> should pass
-  {
-    const code = `
-      CTL-OPT
-        dftactgrp(*no)
-        alwnull(*usrctl)
-        option(*nodebugio)
-        datfmt(*iso)
-        actgrp(*caller)
-        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
-      /*----------------------------------------------------------------*/
-      /* PAYTESTER - Copyright CLAI Payments Technologies.(C) Since 2026.      */
-      /*----------------------------------------------------------------*/
-    `;
-    const lines = createLineMetadata(code);
-    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 0, 'Should pass when valid copyright comment block starting with /* and ending with */ is present');
-  }
-
-  // Test Case 7: CTL-OPT with all parameters and invalid product name in comment -> should fail
-  {
-    const code = `
-      CTL-OPT
-        dftactgrp(*no)
-        alwnull(*usrctl)
-        option(*nodebugio)
-        datfmt(*iso)
-        actgrp(*caller)
-        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
-      *----------------------------------------------------------------*
-      * INVALID - Copyright CLAI Payments Technologies.(C) Since 2026.  *
-      *----------------------------------------------------------------*
-    `;
-    const lines = createLineMetadata(code);
-    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 1, 'Should find 1 error for invalid product name in copyright comment');
-    assert.strictEqual(results[0].rule, 'CTL-001');
-    assert.ok(results[0].message.includes('debe iniciar con un producto válido'), 'Message should indicate invalid product name');
-  }
-
-  // Test Case 8: CTL-OPT with all parameters and fixed-format sequence numbers in double-ended comments -> should pass
-  {
-    const code = `
-      CTL-OPT
-        dftactgrp(*no)
-        alwnull(*usrctl)
-        option(*nodebugio)
-        datfmt(*iso)
-        actgrp(*caller)
-        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
-000100*----------------------------------------------------------------*
-000200* AZ7 - Copyright CLAI Payments Technologies.(C) Since 2026.      *
-000300*----------------------------------------------------------------*
-    `;
-    const lines = createLineMetadata(code);
-    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 0, 'Should pass when valid copyright comment block uses fixed-form sequence numbers and trailing delimiters');
-  }
-
-  // Test Case 9: CTL-OPT with CLAI PAYMENTS (missing Technologies) -> should fail
-  {
-    const code = `
-      CTL-OPT
-        dftactgrp(*no)
-        alwnull(*usrctl)
-        option(*nodebugio)
-        datfmt(*iso)
-        actgrp(*caller)
-        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
-      *----------------------------------------------------------------*
-      * AZ7 - Copyright CLAI PAYMENTS.(C) Since 2026.                  *
-      *----------------------------------------------------------------*
-    `;
-    const lines = createLineMetadata(code);
-    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 1, 'Should find 1 error for missing Technologies');
-    assert.strictEqual(results[0].rule, 'CTL-001');
-    assert.ok(results[0].message.includes('falta especificar la denominación completa "CLAI Payments Technologies"'), 'Message should indicate missing Technologies');
-  }
-
-  // Test Case 10: CTL-OPT with only CLAI -> should fail
-  {
-    const code = `
-      CTL-OPT
-        dftactgrp(*no)
-        alwnull(*usrctl)
-        option(*nodebugio)
-        datfmt(*iso)
-        actgrp(*caller)
-        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
-      *----------------------------------------------------------------*
-      * AZ7 - Copyright CLAI.(C) Since 2026.                           *
-      *----------------------------------------------------------------*
-    `;
-    const lines = createLineMetadata(code);
-    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 1, 'Should find 1 error for only CLAI');
-    assert.strictEqual(results[0].rule, 'CTL-001');
-    assert.ok(results[0].message.includes('falta especificar la denominación completa "CLAI Payments Technologies"'), 'Message should indicate missing Payments Technologies');
+    assert.strictEqual(results.length, 1, 'Should fail when datfmt parameter is missing');
+    assert.ok(results[0].message.includes('DATFMT'), 'Error should mention missing datfmt');
   }
 }
 
@@ -787,6 +720,134 @@ function testNoKds() {
   }
 }
 
+function testCopyrightComment() {
+  console.log('  Running copyrightComment (CPY-002) tests...');
+  const config = createMockConfig();
+
+  // Test Case 1: Valid copyright comment and matching CL00 year -> should pass (with various comment prefixes)
+  {
+    // 1a. Double slash prefix
+    const codeDoubleSlash = `
+      // SEQ.  ENGINEER                      DATE           DRAFT    
+      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+    `;
+    const results1 = copyrightCommentRule.checkDocument!(createLineMetadata(codeDoubleSlash), config, 'test.rpgle');
+    assert.strictEqual(results1.length, 0, 'Should pass with // prefix');
+
+    // 1b. Asterisk prefix
+    const codeAsterisk = `
+      * SEQ.  ENGINEER                      DATE           DRAFT    
+      * CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+      * AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+    `;
+    const results2 = copyrightCommentRule.checkDocument!(createLineMetadata(codeAsterisk), config, 'test.rpgle');
+    assert.strictEqual(results2.length, 0, 'Should pass with * prefix');
+
+    // 1c. Block comment prefix
+    const codeBlockComment = `
+      /* SEQ.  ENGINEER                      DATE           DRAFT    */
+      /* CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711     */
+      /* AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.  */
+    `;
+    const results3 = copyrightCommentRule.checkDocument!(createLineMetadata(codeBlockComment), config, 'test.rpgle');
+    assert.strictEqual(results3.length, 0, 'Should pass with /* prefix');
+
+    // 1d. Line number + Asterisk prefix
+    const codeLineNoAsterisk = `
+000100* SEQ.  ENGINEER                      DATE           DRAFT    
+000200* CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+000300* AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+    `;
+    const results4 = copyrightCommentRule.checkDocument!(createLineMetadata(codeLineNoAsterisk), config, 'test.rpgle');
+    assert.strictEqual(results4.length, 0, 'Should pass with line numbers and * prefix');
+
+    // 1e. Arbitrary characters on the left (e.g. **, // **, etc.)
+    const codeArbitraryLeft = `
+      // ** SEQ.  ENGINEER                      DATE           DRAFT    
+      // ** CL00  Nombre del ingeniero          23-JUL-2019    QXXXX
+      // ** AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+    `;
+    const results5 = copyrightCommentRule.checkDocument!(createLineMetadata(codeArbitraryLeft), config, 'test.rpgle');
+    assert.strictEqual(results5.length, 0, 'Should pass with arbitrary prefix characters like **');
+  }
+
+  // Test Case 2: Missing CL00 history line -> should fail
+  {
+    const code = `
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+    `;
+    const lines = createLineMetadata(code);
+    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when CL00 line is missing');
+    assert.strictEqual(results[0].rule, 'CPY-002');
+    assert.ok(results[0].message.includes('No se encontró la línea histórica "CL00"'), 'Should explain missing CL00');
+  }
+
+  // Test Case 3: Year mismatch between copyright and CL00 -> should fail
+  {
+    const code = `
+      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2026.
+    `;
+    const lines = createLineMetadata(code);
+    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when year mismatch is detected');
+    assert.strictEqual(results[0].rule, 'CPY-002');
+    assert.ok(results[0].message.includes('debe ser igual al año de la línea CL00'), 'Should complain about year mismatch');
+  }
+
+  // Test Case 4: Incorrect company name -> should fail
+  {
+    const code = `
+      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+      // AZ7 - Copyright CLAI Payments.(C) since 2019.
+    `;
+    const lines = createLineMetadata(code);
+    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when company name is CLAI Payments');
+    assert.ok(results[0].message.includes('CLAI Payments Technologies'), 'Should request exact company name');
+  }
+
+  // Test Case 5: Another incorrect company name -> should fail
+  {
+    const code = `
+      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+      // AZ7 - Copyright CLAI Ltda.(C) since 2019.
+    `;
+    const lines = createLineMetadata(code);
+    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when company name is CLAI Ltda');
+    assert.ok(results[0].message.includes('CLAI Payments Technologies'), 'Should request exact company name');
+  }
+
+  // Test Case 6: Verify .clle, .pf, .lf, .prtf are processed
+  {
+    const code = `
+      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+    `;
+    const lines = createLineMetadata(code);
+
+    // .clle should pass if valid
+    const resultsClle = copyrightCommentRule.checkDocument!(lines, config, 'test.clle');
+    assert.strictEqual(resultsClle.length, 0, 'Should pass for valid .clle files');
+
+    // .pf should pass if valid
+    const resultsPf = copyrightCommentRule.checkDocument!(lines, config, 'test.pf');
+    assert.strictEqual(resultsPf.length, 0, 'Should pass for valid .pf files');
+
+    // Invalid .lf should fail
+    const invalidCode = `
+      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+      // AZ7 - Copyright CLAI incorrect company name.(C) since 2019.
+    `;
+    const invalidLines = createLineMetadata(invalidCode);
+    const resultsLf = copyrightCommentRule.checkDocument!(invalidLines, config, 'test.lf');
+    assert.strictEqual(resultsLf.length, 1, 'Should fail for invalid .lf files');
+  }
+}
+
 function runAllTests() {
   console.log('Starting unit tests for IntelliQA rules...');
   try {
@@ -807,6 +868,7 @@ function runAllTests() {
     testUnusedSubroutines();
     testDeprecatedOpcodes();
     testNoKds();
+    testCopyrightComment();
     console.log('\n\x1b[32m✔ All tests passed successfully!\x1b[0m');
     process.exit(0);
   } catch (error) {
