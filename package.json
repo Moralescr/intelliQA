@@ -37,9 +37,19 @@
           ".rpgle",
           ".sqlrpgle",
           ".clle",
+          ".pf",
+          ".lf",
+          ".prtf",
+          ".dspf",
+          ".txt",
           ".RPGLE",
           ".SQLRPGLE",
-          ".CLLE"
+          ".CLLE",
+          ".PF",
+          ".LF",
+          ".PRTF",
+          ".DSPF",
+          ".TXT"
         ],
         "configuration": "./language-configuration.json"
       }
@@ -66,30 +76,42 @@
         "command": "intelliQA.showSettings",
         "title": "RPG: Configurar reglas de IntelliQA",
         "icon": "$(settings-gear)"
+      },
+      {
+        "command": "intelliQA.analyzeIBMiSourceFile",
+        "title": "RPG: Analizar miembros del archivo fuente",
+        "icon": "$(search)"
       }
     ],
     "menus": {
       "editor/title": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF)$/",
           "group": "navigation@1"
         },
         {
           "command": "intelliQA.showReport",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF)$/",
           "group": "navigation@2"
         },
         {
           "command": "intelliQA.showSettings",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF)$/",
           "group": "navigation@3"
         }
       ],
       "editor/context": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF)$/",
+          "group": "intelliQA"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "intelliQA.analyzeIBMiSourceFile",
+          "when": "view == objectBrowser && viewItem =~ /^(SPF|object\\.FILE\\.PF-SRC)$/",
           "group": "intelliQA"
         }
       ]

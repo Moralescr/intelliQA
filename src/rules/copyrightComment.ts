@@ -2,24 +2,6 @@ import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
 import { getSeverity } from '../helpers';
 
-// Extract 4-digit year from CL00 line
-function extractYearFromCl00(text: string): string | undefined {
-  const datePattern1 = /\b\d{1,2}[-/](?:[a-zA-Z]{3,}|\d{1,2})[-/](\d{4})\b/;
-  const datePattern2 = /\b(\d{4})[-/]\d{1,2}[-/]\d{1,2}\b/;
-  const fallbackPattern = /\b(19\d{2}|20\d{2})\b/;
-
-  const m1 = text.match(datePattern1);
-  if (m1) return m1[1];
-
-  const m2 = text.match(datePattern2);
-  if (m2) return m2[1];
-
-  const m3 = text.match(fallbackPattern);
-  if (m3) return m3[1];
-
-  return undefined;
-}
-
 export const copyrightCommentRule: Rule = {
   name: 'CPY-002',
   configKey: 'rules.copyrightComment',
@@ -40,20 +22,6 @@ export const copyrightCommentRule: Rule = {
         column: 0,
         endColumn: lines[0]?.text.length ?? 10,
         message: `REGLA CPY-002: No se encontró la línea histórica "CL00" (necesaria para validar el año del copyright).`,
-        rule: 'CPY-002',
-        severity
-      });
-      return results;
-    }
-
-    // 2. Extract the year from the CL00 line
-    const cl00Year = extractYearFromCl00(cl00Line.text);
-    if (!cl00Year) {
-      results.push({
-        line: cl00Line.index,
-        column: 0,
-        endColumn: cl00Line.text.length,
-        message: `REGLA CPY-002: No se pudo extraer un año válido (4 dígitos) de la línea histórica "CL00".`,
         rule: 'CPY-002',
         severity
       });
@@ -124,13 +92,21 @@ export const copyrightCommentRule: Rule = {
     // Extract product and year from the match
     const commentYear = match[3];
 
-    // Validate that the year matches the year from the CL00 line
-    if (commentYear !== cl00Year) {
+    // Determine the expected copyright year:
+    // - If it has ONLY CL00, it is a new program, so use the current year.
+    // - If it has CL00 and also CL01 or greater, use 1993.
+    const hasCl01OrGreater = lines.some(line => line.isComment && /\bCL0*[1-9]\d*\b/i.test(line.text));
+    const expectedYear = hasCl01OrGreater ? '1993' : new Date().getFullYear().toString();
+
+    // Validate that the year matches the expected year
+    if (commentYear !== expectedYear) {
       results.push({
         line: copyrightCommentLine.index,
         column: copyrightCommentLine.text.indexOf(commentYear),
         endColumn: copyrightCommentLine.text.indexOf(commentYear) + commentYear.length,
-        message: `REGLA CPY-002: El año del copyright (${commentYear}) debe ser igual al año de la línea CL00 (${cl00Year}).`,
+        message: hasCl01OrGreater
+          ? `REGLA CPY-002: El año del copyright (${commentYear}) debe ser 1993 ya que el programa tiene modificaciones (CL01 o superior).`
+          : `REGLA CPY-002: El año del copyright (${commentYear}) debe ser el año actual (${expectedYear}) ya que el programa solo tiene la versión CL00.`,
         rule: 'CPY-002',
         severity
       });

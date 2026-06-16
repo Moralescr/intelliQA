@@ -97,6 +97,17 @@ function testRequireInz() {
     const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Allowed exceptions like LIKE/TEMPLATE/IMPORT should not require INZ');
   }
+
+  // Test Case 6: Pointer variables -> should pass (no INZ needed)
+  {
+    const code = `
+      dcl-s myPtr pointer;
+      dcl-s procPtr pointer(*proc);
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Pointer variables should not require INZ');
+  }
 }
 
 function testMagicNumbers() {
@@ -241,12 +252,22 @@ function testCtlOptAz() {
   console.log('  Running ctlOptAz (CTL-001) tests...');
   const config = createMockConfig();
 
-  // Test Case 1: Skip CLLE files
+  // Test Case 1: Skip CLLE, PF, LF, PRTF, DSPF, and TXT files
   {
     const code = ``;
     const lines = createLineMetadata(code);
-    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.clle');
-    assert.strictEqual(results.length, 0, 'Should skip analysis for .clle files');
+    const resultsClle = ctlOptAzRule.checkDocument!(lines, config, 'test.clle');
+    assert.strictEqual(resultsClle.length, 0, 'Should skip analysis for .clle files');
+    const resultsPf = ctlOptAzRule.checkDocument!(lines, config, 'test.pf');
+    assert.strictEqual(resultsPf.length, 0, 'Should skip analysis for .pf files');
+    const resultsLf = ctlOptAzRule.checkDocument!(lines, config, 'test.lf');
+    assert.strictEqual(resultsLf.length, 0, 'Should skip analysis for .lf files');
+    const resultsPrtf = ctlOptAzRule.checkDocument!(lines, config, 'test.prtf');
+    assert.strictEqual(resultsPrtf.length, 0, 'Should skip analysis for .prtf files');
+    const resultsDspf = ctlOptAzRule.checkDocument!(lines, config, 'test.dspf');
+    assert.strictEqual(resultsDspf.length, 0, 'Should skip analysis for .dspf files');
+    const resultsTxt = ctlOptAzRule.checkDocument!(lines, config, 'test.txt');
+    assert.strictEqual(resultsTxt.length, 0, 'Should skip analysis for .txt files');
   }
 
   // Test Case 2: Missing CTL-OPT declaration -> should fail
@@ -724,40 +745,42 @@ function testCopyrightComment() {
   console.log('  Running copyrightComment (CPY-002) tests...');
   const config = createMockConfig();
 
-  // Test Case 1: Valid copyright comment and matching CL00 year -> should pass (with various comment prefixes)
+  const currentYear = new Date().getFullYear().toString();
+
+  // Test Case 1: Valid copyright comment and matching current year (only has CL00) -> should pass (with various comment prefixes)
   {
     // 1a. Double slash prefix
     const codeDoubleSlash = `
-      // SEQ.  ENGINEER                      DATE           DRAFT    
-      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+      // SEQ.  ENGINEER                   DATE           DRAFT    
+      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
     `;
     const results1 = copyrightCommentRule.checkDocument!(createLineMetadata(codeDoubleSlash), config, 'test.rpgle');
     assert.strictEqual(results1.length, 0, 'Should pass with // prefix');
 
     // 1b. Asterisk prefix
     const codeAsterisk = `
-      * SEQ.  ENGINEER                      DATE           DRAFT    
-      * CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
-      * AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+      * SEQ.  ENGINEER                   DATE           DRAFT    
+      * CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
+      * AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
     `;
     const results2 = copyrightCommentRule.checkDocument!(createLineMetadata(codeAsterisk), config, 'test.rpgle');
     assert.strictEqual(results2.length, 0, 'Should pass with * prefix');
 
     // 1c. Block comment prefix
     const codeBlockComment = `
-      /* SEQ.  ENGINEER                      DATE           DRAFT    */
-      /* CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711     */
-      /* AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.  */
+      /* SEQ.  ENGINEER                   DATE           DRAFT     */
+      /* CL00  Nombre del ingeniero       23-JUL-2019    QXXXX     */
+      /* AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.*/
     `;
     const results3 = copyrightCommentRule.checkDocument!(createLineMetadata(codeBlockComment), config, 'test.rpgle');
     assert.strictEqual(results3.length, 0, 'Should pass with /* prefix');
 
     // 1d. Line number + Asterisk prefix
     const codeLineNoAsterisk = `
-000100* SEQ.  ENGINEER                      DATE           DRAFT    
-000200* CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
-000300* AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+000100* SEQ.  ENGINEER                   DATE           DRAFT    
+000200* CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
+000300* AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
     `;
     const results4 = copyrightCommentRule.checkDocument!(createLineMetadata(codeLineNoAsterisk), config, 'test.rpgle');
     assert.strictEqual(results4.length, 0, 'Should pass with line numbers and * prefix');
@@ -766,10 +789,20 @@ function testCopyrightComment() {
     const codeArbitraryLeft = `
       // ** SEQ.  ENGINEER                      DATE           DRAFT    
       // ** CL00  Nombre del ingeniero          23-JUL-2019    QXXXX
-      // ** AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+      // ** AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
     `;
     const results5 = copyrightCommentRule.checkDocument!(createLineMetadata(codeArbitraryLeft), config, 'test.rpgle');
     assert.strictEqual(results5.length, 0, 'Should pass with arbitrary prefix characters like **');
+
+    // 1f. Valid copyright comment and matching year 1993 (has CL01) -> should pass
+    const codeWithCl01 = `
+      // SEQ.  ENGINEER                   DATE           DRAFT    
+      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
+      // CL01  Otro ingeniero             25-AUG-2020    QYYYY
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.
+    `;
+    const results6 = copyrightCommentRule.checkDocument!(createLineMetadata(codeWithCl01), config, 'test.rpgle');
+    assert.strictEqual(results6.length, 0, 'Should pass with CL01 and copyright year 1993');
   }
 
   // Test Case 2: Missing CL00 history line -> should fail
@@ -784,24 +817,39 @@ function testCopyrightComment() {
     assert.ok(results[0].message.includes('No se encontró la línea histórica "CL00"'), 'Should explain missing CL00');
   }
 
-  // Test Case 3: Year mismatch between copyright and CL00 -> should fail
+  // Test Case 3: Year mismatch between copyright and current year (only has CL00) -> should fail
   {
+    const wrongYear = (new Date().getFullYear() - 1).toString();
     const code = `
-      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2026.
+      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since ${wrongYear}.
     `;
     const lines = createLineMetadata(code);
     const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 1, 'Should fail when year mismatch is detected');
     assert.strictEqual(results[0].rule, 'CPY-002');
-    assert.ok(results[0].message.includes('debe ser igual al año de la línea CL00'), 'Should complain about year mismatch');
+    assert.ok(results[0].message.includes('debe ser'), 'Should complain about year mismatch');
+  }
+
+  // Test Case 3b: Year mismatch when CL01 is present (should expect 1993, but has current year) -> should fail
+  {
+    const code = `
+      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
+      // CL01  Otro ingeniero             25-AUG-2020    QYYYY
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
+    `;
+    const lines = createLineMetadata(code);
+    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when year is not 1993 and CL01 is present');
+    assert.strictEqual(results[0].rule, 'CPY-002');
+    assert.ok(results[0].message.includes('1993'), 'Should complain that year must be 1993');
   }
 
   // Test Case 4: Incorrect company name -> should fail
   {
     const code = `
-      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
-      // AZ7 - Copyright CLAI Payments.(C) since 2019.
+      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
+      // AZ7 - Copyright CLAI Payments.(C) since ${currentYear}.
     `;
     const lines = createLineMetadata(code);
     const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
@@ -812,8 +860,8 @@ function testCopyrightComment() {
   // Test Case 5: Another incorrect company name -> should fail
   {
     const code = `
-      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
-      // AZ7 - Copyright CLAI Ltda.(C) since 2019.
+      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
+      // AZ7 - Copyright CLAI Ltda.(C) since ${currentYear}.
     `;
     const lines = createLineMetadata(code);
     const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
@@ -824,8 +872,8 @@ function testCopyrightComment() {
   // Test Case 6: Verify .clle, .pf, .lf, .prtf are processed
   {
     const code = `
-      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
     `;
     const lines = createLineMetadata(code);
 
@@ -839,8 +887,8 @@ function testCopyrightComment() {
 
     // Invalid .lf should fail
     const invalidCode = `
-      // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
-      // AZ7 - Copyright CLAI incorrect company name.(C) since 2019.
+      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
+      // AZ7 - Copyright CLAI incorrect company name.(C) since ${currentYear}.
     `;
     const invalidLines = createLineMetadata(invalidCode);
     const resultsLf = copyrightCommentRule.checkDocument!(invalidLines, config, 'test.lf');

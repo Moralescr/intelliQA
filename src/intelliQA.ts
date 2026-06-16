@@ -60,7 +60,7 @@ export class IntelliQA {
         // Re-analyze visible RPG editors to update diagnostics immediately
         vscode.window.visibleTextEditors.forEach(editor => {
           const doc = editor.document;
-          const rpgExtensions = ['.rpgle', '.sqlrpgle', '.clle', '.RPGLE', '.SQLRPGLE', '.CLLE'];
+          const rpgExtensions = ['.rpgle', '.sqlrpgle', '.clle', '.pf', '.lf', '.prtf', '.RPGLE', '.SQLRPGLE', '.CLLE', '.PF', '.LF', '.PRTF'];
           const fileName = doc.fileName.toLowerCase();
           const isRpg = rpgExtensions.some(ext => fileName.endsWith(ext)) || doc.languageId === 'rpgle';
           if (isRpg) {

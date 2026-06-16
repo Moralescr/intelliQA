@@ -18,8 +18,20 @@ export const ctlOptAzRule: Rule = {
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename?: string): LintResult[] {
     const results: LintResult[] = [];
 
-    // Applies to all programs except .clle
-    if (!filename || filename.toLowerCase().endsWith('.clle')) {
+    // Applies to all programs except .clle, .pf, .lf, .prtf, .dspf, and .txt
+    if (!filename) {
+      return results;
+    }
+
+    const lowerFn = filename.toLowerCase();
+    if (
+      lowerFn.endsWith('.clle') ||
+      lowerFn.endsWith('.pf') ||
+      lowerFn.endsWith('.lf') ||
+      lowerFn.endsWith('.prtf') ||
+      lowerFn.endsWith('.dspf') ||
+      lowerFn.endsWith('.txt')
+    ) {
       return results;
     }
 

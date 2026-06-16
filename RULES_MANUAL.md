@@ -54,7 +54,7 @@ Este manual describe en detalle las **17 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.ctlOptAz`
 * **Severidad:** Error
 * **Justificación:** Estandarizar las directivas de compilación garantiza que todos los programas se ejecuten en el grupo de activación adecuado, manejen fechas bajo el formato estándar ISO, soporten el depurador con nombres de variables reales, y cumplan con las políticas de licenciamiento corporativo.
-* **Descripción:** Aplica a archivos RPG (excluyendo scripts `.clle`). Valida que exista un bloque de directivas de control (`CTL-OPT`) y que contenga obligatoriamente los siguientes parámetros corporativos:
+* **Descripción:** Aplica a archivos RPG (excluyendo archivos `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf` y `.txt`). Valida que exista un bloque de directivas de control (`CTL-OPT`) y que contenga obligatoriamente los siguientes parámetros corporativos:
   1. `DFTACTGRP(*NO)` - Desactiva el grupo de activación por defecto.
   2. `ALWNULL(*USRCTL)` - Permite el control de nulos por parte del usuario.
   3. `OPTION(*NODEBUGIO:*SRCSTMT)` - Mejora el soporte de depuración.
@@ -197,23 +197,33 @@ Este manual describe en detalle las **17 reglas** implementadas en la extensión
 ### CPY-002 - Aviso de Copyright en Comentarios
 * **Nombre de configuración:** `intelliQA.rules.copyrightComment`
 * **Severidad:** Error
-* **Justificación:** Asegurar que los comentarios de copyright cumplan con los estándares corporativos legales, contengan la razón social oficial y reflejen el año correcto de creación inicial extraído del historial de modificaciones (`CL00`).
+* **Justificación:** Asegurar que los comentarios de copyright cumplan con los estándares corporativos legales, contengan la razón social oficial y reflejen el año de copyright correcto según el historial del programa.
 * **Descripción:** Comprueba que en los comentarios del programa:
-  1. Exista la línea histórica `CL00` de creación y se extraiga su año (ej. `2019` de `23-JUL-2019`).
+  1. Exista la línea histórica `CL00` de creación.
   2. Exista un comentario de copyright estructurado como: `[PRODUCTO] - Copyright CLAI Payments Technologies.(C) since [AÑO].` (donde el producto sea EVERYCARD, PAYTESTER, AZ7, RECONPRIME o CRYPTGRID).
   3. El nombre de la empresa sea exactamente `CLAI Payments Technologies`.
-  4. El año indicado en el aviso de copyright coincida exactamente con el año de creación en la línea histórica `CL00`.
-* **Ejemplo Incorrecto (Año diferente o razón social errónea):**
+  4. El año indicado en el aviso de copyright siga las siguientes reglas:
+     - Si el fuente tiene **SOLO CL00** (es un programa nuevo), el año debe ser el **año actual**.
+     - Si el fuente tiene **CL00 y además CL01 o superior** (CL02, CL03, etc.), el año debe ser estrictamente **1993**.
+* **Ejemplo Incorrecto (Tiene CL01 pero tiene año actual en lugar de 1993, o tiene solo CL00 y no tiene el año actual):**
   ```rpgle
   // SEQ.  ENGINEER                      DATE           DRAFT    
   // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
-  // AZ7 - Copyright CLAI Payments.(C) since 2026.
-  ```
-* **Ejemplo Correcto:**
-  ```rpgle
-  // SEQ.  ENGINEER                      DATE           DRAFT    
-  // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
+  // CL01  William Vega Córdoba          12-Aug-2021    Q1041
   // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+  ```
+* **Ejemplo Correcto (Caso con solo CL00, asumiendo año actual 2026):**
+  ```rpgle
+  // SEQ.  ENGINEER                      DATE           DRAFT    
+  // CL00  Ferney Buitrago - Oudeco      02-JAN-2021    Q802
+  // AZ7 - Copyright CLAI Payments Technologies.(C) since 2026.
+  ```
+* **Ejemplo Correcto (Caso con CL01 o superior):**
+  ```rpgle
+  // SEQ.  ENGINEER                      DATE           DRAFT    
+  // CL00  Ferney Buitrago - Oudeco      02-JAN-2021    Q802
+  // CL01  William Vega Córdoba          12-Aug-2021    Q1041
+  // AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.
   ```
 
 ---
@@ -378,7 +388,7 @@ Este manual describe en detalle las **17 reglas** implementadas en la extensión
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** Las variables locales o globales declaradas sin inicializar contienen basura informática o valores por defecto del sistema que pueden provocar comportamientos erráticos no deterministas y difíciles de reproducir en runtime.
 * **Descripción:** Exige que todas las declaraciones de variables independientes (`DCL-S`) cuenten con la directiva de inicialización explícita `INZ`.
-* **Excepciones:** Se excluyen del requerimiento las variables parametrizadas dentro de Prototipos (`DCL-PR` / `DCL-PI`), constantes, variables con `TEMPLATE`, `IMPORT`, `EXPORT`, `BASED()`, variables asociadas a datos de tablas en tiempo de compilación (`CTDATA`) o variables declaradas con la estructura clonada `LIKE()`.
+* **Excepciones:** Se excluyen del requerimiento las variables parametrizadas dentro de Prototipos (`DCL-PR` / `DCL-PI`), constantes, variables con `TEMPLATE`, `IMPORT`, `EXPORT`, `BASED()`, variables asociadas a datos de tablas en tiempo de compilación (`CTDATA`), variables declaradas con la estructura clonada `LIKE()`, o variables de tipo puntero (`pointer`).
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-s contador int(10); // Error: valor inicial indefinido
