@@ -8,6 +8,12 @@ interface Skill {
 }
 
 export function registerChatParticipant(context: vscode.ExtensionContext) {
+  // Check if Chat API is supported in the current environment
+  if (typeof vscode.chat === 'undefined') {
+    console.warn('El API de Chat de VS Code no está disponible en este entorno.');
+    return;
+  }
+
   // Create the chat participant
   const participant = vscode.chat.createChatParticipant('intelliQA', async (request, contextChat, response, token) => {
     // Load skills dynamically from resources/skills/ folder so changes are applied instantly

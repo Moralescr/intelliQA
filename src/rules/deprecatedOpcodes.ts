@@ -34,10 +34,24 @@ const pattern = new RegExp(
   'gi'
 );
 
+function isMatchInComment(lineText: string, matchIndex: number): boolean {
+  // Check for inline free-format comment //
+  const doubleSlashIndex = lineText.indexOf('//');
+  if (doubleSlashIndex !== -1 && matchIndex >= doubleSlashIndex) {
+    return true;
+  }
+  // Check for inline CLLE/C-style comment /*
+  const cCommentIndex = lineText.indexOf('/*');
+  if (cCommentIndex !== -1 && matchIndex >= cCommentIndex) {
+    return true;
+  }
+  return false;
+}
+
 export const deprecatedOpcodesRule: Rule = {
   name: 'OPC-001',
   configKey: 'rules.deprecatedOpcodes',
-  checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration): LintResult[] {
+  checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
 
     let match;
@@ -45,7 +59,14 @@ export const deprecatedOpcodesRule: Rule = {
     while ((match = pattern.exec(line.text)) !== null) {
       const opcode = match[1].toUpperCase();
       if (DEPRECATED_OPCODES[opcode]) {
-        if (line.isComment && !FORBIDDEN_IN_COMMENTS.includes(opcode)) {
+        if (opcode === 'COMP') {
+          const isLfOrPf = filename.toLowerCase().endsWith('.lf') || filename.toLowerCase().endsWith('.pf');
+          if (!isLfOrPf) {
+            continue;
+          }
+        }
+        const isCommentOrInsideComment = line.isComment || isMatchInComment(line.text, match.index);
+        if (isCommentOrInsideComment && !FORBIDDEN_IN_COMMENTS.includes(opcode)) {
           continue;
         }
 

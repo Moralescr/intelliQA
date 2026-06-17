@@ -5,7 +5,7 @@ import { getSeverity } from '../helpers';
 export const unusedSubroutinesRule: Rule = {
   name: 'SUB-001',
   configKey: 'rules.unusedSubroutines',
-  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration): LintResult[] {
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.unusedSubroutines', 'information'));
 
@@ -24,7 +24,13 @@ export const unusedSubroutinesRule: Rule = {
     for (const line of lines) {
       if (line.isComment) continue;
 
-      const match = line.text.match(begsrRegex);
+      // Strip comments to avoid matching inside inline comments
+      let codeText = line.text.split('//')[0];
+      if (filename.toLowerCase().endsWith('.clle')) {
+        codeText = codeText.split('/*')[0];
+      }
+
+      const match = codeText.match(begsrRegex);
       if (match) {
         const name = match[1].toUpperCase();
         const column = line.text.toUpperCase().indexOf(name);
@@ -46,7 +52,13 @@ export const unusedSubroutinesRule: Rule = {
     for (const line of lines) {
       if (line.isComment) continue;
 
-      const match = line.text.match(exsrRegex);
+      // Strip comments to avoid matching inside inline comments
+      let codeText = line.text.split('//')[0];
+      if (filename.toLowerCase().endsWith('.clle')) {
+        codeText = codeText.split('/*')[0];
+      }
+
+      const match = codeText.match(exsrRegex);
       if (match) {
         const name = match[1].toUpperCase();
         if (subroutines.has(name)) {

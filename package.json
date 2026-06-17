@@ -3,7 +3,7 @@
   "displayName": "IntelliQA RPG Linter",
   "description": "Revisión de estándares de código RPG full free para IBM i",
   "version": "1.0.0",
-  "publisher": "Adrian Morales Guadamúz",
+  "publisher": "moralescrDev",
   "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"

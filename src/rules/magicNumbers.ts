@@ -45,6 +45,12 @@ export const magicNumbersRule: Rule = {
   configKey: 'rules.magicNumbers',
   checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
+    if (filename) {
+      const lower = filename.toLowerCase();
+      if (lower.endsWith('.dspf') || lower.endsWith('.prtf') || lower.endsWith('.clle')) {
+        return results;
+      }
+    }
     if (line.isComment) return results;
     if (allowedContexts.some(ctx => ctx.test(line.text))) return results;
 

@@ -1,12 +1,17 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
-import { getSeverity, parseStatements } from '../helpers';
+import { getSeverity, parseStatements, isCopybook } from '../helpers';
 
 export const requireInzRule: Rule = {
   name: 'VAR-001',
   configKey: 'rules.requireInz',
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
+
+    if (isCopybook(filename)) {
+      return [];
+    }
+
     const severity = getSeverity(config.get<string>('severity.requireInz', 'warning'));
 
     // Group lines into statements ended with semicolon using the shared helper
@@ -36,8 +41,8 @@ export const requireInzRule: Rule = {
           !upperText.includes('IMPORT') &&
           !upperText.includes('EXPORT') &&
           !upperText.includes('BASED(') &&
-          !upperText.includes('CTDATA') &&
           !upperText.includes('POINTER') &&
+          !/\bDIM\b/.test(upperText) &&
           !/LIKE\s*\(/.test(upperText)) {
 
           const col = Math.max(0, stmt.startLineText.search(/DCL-S/i));

@@ -3,6 +3,19 @@ import { Statement, LineMetadata } from './types';
 
 // Shared utility functions used by the rules
 
+function isCommentPrefix(prefix: string): boolean {
+  const trimmed = prefix.trim();
+  if (!trimmed) {
+    return true;
+  }
+  const clean = trimmed
+    .replace(/CL\d+/gi, '') // remove CLxx
+    .replace(/\b(L\d|LR|LO|AN|OR)\b/gi, '') // remove Lxx, LR, LO, AN, OR
+    .replace(/\d+/g, '') // remove digits
+    .replace(/[^a-zA-Z0-9]/g, ''); // remove non-alphanumeric characters
+  return clean.length === 0;
+}
+
 /**
  * Determines if a line is an RPG comment.
  * Free format:  starts with //
@@ -13,6 +26,24 @@ export function isComment(line: string, filename: string = ''): boolean {
   if (filename.toLowerCase().endsWith('.clle')) {
     return trimmed.startsWith('/*');
   }
+
+  // Check if there is an inline comment indicator '//' or '/*' or '*'
+  // and the prefix before it is a comment prefix
+  const doubleSlashIndex = line.indexOf('//');
+  if (doubleSlashIndex !== -1 && isCommentPrefix(line.substring(0, doubleSlashIndex))) {
+    return true;
+  }
+
+  const cCommentIndex = line.indexOf('/*');
+  if (cCommentIndex !== -1 && isCommentPrefix(line.substring(0, cCommentIndex))) {
+    return true;
+  }
+
+  const asteriskIndex = line.indexOf('*');
+  if (asteriskIndex !== -1 && isCommentPrefix(line.substring(0, asteriskIndex))) {
+    return true;
+  }
+
   return trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*') || /^.{6}\*/.test(line);
 }
 
@@ -51,6 +82,16 @@ export function parseStatements(lines: LineMetadata[], filename: string = ''): S
     const trimmed = codePart.trim();
     if (!trimmed) continue;
 
+    // Ignore lines that only contain sequence numbers or control indicators before the comment
+    if (/^(CL\d+|L\d|LR|LO|AN|OR|\d+)$/i.test(trimmed)) {
+      continue;
+    }
+
+    // Ignore compiler directives (e.g. /copy, /include, /define, /if, /endif, /free, /end-free, etc.)
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/*')) {
+      continue;
+    }
+
     currentStatementLines.push(line);
     accumulatedTextParts.push(codePart.toUpperCase());
     accumulatedRawParts.push(codePart);
@@ -84,4 +125,23 @@ export function parseStatements(lines: LineMetadata[], filename: string = ''): S
   }
 
   return statements;
+}
+
+/**
+ * Determines if a file path belongs to a copybook (/copy or /include).
+ */
+export function isCopybook(filename: string): boolean {
+  const normalized = filename.replace(/\\/g, '/').toLowerCase();
+  return (
+    normalized.includes('qcopysrc') ||
+    normalized.includes('qcpysrc') ||
+    normalized.includes('qrpglecpy') ||
+    normalized.includes('qincludesrc') ||
+    normalized.includes('qincsrc') ||
+    normalized.endsWith('.rpgleinc') ||
+    normalized.includes('/copy/') ||
+    normalized.includes('/include/') ||
+    normalized.includes('/copys/') ||
+    normalized.includes('copybook')
+  );
 }

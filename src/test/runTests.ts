@@ -108,6 +108,89 @@ function testRequireInz() {
     const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Pointer variables should not require INZ');
   }
+
+  // Test Case 7: Commented-out variable starting with CL01 prefix -> should pass
+  {
+    const code = `
+      CL01   //dcl-s myVar char(10);
+      dcl-s activeVar char(10) inz('active');
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should ignore commented-out variables starting with CL01');
+  }
+
+  // Test Case 8: Active variable following a commented-out variable starting with CL01 prefix -> should report error on the active line, not the commented line
+  {
+    const code = `
+      CL01   //dcl-s myVar char(10);
+      dcl-s activeVar char(10);
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should report 1 error for activeVar missing INZ');
+    assert.strictEqual(results[0].line, 2, 'Should report the error on the active line (line 2)');
+  }
+
+  // Test Case 9: Variable with INZ and comment after it -> should pass
+  {
+    const code = `dcl-s vprm               char(1024) inz;   // For file AUPXM`;
+    const lines = createLineMetadata(code);
+    const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should pass when variable has INZ and comment after it');
+  }
+
+  // Test Case 10: Variable without INZ but with a comment after it -> should fail (warn about missing INZ) without crashing
+  {
+    const code = `dcl-s vprm               char(1024);   // For file AUPXM`;
+    const lines = createLineMetadata(code);
+    const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should report 1 error for missing INZ');
+    assert.strictEqual(results[0].rule, 'VAR-001');
+    assert.strictEqual(results[0].line, 0);
+  }
+
+  // Test Case 11: Copybook file (e.g. QCOPYSRC member or .rpgleinc file) -> should bypass requireInz check and pass even without INZ
+  {
+    const code = `dcl-s myUninitializedVar char(10);`;
+    const lines = createLineMetadata(code);
+    
+    // QCOPYSRC path should pass
+    const resultsQcopy = requireInzRule.checkDocument!(lines, config, 'member:/CONNECTION/LIBRARY/QCOPYSRC/MEMBER.MBR');
+    assert.strictEqual(resultsQcopy.length, 0, 'Should bypass requireInz check for QCOPYSRC files');
+
+    // .rpgleinc path should pass
+    const resultsRpgleinc = requireInzRule.checkDocument!(lines, config, 'c:/projects/copy/myinc.rpgleinc');
+    assert.strictEqual(resultsRpgleinc.length, 0, 'Should bypass requireInz check for .rpgleinc files');
+
+    // Windows backslash path with \copy\ should pass
+    const resultsWinCopy = requireInzRule.checkDocument!(lines, config, 'c:\\projects\\copy\\myinc.rpgle');
+    assert.strictEqual(resultsWinCopy.length, 0, 'Should bypass requireInz check for Windows-style copybook paths');
+
+    // standard rpgle path should NOT pass
+    const resultsRpgle = requireInzRule.checkDocument!(lines, config, 'member:/CONNECTION/LIBRARY/QRPGLESRC/MEMBER.rpgle');
+    assert.strictEqual(resultsRpgle.length, 1, 'Should NOT bypass requireInz check for standard rpgle files');
+  }
+
+  // Test Case 12: File with a /copy compiler directive followed by a dcl-s declaration -> should not merge or flag the /copy line
+  {
+    const code = `
+      /copy QCOPYSRC,constantes
+      dcl-s activeVar char(10);
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should find exactly 1 error for activeVar missing INZ');
+    assert.strictEqual(results[0].line, 2, 'Should report the error on the dcl-s line (line 2), not on the /copy line (line 1)');
+  }
+
+  // Test Case 13: DCL-S declaration with DIM -> should pass (no INZ required)
+  {
+    const code = `dcl-s Files char(256) dim(150);`;
+    const lines = createLineMetadata(code);
+    const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should pass when variable definition has DIM keyword');
+  }
 }
 
 function testMagicNumbers() {
@@ -193,6 +276,22 @@ function testMagicNumbers() {
     const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
     assert.strictEqual(results.length, 1, 'Numbers assigned directly with = should trigger magic numbers');
     assert.strictEqual(results[0].rule, 'NUM-001');
+  }
+
+  // Test Case 10: Numbers assigned directly with = in a .dspf file -> should pass
+  {
+    const code = `variable1 = 500;`;
+    const lines = createLineMetadata(code, 'test.dspf');
+    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.dspf'));
+    assert.strictEqual(results.length, 0, 'DSPF files should not trigger magic numbers');
+  }
+
+  // Test Case 11: Numbers assigned directly with = in a .prtf file -> should pass
+  {
+    const code = `variable1 = 500;`;
+    const lines = createLineMetadata(code, 'test.prtf');
+    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.prtf'));
+    assert.strictEqual(results.length, 0, 'PRTF files should not trigger magic numbers');
   }
 }
 
@@ -311,7 +410,7 @@ function testCtlOptAz() {
     assert.ok(results[0].message.includes('COPYRIGHT'), 'Error should mention missing copyright');
   }
 
-  // Test Case 5: CTL-OPT missing datfmt parameter -> should fail
+  // Test Case 5: CTL-OPT missing datfmt parameter in .sqlrpgle -> should fail
   {
     const code = `
       CTL-OPT
@@ -321,10 +420,55 @@ function testCtlOptAz() {
         actgrp(*caller)
         copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
     `;
-    const lines = createLineMetadata(code);
-    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 1, 'Should fail when datfmt parameter is missing');
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when datfmt parameter is missing on .sqlrpgle');
     assert.ok(results[0].message.includes('DATFMT'), 'Error should mention missing datfmt');
+  }
+
+  // Test Case 6: CTL-OPT missing datfmt parameter in standard .rpgle -> should pass
+  {
+    const code = `
+      CTL-OPT
+        dftactgrp(*no)
+        alwnull(*usrctl)
+        option(*nodebugio)
+        actgrp(*caller)
+        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should pass when datfmt is missing on standard .rpgle');
+  }
+
+  // Test Case 7: CTL-OPT with ACTGRP(*NEW) -> should pass
+  {
+    const code = `
+      CTL-OPT
+        dftactgrp(*no)
+        alwnull(*usrctl)
+        option(*nodebugio)
+        actgrp(*new)
+        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should pass when ACTGRP(*NEW) is specified');
+  }
+
+  // Test Case 8: CTL-OPT missing both ACTGRP(*CALLER) and ACTGRP(*NEW) -> should fail
+  {
+    const code = `
+      CTL-OPT
+        dftactgrp(*no)
+        alwnull(*usrctl)
+        option(*nodebugio)
+        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when activation group is missing');
+    assert.ok(results[0].message.includes('ACTGRP'), 'Error should mention missing ACTGRP');
   }
 }
 
@@ -524,6 +668,14 @@ function testCopyLibrary() {
     assert.strictEqual(results[0].rule, 'CPY-001');
     assert.strictEqual(results[0].message.includes('DESARROLLO'), true);
   }
+
+  // Test Case 4: Using CGIDEV2 -> should pass
+  {
+    const code = `  /copy cgidev2/qrpglesrc,prototypeb`;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => copyLibraryRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 0, 'Should pass when using CGIDEV2 library');
+  }
 }
 
 function testSqlInjection() {
@@ -636,6 +788,18 @@ function testUnusedDefinitions() {
     assert.strictEqual(results[0].rule, 'DEF-001');
     assert.strictEqual(results[1].rule, 'DEF-001');
   }
+
+  // Test Case 3: Variable only used inside inline comment -> should fail
+  {
+    const code = `
+      dcl-s myVar int(10) inz(0);
+      // using myVar here
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedDefinitionsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when variable is only used inside comments');
+    assert.strictEqual(results[0].rule, 'DEF-001');
+  }
 }
 
 function testUnusedSubroutines() {
@@ -682,6 +846,17 @@ function testUnusedSubroutines() {
     const results = unusedSubroutinesRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Should ignore *inzsr and *pssr even if not explicitly called');
   }
+
+  // Test Case 4: Subroutine defined inside inline comment starting with CL01 prefix -> should pass
+  {
+    const code = `
+      CL01   //begsr fnddev;
+      //endsr;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedSubroutinesRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should ignore commented-out subroutines starting with CL01');
+  }
 }
 
 function testDeprecatedOpcodes() {
@@ -716,6 +891,48 @@ function testDeprecatedOpcodes() {
     const lines = createLineMetadata(code);
     const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'test.rpgle'));
     assert.strictEqual(results.length, 0, 'Should pass when goto is only mentioned in comments');
+  }
+
+  // Test Case 4: Deprecated opcode inside inline comment -> should pass
+  {
+    const code = `CL01   //dcl-pr az0375 extpgm;`;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 0, 'Should ignore deprecated opcodes inside inline comments');
+  }
+
+  // Test Case 5: COMP opcode in .lf -> should fail
+  {
+    const code = `  COMP value1 value2;`;
+    const lines = createLineMetadata(code, 'test.lf');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'test.lf'));
+    assert.strictEqual(results.length, 1, 'COMP opcode should fail in logical files (LF)');
+    assert.strictEqual(results[0].rule, 'OPC-001');
+  }
+
+  // Test Case 6: COMP opcode in .pf -> should fail
+  {
+    const code = `  COMP value1 value2;`;
+    const lines = createLineMetadata(code, 'test.pf');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'test.pf'));
+    assert.strictEqual(results.length, 1, 'COMP opcode should fail in physical files (PF)');
+    assert.strictEqual(results[0].rule, 'OPC-001');
+  }
+
+  // Test Case 7: COMP opcode in standard RPGLE -> should pass
+  {
+    const code = `  COMP value1 value2;`;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 0, 'COMP opcode should pass in standard RPGLE');
+  }
+
+  // Test Case 8: COMP opcode in DSPF -> should pass
+  {
+    const code = `  COMP value1 value2;`;
+    const lines = createLineMetadata(code, 'test.dspf');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'test.dspf'));
+    assert.strictEqual(results.length, 0, 'COMP opcode should pass in DSPF files');
   }
 }
 
@@ -896,9 +1113,24 @@ function testCopyrightComment() {
   }
 }
 
+function testIsComment() {
+  console.log('  Running isComment helper tests...');
+  assert.strictEqual(isComment('// comment'), true);
+  assert.strictEqual(isComment('  // comment'), true);
+  assert.strictEqual(isComment('* comment'), true);
+  assert.strictEqual(isComment('CL01   // comment'), true);
+  assert.strictEqual(isComment('CL01* comment'), true);
+  assert.strictEqual(isComment('000100* comment'), true);
+  assert.strictEqual(isComment('\uFFFD * comment'), true);
+  assert.strictEqual(isComment('  dcl-s myVar;'), false);
+  assert.strictEqual(isComment('eval x = y * 2;'), false);
+  assert.strictEqual(isComment('dcl-s vprm               char(1024);   // For file AUPXM'), false);
+}
+
 function runAllTests() {
   console.log('Starting unit tests for IntelliQA rules...');
   try {
+    testIsComment();
     testRequireInz();
     testMagicNumbers();
     testFileUsage();

@@ -8,7 +8,7 @@ const REQUIRED_PARAMS: { key: string; pattern: RegExp; label: string }[] = [
   { key: 'alwnull', pattern: /alwnull\s*\(\s*\*usrctl\s*\)/i, label: 'ALWNULL(*USRCTL)' },
   { key: 'nodebugio', pattern: /option\s*\([^)]*\*nodebugio[^)]*\)/i, label: 'OPTION(*NODEBUGIO:*SRCSTMT)' },
   { key: 'datfmt', pattern: /datfmt\s*\(\s*\*iso\s*\)/i, label: 'DATFMT(*ISO)' },
-  { key: 'actgrp', pattern: /actgrp\s*\(\s*\*caller\s*\)/i, label: 'ACTGRP(*CALLER)' },
+  { key: 'actgrp', pattern: /actgrp\s*\(\s*\*(caller|new)\s*\)/i, label: 'ACTGRP(*CALLER) o ACTGRP(*NEW)' },
   { key: 'copyright', pattern: /copyright\s*\(\s*'(?:EVERYCARD|PAYTESTER|AZ7|RECONPRIME|CRYPTGRID)\s*-\s*Copyright\s+CLAI\s+Payments\s+Technologies\.\(C\)\s+Since\s+1993\.'\s*\)/i, label: "COPYRIGHT (Revisar formato)" },
 ];
 
@@ -37,6 +37,14 @@ export const ctlOptAzRule: Rule = {
 
     const severity = getSeverity(config.get<string>('severity.ctlOptAz', 'error'));
 
+    const isSqlRpgle = lowerFn.endsWith('.sqlrpgle');
+    const requiredParams = REQUIRED_PARAMS.filter(p => {
+      if (p.key === 'datfmt') {
+        return isSqlRpgle;
+      }
+      return true;
+    });
+
     // Collect the CTL-OPT block: start at the line containing CTL-OPT
     // and accumulate lines until the statement-terminating semicolon is found.
     const ctlOptLines: LineMetadata[] = [];
@@ -62,7 +70,7 @@ export const ctlOptAzRule: Rule = {
 
     // If there is no CTL-OPT at all, report on line 0
     if (ctlOptLines.length === 0) {
-      const allLabels = REQUIRED_PARAMS.map(p => p.label).join(', ');
+      const allLabels = requiredParams.map(p => p.label).join(', ');
       results.push({
         line: 0,
         column: 0,
@@ -75,7 +83,7 @@ export const ctlOptAzRule: Rule = {
     }
 
     // Check each required parameter
-    const missing = REQUIRED_PARAMS.filter(p => !p.pattern.test(ctlOptContent));
+    const missing = requiredParams.filter(p => !p.pattern.test(ctlOptContent));
 
     if (missing.length > 0) {
       const reportLine = ctlOptLines[0].index;

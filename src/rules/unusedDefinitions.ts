@@ -9,7 +9,7 @@ function escapeRegExp(string: string) {
 export const unusedDefinitionsRule: Rule = {
   name: 'DEF-001',
   configKey: 'rules.unusedDefinitions',
-  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration): LintResult[] {
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.unusedDefinitions', 'information'));
 
@@ -52,7 +52,11 @@ export const unusedDefinitionsRule: Rule = {
     for (const line of lines) {
       if (line.isComment) continue;
 
-      const upperText = line.upperText;
+      let codeText = line.text.split('//')[0];
+      if (filename.toLowerCase().endsWith('.clle')) {
+        codeText = codeText.split('/*')[0];
+      }
+      const upperText = codeText.toUpperCase();
 
       for (const [name, info] of definitions) {
         if (info.isUsed) continue;
