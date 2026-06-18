@@ -64,7 +64,9 @@ export class IntelliQA {
           const fileName = doc.fileName.toLowerCase();
           const isRpg = rpgExtensions.some(ext => fileName.endsWith(ext)) || doc.languageId === 'rpgle';
           if (isRpg) {
-            this.analyze(doc);
+            const existing = this.diagnosticCollection.get(doc.uri);
+            const shouldGroup = existing && existing.length > 0 && existing.some(d => d.relatedInformation && d.relatedInformation.length > 0);
+            this.analyze(doc, shouldGroup);
           }
         });
       }
@@ -75,8 +77,11 @@ export class IntelliQA {
     this.config = vscode.workspace.getConfiguration('intelliQA');
   }
 
-  analyze(document: vscode.TextDocument): void {
+  analyze(document: vscode.TextDocument, groupByRule: boolean = false): void {
+    this.updateConfig();
+
     if (!this.config.get<boolean>('enable', true)) {
+      this.diagnosticCollection.delete(document.uri);
       return;
     }
 
@@ -85,7 +90,10 @@ export class IntelliQA {
 
     // Filter active rules and separate by type
     const activeRules = this.allRules.filter(rule => this.config.get<boolean>(rule.configKey, true));
-    if (activeRules.length === 0) return;
+    if (activeRules.length === 0) {
+      this.diagnosticCollection.delete(document.uri);
+      return;
+    }
 
     const lineRules = activeRules.filter(r => r.checkLine);
     const documentRules = activeRules.filter(r => r.checkDocument);
@@ -208,16 +216,60 @@ export class IntelliQA {
       return true;
     });
 
-    const diagnostics: vscode.Diagnostic[] = filteredResults.map(result => {
-      const range = new vscode.Range(
-        new vscode.Position(result.line, result.column),
-        new vscode.Position(result.line, result.endColumn)
-      );
-      const diagnostic = new vscode.Diagnostic(range, result.message, result.severity);
-      diagnostic.source = 'IntelliQA';
-      diagnostic.code = result.rule;
-      return diagnostic;
-    });
+    const diagnostics: vscode.Diagnostic[] = [];
+
+    if (groupByRule) {
+      // Group filteredResults by rule to avoid flooding the VS Code Problems panel
+      const groupedByRule: Record<string, LintResult[]> = {};
+      filteredResults.forEach(r => {
+        const rule = r.rule;
+        if (!groupedByRule[rule]) groupedByRule[rule] = [];
+        groupedByRule[rule].push(r);
+      });
+
+      Object.entries(groupedByRule).forEach(([_ruleCode, resultsList]) => {
+        if (resultsList.length === 0) return;
+
+        const first = resultsList[0];
+        const range = new vscode.Range(
+          new vscode.Position(first.line, first.column),
+          new vscode.Position(first.line, first.endColumn)
+        );
+        const diagnostic = new vscode.Diagnostic(range, first.message, first.severity);
+        diagnostic.source = 'IntelliQA';
+        diagnostic.code = first.rule;
+
+        if (resultsList.length > 1) {
+          const related: vscode.DiagnosticRelatedInformation[] = [];
+          for (let i = 1; i < resultsList.length; i++) {
+            const res = resultsList[i];
+            const resRange = new vscode.Range(
+              new vscode.Position(res.line, res.column),
+              new vscode.Position(res.line, res.endColumn)
+            );
+            related.push(new vscode.DiagnosticRelatedInformation(
+              new vscode.Location(document.uri, resRange),
+              `Línea ${res.line + 1}: ${res.message}`
+            ));
+          }
+          diagnostic.relatedInformation = related;
+        }
+
+        diagnostics.push(diagnostic);
+      });
+    } else {
+      // Flat list of diagnostics (default behavior for single files)
+      filteredResults.forEach(result => {
+        const range = new vscode.Range(
+          new vscode.Position(result.line, result.column),
+          new vscode.Position(result.line, result.endColumn)
+        );
+        const diagnostic = new vscode.Diagnostic(range, result.message, result.severity);
+        diagnostic.source = 'IntelliQA';
+        diagnostic.code = result.rule;
+        diagnostics.push(diagnostic);
+      });
+    }
 
     this.diagnosticCollection.set(document.uri, diagnostics);
   }

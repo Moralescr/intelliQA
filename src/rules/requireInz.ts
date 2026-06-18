@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { LintResult, Rule, LineMetadata, Statement } from '../types';
+import { LintResult, Rule, LineMetadata } from '../types';
 import { getSeverity, parseStatements, isCopybook } from '../helpers';
 
 export const requireInzRule: Rule = {

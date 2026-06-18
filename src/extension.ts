@@ -17,11 +17,19 @@ export function activate(context: vscode.ExtensionContext) {
   linter = new IntelliQA(diagnosticCollection);
   reportProvider = new RpgReportProvider();
 
+  function shouldGroupOnAutoAnalyze(doc: vscode.TextDocument): boolean {
+    const existing = diagnosticCollection?.get(doc.uri);
+    if (existing && existing.length > 0) {
+      return existing.some(d => d.relatedInformation && d.relatedInformation.length > 0);
+    }
+    return false;
+  }
+
   // Analyze when RPG file is opened
   context.subscriptions.push(
     vscode.workspace.onDidOpenTextDocument((doc) => {
       if (shouldAutoAnalyze(doc)) {
-        linter.analyze(doc);
+        linter.analyze(doc, shouldGroupOnAutoAnalyze(doc));
       }
     })
   );
@@ -30,7 +38,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (shouldAutoAnalyze(doc)) {
-        linter.analyze(doc);
+        linter.analyze(doc, false); // Always flat when saving/editing
       }
     })
   );
@@ -42,7 +50,7 @@ export function activate(context: vscode.ExtensionContext) {
       if (shouldAutoAnalyze(event.document)) {
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
-          linter.analyze(event.document);
+          linter.analyze(event.document, false); // Always flat when actively editing
         }, 800);
       }
     })
@@ -52,7 +60,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor && shouldAutoAnalyze(editor.document)) {
-        linter.analyze(editor.document);
+        linter.analyze(editor.document, shouldGroupOnAutoAnalyze(editor.document));
       }
     })
   );
@@ -62,7 +70,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.window.onDidChangeVisibleTextEditors((editors) => {
       editors.forEach(editor => {
         if (shouldAutoAnalyze(editor.document)) {
-          linter.analyze(editor.document);
+          linter.analyze(editor.document, shouldGroupOnAutoAnalyze(editor.document));
         }
       });
     })
@@ -250,7 +258,7 @@ async function runIBMiAnalysis(node: any) {
   }
 
   // Filter supported extensions
-  const supported = ['rpgle', 'sqlrpgle', 'clle', 'pf', 'lf', 'prtf'];
+  const supported = ['rpgle', 'sqlrpgle', 'clle', 'pf', 'lf', 'prtf', 'dspf', 'txt'];
   const membersFiltered = membersToAnalyze.filter(m => {
     const extRaw = m.extension || '';
     if (!extRaw) {
@@ -293,7 +301,7 @@ async function runIBMiAnalysis(node: any) {
     const debugInfo = `[resolvedLibrary: ${library}, resolvedSourceFile: ${sourceFile}, nodeKeys: ${nodeKeys.join(',')}, nodeValues: ${JSON.stringify(safeNode)}]`;
 
     vscode.window.showInformationMessage(
-      `No se encontraron miembros con extensiones soportadas (.rpgle, .sqlrpgle, .clle, .pf, .lf, .prtf) para analizar.${detail}` +
+      `No se encontraron miembros con extensiones soportadas (.rpgle, .sqlrpgle, .clle, .pf, .lf, .prtf, .dspf, .txt) para analizar.${detail}` +
       (sample ? ` Muestras encontradas: ${sample}` : ' No se encontró ningún miembro.') +
       ` | Depuración: ${debugInfo}`
     );
@@ -332,7 +340,7 @@ async function runIBMiAnalysis(node: any) {
         const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
         const uri = vscode.Uri.parse(`member:/${member.library}/${member.file}/${member.name}${cleanExt}`);
         const doc = await vscode.workspace.openTextDocument(uri);
-        linter.analyze(doc);
+        linter.analyze(doc, true);
         analyzedCount++;
       } catch (err) {
         console.error(`Error al analizar miembro ${member.name}:`, err);

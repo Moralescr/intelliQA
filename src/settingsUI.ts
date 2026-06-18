@@ -1,70 +1,54 @@
 import * as vscode from 'vscode';
 
+const RULES = [
+  { id: 'requireFree', label: 'Requerir formato FREE' },
+  { id: 'namingConvention', label: 'Convenciones de nombres' },
+  { id: 'deprecatedOpcodes', label: 'Opcodes obsoletos' },
+  { id: 'magicNumbers', label: 'Números mágicos' },
+  { id: 'copyLibrary', label: 'Librerías en /copy' },
+  { id: 'copyrightComment', label: 'Aviso de copyright en comentarios' },
+  { id: 'sqlInjection', label: 'Prevención de inyección SQL' },
+  { id: 'nullableFields', label: 'Campos ALWNULL sin indicadores' },
+  { id: 'sqlDateFunctions', label: 'Uso de funciones de fecha SQL' },
+  { id: 'indicatorLiteral', label: 'Literales en indicadores' },
+  { id: 'ctlOptAz', label: 'Parámetros CTL-OPT' },
+  { id: 'fileUsage', label: 'Uso de archivos (USAGE)' },
+  { id: 'unusedDefinitions', label: 'Definiciones sin usar' },
+  { id: 'selectAsterisk', label: 'Uso de SELECT *' },
+  { id: 'bifAssignment', label: 'Asignación de %FOUND/%EOF/%EQUAL' },
+  { id: 'unusedSubroutines', label: 'Subrutinas sin usar' },
+  { id: 'noKds', label: 'Uso de %KDS en búsquedas' },
+  { id: 'requireInz', label: 'Inicialización con INZ' }
+];
+
 export function showSettingsUI(context: vscode.ExtensionContext) {
   const panel = vscode.window.createWebviewPanel(
     'intelliQASettings',
     'Configuración IntelliQA',
     vscode.ViewColumn.One,
-    {
-      enableScripts: true,
-      retainContextWhenHidden: true
-    }
+    { enableScripts: true, retainContextWhenHidden: true }
   );
 
-  const rules = [
-    { id: 'requireFree', label: 'Requerir formato FREE' },
-    { id: 'namingConvention', label: 'Convenciones de nombres' },
-    { id: 'deprecatedOpcodes', label: 'Opcodes obsoletos' },
-    { id: 'magicNumbers', label: 'Números mágicos' },
-    { id: 'copyLibrary', label: 'Librerías en /copy' },
-    { id: 'copyrightComment', label: 'Aviso de copyright en comentarios' },
-    { id: 'sqlInjection', label: 'Prevención de inyección SQL' },
-    { id: 'nullableFields', label: 'Campos ALWNULL sin indicadores' },
-    { id: 'sqlDateFunctions', label: 'Uso de funciones de fecha SQL' },
-    { id: 'indicatorLiteral', label: 'Literales en indicadores' },
-    { id: 'ctlOptAz', label: 'Parámetros CTL-OPT' },
-    { id: 'fileUsage', label: 'Uso de archivos (USAGE)' },
-    { id: 'unusedDefinitions', label: 'Definiciones sin usar' },
-    { id: 'selectAsterisk', label: 'Uso de SELECT *' },
-    { id: 'bifAssignment', label: 'Asignación de %FOUND/%EOF/%EQUAL' },
-    { id: 'unusedSubroutines', label: 'Subrutinas sin usar' },
-    { id: 'noKds', label: 'Uso de %KDS en búsquedas' },
-    { id: 'requireInz', label: 'Inicialización con INZ' }
-  ];
-
-  const config = vscode.workspace.getConfiguration('intelliQA');
-  const nonce = getNonce();
-
-  panel.webview.html = getWebviewContent(rules, config, nonce);
+  panel.webview.html = getWebviewContent();
 
   panel.webview.onDidReceiveMessage(
     async message => {
-      switch (message.command) {
-        case 'saveConfig':
-          try {
-            const { rules: rulesData, severities: severitiesData } = message.data;
-            
-            // Save active/inactive states only if changed
-            for (const key of Object.keys(rulesData)) {
-              const currentValue = config.get<boolean>(`rules.${key}`);
-              if (currentValue !== rulesData[key]) {
-                await config.update(`rules.${key}`, rulesData[key], vscode.ConfigurationTarget.Global);
-              }
-            }
-            
-            // Save severity levels only if changed
-            for (const key of Object.keys(severitiesData)) {
-              const currentValue = config.get<string>(`severity.${key}`);
-              if (currentValue !== severitiesData[key]) {
-                await config.update(`severity.${key}`, severitiesData[key], vscode.ConfigurationTarget.Global);
-              }
-            }
-            
-            vscode.window.showInformationMessage('Configuración de IntelliQA guardada exitosamente.');
-          } catch (e) {
-            vscode.window.showErrorMessage('Error al guardar la configuración.');
-          }
-          return;
+      if (message.command !== 'saveConfig') { return; }
+
+      try {
+        const { rules: rulesData, severities: severitiesData } = message.data;
+        const config = vscode.workspace.getConfiguration('intelliQA');
+
+        for (const key of Object.keys(rulesData)) {
+          await config.update(`rules.${key}`, rulesData[key], vscode.ConfigurationTarget.Global);
+        }
+        for (const key of Object.keys(severitiesData)) {
+          await config.update(`severity.${key}`, severitiesData[key], vscode.ConfigurationTarget.Global);
+        }
+
+        vscode.window.showInformationMessage('Configuración de IntelliQA guardada exitosamente.');
+      } catch {
+        vscode.window.showErrorMessage('Error al guardar la configuración.');
       }
     },
     undefined,
@@ -72,25 +56,21 @@ export function showSettingsUI(context: vscode.ExtensionContext) {
   );
 }
 
-function getNonce() {
-  let text = '';
-  const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  for (let i = 0; i < 32; i++) {
-    text += possible.charAt(Math.floor(Math.random() * possible.length));
-  }
-  return text;
-}
+function getWebviewContent(): string {
+  const config = vscode.workspace.getConfiguration('intelliQA');
+  const nonce = Array.from({ length: 32 }, () =>
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 62)]
+  ).join('');
 
-function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration, nonce: string) {
-  const cards = rules.map(rule => {
-    const isChecked = config.get<boolean>(`rules.${rule.id}`, true);
+  const cards = RULES.map(rule => {
+    const checked = config.get<boolean>(`rules.${rule.id}`, true) ? 'checked' : '';
     const severity = config.get<string>(`severity.${rule.id}`, 'warning');
-    
+
     return `
       <div class="rule-card">
         <div class="rule-header">
           <label class="switch-container">
-            <input type="checkbox" id="${rule.id}-enable" ${isChecked ? 'checked' : ''} />
+            <input type="checkbox" id="${rule.id}-enable" ${checked} />
             <span class="slider"></span>
           </label>
           <span class="rule-label">${rule.label}</span>
@@ -104,8 +84,7 @@ function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration, 
             <option value="hint" ${severity === 'hint' ? 'selected' : ''}>Hint</option>
           </select>
         </div>
-      </div>
-    `;
+      </div>`;
   }).join('');
 
   return `<!DOCTYPE html>
@@ -167,8 +146,6 @@ function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration, 
             font-weight: 500;
             color: var(--vscode-foreground, #cccccc);
         }
-        
-        /* Toggle Switch Styling */
         .switch-container {
             position: relative;
             display: inline-block;
@@ -184,10 +161,7 @@ function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration, 
         .slider {
             position: absolute;
             cursor: pointer;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
+            top: 0; left: 0; right: 0; bottom: 0;
             background-color: var(--vscode-button-secondaryBackground, #3c3c3c);
             transition: .25s;
             border-radius: 18px;
@@ -210,8 +184,6 @@ function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration, 
             transform: translateX(18px);
             background-color: var(--vscode-button-foreground, #ffffff);
         }
-        
-        /* Severity Dropdown */
         .rule-severity {
             display: flex;
             align-items: center;
@@ -237,7 +209,6 @@ function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration, 
         .severity-select:focus {
             border-color: var(--vscode-focusBorder, #007acc);
         }
-        
         .btn-save {
             background-color: var(--vscode-button-background, #0e639c);
             color: var(--vscode-button-foreground, #ffffff);
@@ -260,48 +231,32 @@ function getWebviewContent(rules: any[], config: vscode.WorkspaceConfiguration, 
     <div class="container">
         <h1>Reglas de IntelliQA</h1>
         <div class="subtitle">Habilita/deshabilita las reglas de análisis y define el nivel de severidad de cada una para tu código RPG.</div>
-        
-        <form id="configForm">
-            ${cards}
-            <button type="button" class="btn-save" onclick="save()">Guardar Configuración</button>
-        </form>
+        ${cards}
+        <button type="button" class="btn-save">Guardar Configuración</button>
     </div>
 
     <script nonce="${nonce}">
         const vscode = acquireVsCodeApi();
-        
+
         function save() {
-            const rulesData = {};
-            const severitiesData = {};
-            
-            const ruleCards = document.querySelectorAll('.rule-card');
-            ruleCards.forEach(card => {
-                const enableInput = card.querySelector('input[type="checkbox"]');
-                const severitySelect = card.querySelector('.severity-select');
-                
-                // Get the rule ID by stripping '-enable'
-                const ruleId = enableInput.id.replace('-enable', '');
-                
-                rulesData[ruleId] = enableInput.checked;
-                severitiesData[ruleId] = severitySelect.value;
+            const rules = {};
+            const severities = {};
+
+            document.querySelectorAll('.rule-card').forEach(card => {
+                const cb = card.querySelector('input[type="checkbox"]');
+                const id = cb.id.replace('-enable', '');
+                rules[id] = cb.checked;
+                severities[id] = card.querySelector('.severity-select').value;
             });
-            
-            vscode.postMessage({
-                command: 'saveConfig',
-                data: {
-                    rules: rulesData,
-                    severities: severitiesData
-                }
-            });
-            
-            // Animación del botón
+
+            vscode.postMessage({ command: 'saveConfig', data: { rules, severities } });
+
             const btn = document.querySelector('.btn-save');
-            const originalText = btn.innerText;
             btn.innerText = 'Guardando...';
-            setTimeout(() => {
-                btn.innerText = originalText;
-            }, 1000);
+            setTimeout(() => { btn.innerText = 'Guardar Configuración'; }, 1000);
         }
+
+        document.querySelector('.btn-save').addEventListener('click', save);
     </script>
 </body>
 </html>`;

@@ -15,7 +15,7 @@ export function registerChatParticipant(context: vscode.ExtensionContext) {
   }
 
   // Create the chat participant
-  const participant = vscode.chat.createChatParticipant('intelliQA', async (request, contextChat, response, token) => {
+  const participant = vscode.chat.createChatParticipant('intelliQA', async (request, _contextChat, response, token) => {
     // Load skills dynamically from resources/skills/ folder so changes are applied instantly
     let skills: Skill[] = [];
     try {

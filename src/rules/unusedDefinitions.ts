@@ -81,7 +81,7 @@ export const unusedDefinitionsRule: Rule = {
     }
 
     // Report unused
-    for (const [name, info] of definitions) {
+    for (const [_name, info] of definitions) {
       if (!info.isUsed) {
         let typeName = 'La definición';
         if (info.type === 'S') typeName = 'La variable';
