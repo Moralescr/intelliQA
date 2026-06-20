@@ -32,6 +32,15 @@ export class RpgReportProvider {
     });
   }
 
+  private escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
   private getNonce(): string {
     let text = '';
     const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -42,7 +51,7 @@ export class RpgReportProvider {
   }
 
   private generateHtml(document: vscode.TextDocument, diagnostics: vscode.Diagnostic[], nonce: string): string {
-    const fileName = path.basename(document.fileName);
+    const fileName = this.escapeHtml(path.basename(document.fileName));
     const errors = diagnostics.filter(d => d.severity === vscode.DiagnosticSeverity.Error);
     const warnings = diagnostics.filter(d => d.severity === vscode.DiagnosticSeverity.Warning);
     const infos = diagnostics.filter(d => d.severity === vscode.DiagnosticSeverity.Information);
@@ -68,9 +77,9 @@ export class RpgReportProvider {
       return `
         <tr class="diag-row" data-severity="${severityText.toLowerCase()}" data-line="${d.range.start.line}" data-col="${d.range.start.character}">
           <td>${icon} <span class="sev-${severityText.toLowerCase()}">${severityText}</span></td>
-          <td><code>${d.code}</code></td>
+          <td><code>${this.escapeHtml(String(d.code))}</code></td>
           <td>Línea ${line}:${col}</td>
-          <td class="msg-cell">${d.message}</td>
+          <td class="msg-cell">${this.escapeHtml(d.message)}</td>
         </tr>`;
     }).join('');
 
@@ -79,7 +88,7 @@ export class RpgReportProvider {
       const sev = diags[0].severity;
       const color = sev === vscode.DiagnosticSeverity.Error ? '#f44336' :
         sev === vscode.DiagnosticSeverity.Warning ? '#f5a623' : '#2196F3';
-      return `<div class="rule-chip" style="border-left: 3px solid ${color}">${rule} <span class="badge">${count}</span></div>`;
+      return `<div class="rule-chip" style="border-left: 3px solid ${color}">${this.escapeHtml(rule)} <span class="badge">${count}</span></div>`;
     }).join('');
 
     const groupedHtml = Object.entries(ruleGroups).map(([rule, diags]) => {
@@ -97,14 +106,14 @@ export class RpgReportProvider {
         return `
           <tr class="diag-subrow" data-line="${d.range.start.line}" data-col="${d.range.start.character}">
             <td style="padding-left: 20px;">Línea ${line}:${col}</td>
-            <td class="msg-cell">${d.message}</td>
+            <td class="msg-cell">${this.escapeHtml(d.message)}</td>
           </tr>`;
       }).join('');
 
       return `
         <div class="rule-group" data-severity="${severityClass}">
           <div class="rule-header" onclick="toggleRuleGroup(this)">
-            <span class="rule-title">${icon} <strong>${rule}</strong> - ${severityText}</span>
+            <span class="rule-title">${icon} <strong>${this.escapeHtml(rule)}</strong> - ${severityText}</span>
             <span class="rule-count">${count} ocurrencia${count > 1 ? 's' : ''} <span class="arrow">▼</span></span>
           </div>
           <div class="rule-body" style="display: none;">

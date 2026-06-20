@@ -345,6 +345,31 @@ function testFileUsage() {
     const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Should handle multiline DCL-F and USAGE declarations');
   }
+
+  // Test Case 5: File declared with update usage, but write is performed -> should fail (invalid operation)
+  {
+    const code = `
+      dcl-f myFile usage(*update);
+      chain myFile;
+      update myFile;
+      write myFile;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should find 1 error for invalid write operation');
+    assert.ok(results[0].message.includes('no está permitida'), 'Message should indicate operation not allowed');
+  }
+
+  // Test Case 6: Statement with field/variable named 'update' (e.g. inside %fields) should not trigger false update usage
+  {
+    const code = `
+      dcl-f myFile usage(*output);
+      write myFile %fields(update);
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should not detect update usage from a field named update');
+  }
 }
 
 function testCtlOptAz() {

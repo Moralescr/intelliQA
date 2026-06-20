@@ -96,9 +96,9 @@ export const fileUsageRule: Rule = {
       'CHAIN': ['INPUT', 'UPDATE', 'DELETE'],
       'SETLL': ['INPUT', 'UPDATE', 'DELETE'],
       'SETGT': ['INPUT', 'UPDATE', 'DELETE'],
-      'WRITE': ['OUTPUT', 'UPDATE'],
+      'WRITE': ['OUTPUT'],
       'UPDATE': ['UPDATE'],
-      'DELETE': ['DELETE'],
+      'DELETE': ['UPDATE', 'DELETE'],
       'EXFMT': ['INPUT', 'OUTPUT', 'UPDATE']
     };
 
@@ -110,7 +110,7 @@ export const fileUsageRule: Rule = {
 
       for (const { ops, justifies } of opcodes) {
         for (const op of ops) {
-          const opRegex = new RegExp(`\\b${op}\\b`);
+          const opRegex = new RegExp(`(?:^\\s*|;\\s*)\\b${op}\\b`);
           if (opRegex.test(text)) {
             // Check if the associated format or file is in the same statement
             for (const [format, fileName] of formatToFile) {
