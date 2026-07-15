@@ -73,6 +73,27 @@ Access: `Ctrl+Shift+P` → search "RPG:"
 
 ---
 
+### AI Assistant (`@intelliQA`)
+
+IntelliQA includes a built-in **VS Code Chat Participant** powered by Language Models.
+
+#### Available Skills & Commands
+| Slash Command | Description |
+|---------------|-------------|
+| `/explicar` | Explains why the selected code violates standards and provides modern Full Free solutions. |
+| `/documentar` | Generates technical documentation, file/header comments, and inline descriptions. |
+| `/refactorizar` | Modernizes legacy RPGLE (fixed-format, obsolete opcodes like MOVE/GOTO) to Full Free. |
+| `/assistant` | Default assistant skill for open queries, RPGLE best practices, and automatic intent routing. |
+
+#### Usage Modes
+1. **Slash Commands:** `@intelliQA /documentar`
+2. **First-Word Mention:** `@intelliQA refactorizar a full free`
+3. **Open Queries (Router):** `@intelliQA ¿Cuál es la sintaxis de DCL-DS?` *(Automatically routes your intent using the default skill `assistant.md`)*
+
+> **Context Awareness:** If code is selected in the active editor, `@intelliQA` analyzes only the selection. Otherwise, it processes the entire open file.
+
+---
+
 ## Adding new rules
 
 Thanks to the modular architecture, adding a new rule is very simple.
@@ -125,7 +146,6 @@ private allRules: Rule[] = [
 intelliQA/
 ├── src/
 │   ├── rules/                # Individual rule modules (17 rules)
-│   │   ├── sqlDateFunctions.ts
 │   │   ├── sqlInjection.ts
 │   │   └── ...
 │   ├── test/                 # Unit tests and VS Code mock
@@ -141,6 +161,10 @@ intelliQA/
 │   └── helpers.ts            # Utility functions
 ├── resources/
 │   └── skills/               # Chat participant skill prompts
+│       ├── assistant.md      # Default skill (Intent Router)
+│       ├── documentar.md     # Documentation skill
+│       ├── explicar.md       # Violation explanation skill
+│       └── refactorizar.md   # Modernization skill
 ├── syntaxes/
 │   └── rpgle.tmLanguage.json # RPG syntax highlighting
 ├── language-configuration.json

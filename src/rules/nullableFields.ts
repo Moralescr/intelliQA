@@ -9,14 +9,14 @@ export const nullableFieldsRule: Rule = {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.nullableFields', 'warning'));
 
-    let hasNullableFields  = false;
-    let hasNullIndicators  = false;
+    let hasNullableFields = false;
+    let hasNullIndicators = false;
 
     for (const line of lines) {
-      if (/ALWNULL/i.test(line.text))            hasNullableFields = true;
-      if (/%NULLIND|SQL_NULL/i.test(line.text))  hasNullIndicators = true;
-      
-      if (hasNullableFields && hasNullIndicators) break; // Optimization
+      if (/ALWNULL/i.test(line.text)) hasNullableFields = true;
+      if (/%NULLIND|SQL_NULL/i.test(line.text)) hasNullIndicators = true;
+
+      if (hasNullableFields && hasNullIndicators) break;
     }
 
     if (hasNullableFields && !hasNullIndicators) {

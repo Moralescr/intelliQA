@@ -2,7 +2,7 @@
 
 **IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)** y **CLLE** en sistemas **IBM i (AS/400)**. 
 
-Este manual describe en detalle las **17 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
+Este manual describe en detalle las **16 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
 
 ---
 
@@ -12,7 +12,6 @@ Este manual describe en detalle las **17 reglas** implementadas en la extensión
 |:---|:---|:---:|:---|
 | [**FMT-001**](#fmt-001---formato-libre-obligatorio) | `requireFree` | Advertencia | Exige el uso de formato libre (**FREE) al inicio del archivo. |
 | [**CTL-001**](#ctl-001---parámetros-de-compilación-ctl-opt) | `ctlOptAz` | Error | Valida la presencia de parámetros obligatorios de compilación en `CTL-OPT`. |
-| [**DATE-003**](#date-003---conversiones-de-fecha-en-sql) | `sqlDateFunctions` | Error | Evita la conversión forzada de campos de fecha a `CHAR` dentro de sentencias SQL. |
 | [**NOM-001**](#nom-001---convención-de-nombres-para-constantes) | `namingConvention` | Información | Exige que las constantes (`DCL-C`) se definan en mayúsculas. |
 | [**NUM-001**](#num-001---evitar-números-mágicos) | `magicNumbers` | Información | Detecta números hardcodeados (números mágicos) en la lógica de negocio. |
 | [**NULL-001**](#null-001---manejo-de-valores-nulos) | `nullableFields` | Advertencia | Valida que los programas con `ALWNULL` controlen los valores nulos con `%NULLIND`. |
@@ -72,26 +71,6 @@ Este manual describe en detalle las **17 reglas** implementadas en la extensión
   ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) 
           datfmt(*iso) actgrp(*caller) 
           copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
-  ```
-
----
-
-### DATE-003 - Conversiones de Fecha en SQL
-* **Nombre de configuración:** `intelliQA.rules.sqlDateFunctions`
-* **Severidad:** Error
-* **Justificación:** Las conversiones de columnas a tipos de caracteres dentro de sentencias SQL anulan el uso de índices (Index SARGability) y degradan drásticamente el rendimiento del motor de base de datos DB2.
-* **Descripción:** Dentro de bloques de SQL embebido (`EXEC SQL` a `END-EXEC`), detecta el uso de la función SQL `CHAR()` sobre columnas de tablas cuyos nombres contengan patrones que indiquen campos de fecha (como `fecha`, `fec`, `date`, o `dt`).
-* **Ejemplo Incorrecto:**
-  ```rpgle
-  exec sql
-    select * from transacciones where char(fec_trans) = '2026-06-01';
-  end-exec;
-  ```
-* **Ejemplo Correcto:**
-  ```rpgle
-  exec sql
-    select * from transacciones where fec_trans = date('2026-06-01');
-  end-exec;
   ```
 
 ---

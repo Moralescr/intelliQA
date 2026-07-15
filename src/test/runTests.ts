@@ -5,7 +5,6 @@ import { magicNumbersRule } from '../rules/magicNumbers';
 import { fileUsageRule } from '../rules/fileUsage';
 import { ctlOptAzRule } from '../rules/ctlOptAz';
 import { requireFreeRule } from '../rules/requireFree';
-import { sqlDateFunctionsRule } from '../rules/sqlDateFunctions';
 import { namingConventionsRule } from '../rules/namingConventions';
 import { nullableFieldsRule } from '../rules/nullableFields';
 import { indicatorLiteralRule } from '../rules/indicatorLiteral';
@@ -519,45 +518,7 @@ function testRequireFree() {
   }
 }
 
-function testSqlDateFunctions() {
-  console.log('  Running sqlDateFunctions (DATE-003) tests...');
-  const config = createMockConfig();
 
-  // Test Case 1: CHAR() over date column inside EXEC SQL -> should fail
-  {
-    const code = `
-      exec sql
-        select * from transacciones where char(fec_trans) = '2026-06-01';
-      end-exec;
-    `;
-    const lines = createLineMetadata(code);
-    const results = sqlDateFunctionsRule.checkDocument!(lines, config, 'test.sqlrpgle');
-    assert.strictEqual(results.length, 1, 'Should find 1 error for CHAR on date column in SQL');
-    assert.strictEqual(results[0].rule, 'DATE-003');
-  }
-
-  // Test Case 2: Date comparison without CHAR inside EXEC SQL -> should pass
-  {
-    const code = `
-      exec sql
-        select * from transacciones where fec_trans = date('2026-06-01');
-      end-exec;
-    `;
-    const lines = createLineMetadata(code);
-    const results = sqlDateFunctionsRule.checkDocument!(lines, config, 'test.sqlrpgle');
-    assert.strictEqual(results.length, 0, 'Should pass when not using CHAR conversion on date columns');
-  }
-
-  // Test Case 3: CHAR() over date column outside EXEC SQL -> should pass
-  {
-    const code = `
-      char(fec_trans);
-    `;
-    const lines = createLineMetadata(code);
-    const results = sqlDateFunctionsRule.checkDocument!(lines, config, 'test.sqlrpgle');
-    assert.strictEqual(results.length, 0, 'Should ignore CHAR conversion outside of SQL blocks');
-  }
-}
 
 function testNamingConventions() {
   console.log('  Running namingConventions (NOM-001) tests...');
@@ -1161,7 +1122,6 @@ function runAllTests() {
     testFileUsage();
     testCtlOptAz();
     testRequireFree();
-    testSqlDateFunctions();
     testNamingConventions();
     testNullableFields();
     testIndicatorLiteral();

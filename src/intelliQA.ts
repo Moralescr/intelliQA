@@ -3,7 +3,6 @@ import { LintResult, Rule, LineMetadata } from './types';
 import { isComment } from './helpers';
 
 // Rules
-import { sqlDateFunctionsRule } from './rules/sqlDateFunctions';
 import { requireFreeRule } from './rules/requireFree';
 import { namingConventionsRule } from './rules/namingConventions';
 import { deprecatedOpcodesRule } from './rules/deprecatedOpcodes';
@@ -31,7 +30,6 @@ export class IntelliQA {
   private config!: vscode.WorkspaceConfiguration;
 
   private allRules: Rule[] = [
-    sqlDateFunctionsRule,
     requireFreeRule,
     namingConventionsRule,
     deprecatedOpcodesRule,

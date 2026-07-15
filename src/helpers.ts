@@ -9,7 +9,7 @@ function isCommentPrefix(prefix: string): boolean {
     return true;
   }
   const clean = trimmed
-    .replace(/CL\d+/gi, '') // remove CLxx
+    .replace(/CL\d+/gi, '') // remove CLXX
     .replace(/\b(L\d|LR|LO|AN|OR)\b/gi, '') // remove Lxx, LR, LO, AN, OR
     .replace(/\d+/g, '') // remove digits
     .replace(/[^a-zA-Z0-9]/g, ''); // remove non-alphanumeric characters

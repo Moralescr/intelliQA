@@ -61,6 +61,31 @@
         "path": "./syntaxes/rpgle.tmLanguage.json"
       }
     ],
+    "chatParticipants": [
+      {
+        "id": "intelliQA",
+        "name": "intelliQA",
+        "description": "Asistente inteligente para desarrollo en RPGLE",
+        "commands": [
+          {
+            "name": "documentar",
+            "description": "Genera documentación técnica y comentarios claros para el código."
+          },
+          {
+            "name": "explicar",
+            "description": "Explica por qué un fragmento de código viola los estándares."
+          },
+          {
+            "name": "refactorizar",
+            "description": "Convierte lógica de código heredado a formato moderno Full Free."
+          },
+          {
+            "name": "assistant",
+            "description": "Asistente general de RPGLE (Habilidad por defecto)."
+          }
+        ]
+      }
+    ],
     "commands": [
       {
         "command": "intelliQA.runAnalysis",
@@ -200,17 +225,6 @@
           ],
           "default": "warning",
           "description": "Severidad para campos ALWNULL sin %NULLIND"
-        },
-        "intelliQA.severity.sqlDateFunctions": {
-          "type": "string",
-          "enum": [
-            "error",
-            "warning",
-            "information",
-            "hint"
-          ],
-          "default": "error",
-          "description": "Severidad para mal uso de funciones de fecha SQL"
         },
         "intelliQA.severity.indicatorLiteral": {
           "type": "string",
@@ -357,11 +371,6 @@
           "default": false,
           "description": "Verificar campos ALWNULL sin indicadores nulos"
         },
-        "intelliQA.rules.sqlDateFunctions": {
-          "type": "boolean",
-          "default": false,
-          "description": "Verificar mal uso de funciones de fecha SQL"
-        },
         "intelliQA.rules.indicatorLiteral": {
           "type": "boolean",
           "default": true,
@@ -419,28 +428,7 @@
         }
       }
     },
-    "diagnosticCollection": "intelliQA",
-    "chatParticipants": [
-      {
-        "id": "intelliQA",
-        "name": "intelliQA",
-        "description": "Asistente inteligente de RPGLE y estándares de calidad.",
-        "commands": [
-          {
-            "name": "explicar",
-            "description": "Explica un error detectado en el archivo RPG actual."
-          },
-          {
-            "name": "refactorizar",
-            "description": "Convierte lógica RPG heredada a formato libre."
-          },
-          {
-            "name": "documentar",
-            "description": "Genera comentarios y documentación técnica para el código RPGLE."
-          }
-        ]
-      }
-    ]
+    "diagnosticCollection": "intelliQA"
   },
   "scripts": {
     "vscode:prepublish": "npm run esbuild-base -- --minify",
@@ -450,13 +438,15 @@
     "esbuild": "npm run esbuild-base -- --sourcemap",
     "esbuild-watch": "npm run esbuild-base -- --sourcemap --watch",
     "package": "vsce package",
-    "test": "npm run compile && node out/test/runTests.js"
+    "test": "tsx src/test/runTests.ts",
+    "test:watch": "tsx watch src/test/runTests.ts"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^2.22.0",
     "esbuild": "^0.28.1",
+    "tsx": "^4.23.1",
     "typescript": "^5.3.0"
   }
 }
