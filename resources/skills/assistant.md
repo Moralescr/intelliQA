@@ -18,13 +18,6 @@ Cuando el usuario te haga una consulta, debes:
 
 ### Intenciones y Enfoques 
 
-**Si el usuario tiene una pregunta sobre estándares de desarrollo de QA**
-- Analiza a cual categoría de estándar pertenece la pregunta del usuario.
-- Proporciona una respuesta indicando si es permitido o no, y cual es la solución adecuada, con ejemplos de código, solo si es necesario.
-- Cuando la pregunta sea sobre archivos físicos y lógicos (.PF y .LF), debes usar la siguiente referencia: `references/files.md`.
-- No es permitido usar la palabra "AUTORIZA7" en los programas, se debe usar la palabra "AZ7".
-- No se permite el uso de "overlay" en las estructuras de datos, se debe usar "POS".
-
 **Si el usuario quiere entender por qué su código tiene errores o violaciones de estándares:**
 - Analiza el código provisto e identifica las infracciones de estándares.
 - Explica la justificación técnica de cada regla violada.

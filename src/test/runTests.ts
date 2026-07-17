@@ -830,6 +830,17 @@ function testUnusedDefinitions() {
     assert.strictEqual(results.length, 1, 'Should fail when variable is only used inside comments');
     assert.strictEqual(results[0].rule, 'DEF-001');
   }
+
+  // Test Case 4: .TXT files -> should ignore unused definitions
+  {
+    const code = `
+      dcl-s unusedVar int(10);
+      dcl-c UNUSED_CONST 10;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedDefinitionsRule.checkDocument!(lines, config, 'mySource.TXT');
+    assert.strictEqual(results.length, 0, 'Should pass and ignore unused definitions for .TXT files');
+  }
 }
 
 function testUnusedSubroutines() {

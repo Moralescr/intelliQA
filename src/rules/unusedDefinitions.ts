@@ -11,6 +11,10 @@ export const unusedDefinitionsRule: Rule = {
   configKey: 'rules.unusedDefinitions',
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
+    if (filename.toLowerCase().endsWith('.txt')) {
+      return results;
+    }
+
     const severity = getSeverity(config.get<string>('severity.unusedDefinitions', 'information'));
 
     interface DefinitionInfo {
