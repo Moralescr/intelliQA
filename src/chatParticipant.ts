@@ -120,30 +120,66 @@ function buildChatMessages(
 ): vscode.LanguageModelChatMessage[] {
   const messages: vscode.LanguageModelChatMessage[] = [];
 
-  // System context: skill prompt (sent as first user message for maximum priority)
-  messages.push(vscode.LanguageModelChatMessage.User(skill.prompt));
+  // Helper to append text while maintaining strict role alternation (User/Assistant)
+  const appendMessage = (role: vscode.LanguageModelChatMessageRole, text: string) => {
+    if (!text || !text.trim()) {
+      return;
+    }
 
-  // Conversation history
+    if (messages.length > 0 && messages[messages.length - 1].role === role) {
+      const lastMsg = messages[messages.length - 1];
+      const prevText = getMessageText(lastMsg);
+      const mergedText = `${prevText}\n\n${text}`;
+      messages[messages.length - 1] = role === vscode.LanguageModelChatMessageRole.User
+        ? vscode.LanguageModelChatMessage.User(mergedText)
+        : vscode.LanguageModelChatMessage.Assistant(mergedText);
+    } else {
+      messages.push(
+        role === vscode.LanguageModelChatMessageRole.User
+          ? vscode.LanguageModelChatMessage.User(text)
+          : vscode.LanguageModelChatMessage.Assistant(text)
+      );
+    }
+  };
+
+  // Initial System Context (Skill prompt)
+  appendMessage(vscode.LanguageModelChatMessageRole.User, `[SYSTEM INSTRUCTIONS AND RULES]\n${skill.prompt}`);
+
+  // Conversation History
   for (const turn of history) {
     if (turn instanceof vscode.ChatRequestTurn) {
-      messages.push(vscode.LanguageModelChatMessage.User(turn.prompt));
+      appendMessage(vscode.LanguageModelChatMessageRole.User, turn.prompt);
     } else if (turn instanceof vscode.ChatResponseTurn) {
       const responseText = turn.response
         .filter((part): part is vscode.ChatResponseMarkdownPart => part instanceof vscode.ChatResponseMarkdownPart)
         .map(part => part.value.value)
         .join('');
 
-      if (responseText) {
-        messages.push(vscode.LanguageModelChatMessage.Assistant(responseText));
-      }
+      appendMessage(vscode.LanguageModelChatMessageRole.Assistant, responseText);
     }
   }
 
-  // Current user turn: code + question
-  const userContent = `Código fuente RPG:\n\`\`\`rpgle\n${codeSnippet}\n\`\`\`\n\nConsulta del usuario: ${userMessage || 'Analiza el código proporcionado.'}`;
-  messages.push(vscode.LanguageModelChatMessage.User(userContent));
+  // Current Turn (Code snippet + user question)
+  const userContent = codeSnippet && codeSnippet.trim()
+    ? `[RPG SOURCE CODE]\n\`\`\`rpgle\n${codeSnippet}\n\`\`\`\n\n[USER QUERY]\n${userMessage || 'Analyze the provided code.'}`
+    : `[USER QUERY]\n${userMessage || 'Respond to the user query.'}`;
+
+  appendMessage(vscode.LanguageModelChatMessageRole.User, userContent);
 
   return messages;
+}
+
+function getMessageText(msg: vscode.LanguageModelChatMessage): string {
+  const content = msg.content as unknown;
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map(part => (typeof part === 'string' ? part : (part && typeof part === 'object' && 'value' in part ? String(part.value) : '')))
+      .join('');
+  }
+  return '';
 }
 
 // AI Response Streaming 
@@ -241,16 +277,14 @@ export function registerChatParticipant(context: vscode.ExtensionContext) {
       return;
     }
 
-    // Get active editor code context
+    // Get active editor code context (optional)
     const activeEditor = vscode.window.activeTextEditor;
-    if (!activeEditor) {
-      response.markdown('Abre un archivo RPG en el editor antes de enviar la consulta al asistente.');
-      return;
+    let codeSnippet = '';
+    if (activeEditor) {
+      const document = activeEditor.document;
+      const selection = activeEditor.selection;
+      codeSnippet = selection.isEmpty ? document.getText() : document.getText(selection);
     }
-
-    const document = activeEditor.document;
-    const selection = activeEditor.selection;
-    const codeSnippet = selection.isEmpty ? document.getText() : document.getText(selection);
 
     response.progress(`Ejecutando habilidad *${matchedSkill.command}*...`);
 
@@ -276,6 +310,9 @@ export function registerChatParticipant(context: vscode.ExtensionContext) {
   });
 
 
+
+  // Make @intelliQA sticky in the chat input box so follow-up messages stay routed to this participant
+  (participant as unknown as { isSticky: boolean }).isSticky = true;
 
   // Load the icon of the extension for the chat participant
   const iconPath = path.join(context.extensionPath, 'icon.png');

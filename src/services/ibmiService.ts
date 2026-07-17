@@ -159,36 +159,58 @@ export async function runIBMiAnalysis(
   let errorCount = 0;
   const total = membersFiltered.length;
 
+  const BATCH_SIZE = 5;
   await vscode.window.withProgress({
     location: vscode.ProgressLocation.Notification,
     title: "Analizando miembros...",
     cancellable: true
   }, async (progress, token) => {
-    for (let i = 0; i < total; i++) {
+    for (let i = 0; i < total; i += BATCH_SIZE) {
       if (token.isCancellationRequested) {
         break;
       }
-      const member = membersFiltered[i];
+      const batch = membersFiltered.slice(i, i + BATCH_SIZE);
+      const currentEnd = Math.min(i + batch.length, total);
       progress.report({
-        message: `${member.name}.${member.extension} (${i + 1}/${total})`,
-        increment: (1 / total) * 100
+        message: `${batch[0].name}.${batch[0].extension} (${currentEnd}/${total})`,
+        increment: (batch.length / total) * 100
       });
 
-      try {
-        const ext = member.extension;
-        const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
-        const uri = vscode.Uri.parse(`member:/${member.library}/${member.file}/${member.name}${cleanExt}`);
-        const doc = await vscode.workspace.openTextDocument(uri);
-        linter.analyze(doc, true);
-        analyzedCount++;
-      } catch (err) {
-        console.error(`Error al analizar miembro ${member.name}:`, err);
-        errorCount++;
-      }
+      await Promise.all(batch.map(async (member) => {
+        try {
+          const ext = member.extension;
+          const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
+          const uri = vscode.Uri.parse(`member:/${member.library}/${member.file}/${member.name}${cleanExt}`);
+          const doc = await vscode.workspace.openTextDocument(uri);
+          linter.analyze(doc, true);
+          analyzedCount++;
+        } catch (err) {
+          console.error(`Error al analizar miembro ${member.name}:`, err);
+          errorCount++;
+        }
+      }));
     }
   });
 
-  vscode.window.showInformationMessage(
-    `Análisis finalizado: ${analyzedCount} miembros analizados con éxito.${errorCount > 0 ? ` ${errorCount} errores al cargar.` : ''}`
-  );
+  let totalDiagnosticsCount = 0;
+  diagnosticCollection.forEach((_uri, diags) => {
+    totalDiagnosticsCount += diags.length;
+  });
+
+  const detailMsg = totalDiagnosticsCount > 0
+    ? ` Se encontraron ${totalDiagnosticsCount} problema(s) en total.`
+    : ` No se encontraron problemas.`;
+
+  const msg = `Análisis de ${library}/${sourceFile} finalizado: ${analyzedCount} miembro(s) analizado(s) con éxito.${errorCount > 0 ? ` ${errorCount} errores al cargar.` : ''}${detailMsg}`;
+
+  if (totalDiagnosticsCount > 0) {
+    const selection = await vscode.window.showInformationMessage(msg, 'Ver Reporte Completo', 'Exportar a Excel');
+    if (selection === 'Ver Reporte Completo') {
+      await vscode.commands.executeCommand('intelliQA.showReport');
+    } else if (selection === 'Exportar a Excel') {
+      await vscode.commands.executeCommand('intelliQA.exportExcel');
+    }
+  } else {
+    vscode.window.showInformationMessage(msg);
+  }
 }

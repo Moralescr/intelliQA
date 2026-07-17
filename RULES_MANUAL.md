@@ -248,11 +248,13 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
 ### BIF-001 - Asignación de Funciones Incorporadas (BIFs)
 * **Nombre de configuración:** `intelliQA.rules.bifAssignment`
 * **Severidad:** Error
-* **Justificación:** Guardar el resultado de indicadores de estado globales e inmediatos de base de datos como `%FOUND` o `%EOF` en variables intermedias añade complejidad innecesaria e induce a errores lógicos de sincronización. Lo recomendable es evaluarlas directamente en sentencias de control.
-* **Descripción:** Detecta asignaciones de BIFs de búsqueda (`%FOUND`, `%EOF`, `%EQUAL`) a variables de usuario o indicadores.
+* **Justificación:** Guardar el resultado de indicadores de estado globales e inmediatos de base de datos como `%FOUND` o `%EOF` (así como sus negaciones `NOT %FOUND`, `NOT %EOF`, `NOT %EQUAL`, `not %eof()`, etc.) en variables intermedias añade complejidad innecesaria e induce a errores lógicos de sincronización. Lo recomendable es evaluarlas directamente en sentencias de control.
+* **Descripción:** Detecta asignaciones de BIFs de búsqueda (`%FOUND`, `%EOF`, `%EQUAL`) y sus negaciones (`NOT %FOUND`, `NOT %EOF`, `NOT %EQUAL`, `not %eof`, `NOT %EQUAL()`) independientemente de mayúsculas/minúsculas o paréntesis hacia variables de usuario o indicadores.
 * **Ejemplo Incorrecto:**
   ```rpgle
   registroEncontrado = %found(archivoClientes);
+  finArchivo = not %eof(ADHCPL9);
+  indFin = NOT %EOF();
   if registroEncontrado;
     // ...
   endif;
@@ -260,6 +262,9 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
 * **Ejemplo Correcto:**
   ```rpgle
   if %found(archivoClientes);
+    // ...
+  endif;
+  if not %eof(ADHCPL9);
     // ...
   endif;
   ```
@@ -271,7 +276,7 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** Declarar privilegios de escritura, actualización o borrado en archivos que solo se van a leer viola el principio de mínimo privilegio y puede causar bloqueos innecesarios de registros a nivel de base de datos.
 * **Descripción:** Realiza dos análisis automáticos sobre los archivos de datos (`DCL-F`) que no sean de pantalla (`WORKSTN`) ni impresoras (`PRINTER`):
-  1. **Privilegios en exceso:** Advierte si se declara un privilegio en `USAGE` (como `*UPDATE`, `*OUTPUT` o `*DELETE`) pero el código fuente jamás realiza una instrucción que lo justifique (como `UPDATE`, `WRITE` o `DELETE`).
+  1. **Privilegios en exceso:** Advierte si se declara un privilegio en `USAGE` (como `*UPDATE`, `*OUTPUT` o `*DELETE`) pero el código fuente jamás realiza una instrucción que lo justifique (como `UPDATE`, `WRITE` o `DELETE`). Reconoce los nombres de los formatos de registro tanto explícitos mediante `RENAME`, convencionales (`R` + nombre de archivo), como los de archivos lógicos (ej. si se define `ADHCPL9` con `USAGE(*UPDATE)` y se ejecuta `UPDATE RADHCP`, la regla deduce que `RADHCP` es el formato físico base de `ADHCPL9` y valida correctamente el uso).
   2. **Operación ilegal:** Bloquea operaciones en el código que no estén habilitadas en la declaración `USAGE` (por ejemplo, realizar un `UPDATE` en un archivo con `USAGE(*INPUT)`).
 * **Ejemplo Incorrecto (Sobrecarga de Privilegio):**
   ```rpgle
@@ -280,11 +285,13 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
   chain idCliente CLIENTES;
   // Fin del código sin ningún opcode "UPDATE" que justifique el privilegio.
   ```
-* **Ejemplo Correcto:**
+* **Ejemplo Correcto (Reconocimiento de formato físico en archivo lógico):**
   ```rpgle
-  dcl-f CLIENTES usage(*input); // Solo lectura
-  // ...
-  chain idCliente CLIENTES;
+  dcl-f ADHCPL9 usage(*update) keyed; // Archivo lógico
+
+  if %found(ADHCPL9);
+    update RADHCP; // Actualiza sobre el formato físico base RADHCP correctamente reconocido
+  endif;
   ```
 
 ---
@@ -392,3 +399,29 @@ Es posible habilitar, deshabilitar o cambiar los niveles de severidad de cada un
   "intelliQA.severity.namingConvention": "warning"
 }
 ```
+
+---
+
+## Asistente Virtual de IA y Referencias Corporativas (`@intelliQA`)
+
+La extensión incluye un **Participante de Chat de VS Code** impulsado por modelos de IA que analiza el código y resuelve consultas alineado a los estándares de desarrollo.
+
+### Características Principales
+1. **Fijación Persistente (`isSticky`):** Una vez iniciada la conversación con `@intelliQA`, VS Code mantiene fijada la etiqueta del asistente en la caja de chat para que no tengas que escribirla manualmente en cada pregunta.
+2. **Habilidad por Defecto y Enrutamiento Inteligente (`/assistant`):** Analiza automáticamente las preguntas abiertas del desarrollador e incorpora el contexto adecuado (explicar violaciones o refactorizar a Full Free).
+
+---
+
+## Análisis Masivo de Archivos Fuente y Exportación de Reportes
+
+### 1. Análisis de Archivos Físicos de Fuente Remotos (IBM i)
+Desde el explorador de objetos de la extensión **Code for IBM i**, es posible dar clic derecho sobre cualquier archivo fuente (ejemplo: `QRPGLESRC` o `QTEST`) y seleccionar **`RPG: Analizar miembros del archivo fuente`**.
+* Examina todos los miembros remotos soportados (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`).
+* Consolida todos los hallazgos en el panel de Problemas de VS Code y emite un resumen al finalizar.
+
+### 2. Exportación a Excel (`.xls` / `.xlsx`)
+Mediante el comando **`RPG: Exportar problemas a Excel`** o desde el botón **`Exportar Excel`** del reporte webview:
+* Genera una hoja de cálculo estructurada con estilos visuales por severidad.
+* Formateada estrictamente con las columnas: `Nombre del Tipo Error`, `Programa`, `Línea` y `Descripción`.
+3. **Consulta sin Código Abierto:** Permite responder preguntas teóricas sobre RPGLE, IBM i y estándares corporativos sin requerir que tengas un archivo abierto en el editor.
+4. **Adjunción Dinámica de Referencias:** Inyecta automáticamente manuales técnicos y reglas de calidad en las consultas mediante directivas de referencia (ej: `references/files.md`).

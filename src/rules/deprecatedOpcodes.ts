@@ -26,7 +26,7 @@ const DEPRECATED_OPCODES: Record<string, string> = {
   'AS400': 'Se debe usar IBM i',
   'AS/400': 'Se debe usar IBM i',
   'POWER I': 'Se debe usar IBM i',
-  'COMP': 'No esta permitido usar COMP en archivos lógicos(LF)'
+  'COMP': 'No esta permitido usar COMP en archivos'
 };
 
 const pattern = new RegExp(

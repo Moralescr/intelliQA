@@ -1,44 +1,82 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
+import { DiagnosticItem, exportDiagnosticsToExcel, getAllDiagnostics } from './exporter';
 
 export class RpgReportProvider {
   private panel: vscode.WebviewPanel | undefined;
 
-  async showReport(document: vscode.TextDocument, diagnostics: vscode.Diagnostic[], extensionPath: string): Promise<void> {
+  async showReport(
+    document: vscode.TextDocument | undefined,
+    diagnostics: vscode.Diagnostic[],
+    extensionPath: string,
+    diagnosticCollection?: vscode.DiagnosticCollection
+  ): Promise<void> {
     if (this.panel) {
       this.panel.dispose();
     }
 
+    const title = document
+      ? `📋 Reporte RPG: ${path.basename(document.fileName)}`
+      : `📋 Reporte Global de Problemas`;
+
     this.panel = vscode.window.createWebviewPanel(
       'intelliQAReport',
-      `📋 Reporte RPG: ${path.basename(document.fileName)}`,
+      title,
       vscode.ViewColumn.Beside,
       { enableScripts: true }
     );
 
+    const itemsToReport: DiagnosticItem[] = document
+      ? diagnostics.map(d => ({
+        uri: document.uri,
+        fileName: path.basename(document.fileName),
+        line: d.range.start.line + 1,
+        column: d.range.start.character + 1,
+        severityText:
+          d.severity === vscode.DiagnosticSeverity.Error ? 'Error' :
+            d.severity === vscode.DiagnosticSeverity.Warning ? 'Advertencia' :
+              d.severity === vscode.DiagnosticSeverity.Information ? 'Información' : 'Sugerencia',
+        severity: d.severity,
+        rule: String(d.code || 'REGLA'),
+        message: d.message
+      }))
+      : (diagnosticCollection ? getAllDiagnostics(diagnosticCollection) : []);
+
     const nonce = this.getNonce();
     try {
-      this.panel.webview.html = await this.generateHtml(document, diagnostics, nonce, extensionPath);
+      this.panel.webview.html = await this.generateHtml(document, itemsToReport, nonce, extensionPath);
     } catch (err) {
       this.panel.webview.html = `<h3>Error al cargar el reporte: ${(err as Error).message}</h3>`;
     }
 
-    this.panel.webview.onDidReceiveMessage((msg) => {
+    this.panel.webview.onDidReceiveMessage(async (msg) => {
       if (msg.command === 'goToLine') {
         const line = Number(msg.line);
         const col = Number(msg.col || 0);
+        const uriStr = msg.uri;
         if (!isNaN(line) && line >= 0 && !isNaN(col) && col >= 0) {
-          const editor = vscode.window.activeTextEditor;
-          if (editor) {
-            const pos = new vscode.Position(line, col);
-            editor.selection = new vscode.Selection(pos, pos);
-            editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
-            vscode.window.showTextDocument(editor.document);
+          try {
+            const targetUri = uriStr ? vscode.Uri.parse(uriStr) : document?.uri;
+            if (targetUri && ['file', 'member', 'untitled'].includes(targetUri.scheme)) {
+              const doc = await vscode.workspace.openTextDocument(targetUri);
+              const editor = await vscode.window.showTextDocument(doc);
+              const pos = new vscode.Position(line, col);
+              editor.selection = new vscode.Selection(pos, pos);
+              editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
+            }
+          } catch (e) {
+            console.error('Error al abrir ubicación en el reporte:', e);
           }
         }
+      } else if (msg.command === 'exportExcel' || msg.command === 'exportCSV') {
+        await exportDiagnosticsToExcel(itemsToReport);
       }
     });
+  }
+
+  async showGlobalReport(diagnosticCollection: vscode.DiagnosticCollection, extensionPath: string): Promise<void> {
+    await this.showReport(undefined, [], extensionPath, diagnosticCollection);
   }
 
   private escapeHtml(str: string): string {
@@ -59,41 +97,55 @@ export class RpgReportProvider {
     return text;
   }
 
-  private async generateHtml(document: vscode.TextDocument, diagnostics: vscode.Diagnostic[], nonce: string, extensionPath: string): Promise<string> {
+  private async generateHtml(
+    document: vscode.TextDocument | undefined,
+    items: DiagnosticItem[],
+    nonce: string,
+    extensionPath: string
+  ): Promise<string> {
     const htmlPath = path.join(extensionPath, 'resources', 'webviews', 'report.html');
     let htmlContent = await fs.promises.readFile(htmlPath, 'utf8');
 
-    const fileName = this.escapeHtml(path.basename(document.fileName));
-    const errors = diagnostics.filter(d => d.severity === vscode.DiagnosticSeverity.Error);
-    const warnings = diagnostics.filter(d => d.severity === vscode.DiagnosticSeverity.Warning);
-    const infos = diagnostics.filter(d => d.severity === vscode.DiagnosticSeverity.Information);
+    const fileName = document
+      ? this.escapeHtml(path.basename(document.fileName))
+      : `Todos los archivos en la pestaña Problemas (${items.length})`;
 
-    const ruleGroups: Record<string, vscode.Diagnostic[]> = {};
-    diagnostics.forEach(d => {
-      const code = String(d.code || 'OTHER');
+    const errors = items.filter(d => d.severity === vscode.DiagnosticSeverity.Error);
+    const warnings = items.filter(d => d.severity === vscode.DiagnosticSeverity.Warning);
+    const infos = items.filter(d => d.severity === vscode.DiagnosticSeverity.Information || d.severity === vscode.DiagnosticSeverity.Hint);
+
+    const ruleGroups: Record<string, DiagnosticItem[]> = {};
+    items.forEach(d => {
+      const code = d.rule || 'OTHER';
       if (!ruleGroups[code]) ruleGroups[code] = [];
       ruleGroups[code].push(d);
     });
 
     const score = Math.max(0, 100 - (errors.length * 10) - (warnings.length * 3) - (infos.length * 1));
-    const scoreColor = score >= 80 ? '#00c48c' : score >= 60 ? '#f5a623' : '#f44336';
+    const scoreClass = score >= 80 ? 'score-good' : score >= 60 ? 'score-warn' : 'score-bad';
 
-    const diagnosticRows = diagnostics.map(d => {
+    const showFileCol = !document || new Set(items.map(i => i.fileName)).size > 1;
+
+    const diagnosticRows = items.map(d => {
       const icon = d.severity === vscode.DiagnosticSeverity.Error ? '🔴' :
         d.severity === vscode.DiagnosticSeverity.Warning ? '🟡' : '🔵';
-      const severityText = d.severity === vscode.DiagnosticSeverity.Error ? 'Error' :
-        d.severity === vscode.DiagnosticSeverity.Warning ? 'Advertencia' : 'Información';
-      const line = d.range.start.line + 1;
-      const col = d.range.start.character + 1;
+      const line = d.line;
+      const col = d.column;
+      const fileTd = showFileCol ? `<td><strong>${this.escapeHtml(d.fileName)}</strong></td>` : '';
 
       return `
-        <tr class="diag-row" data-severity="${severityText.toLowerCase()}" data-line="${d.range.start.line}" data-col="${d.range.start.character}">
-          <td>${icon} <span class="sev-${severityText.toLowerCase()}">${severityText}</span></td>
-          <td><code>${this.escapeHtml(String(d.code))}</code></td>
+        <tr class="diag-row" data-severity="${d.severityText.toLowerCase()}" data-uri="${this.escapeHtml(d.uri.toString())}" data-line="${line - 1}" data-col="${col - 1}">
+          <td>${icon} <span class="sev-${d.severityText.toLowerCase()}">${d.severityText}</span></td>
+          ${fileTd}
+          <td><code>${this.escapeHtml(d.rule)}</code></td>
           <td>Línea ${line}:${col}</td>
           <td class="msg-cell">${this.escapeHtml(d.message)}</td>
         </tr>`;
     }).join('');
+
+    const tableHeader = showFileCol
+      ? `<thead><tr><th>Tipo</th><th>Archivo</th><th>Regla</th><th>Ubicación</th><th>Descripción</th></tr></thead>`
+      : `<thead><tr><th>Tipo</th><th>Regla</th><th>Ubicación</th><th>Descripción</th></tr></thead>`;
 
     const rulesSummary = Object.entries(ruleGroups).map(([rule, diags]) => {
       const count = diags.length;
@@ -103,69 +155,25 @@ export class RpgReportProvider {
       return `<div class="rule-chip" style="border-left: 3px solid ${color}">${this.escapeHtml(rule)} <span class="badge">${count}</span></div>`;
     }).join('');
 
-    const groupedHtml = Object.entries(ruleGroups).map(([rule, diags]) => {
-      const count = diags.length;
-      const firstDiag = diags[0];
-      const icon = firstDiag.severity === vscode.DiagnosticSeverity.Error ? '🔴' :
-        firstDiag.severity === vscode.DiagnosticSeverity.Warning ? '🟡' : '🔵';
-      const severityText = firstDiag.severity === vscode.DiagnosticSeverity.Error ? 'Error' :
-        firstDiag.severity === vscode.DiagnosticSeverity.Warning ? 'Advertencia' : 'Información';
-      const severityClass = severityText.toLowerCase();
-
-      const occurrencesRows = diags.map(d => {
-        const line = d.range.start.line + 1;
-        const col = d.range.start.character + 1;
-        return `
-          <tr class="diag-subrow" data-line="${d.range.start.line}" data-col="${d.range.start.character}">
-            <td style="padding-left: 20px;">Línea ${line}:${col}</td>
-            <td class="msg-cell">${this.escapeHtml(d.message)}</td>
-          </tr>`;
-      }).join('');
-
-      return `
-        <div class="rule-group" data-severity="${severityClass}">
-          <div class="rule-header" onclick="toggleRuleGroup(this)">
-            <span class="rule-title">${icon} <strong>${this.escapeHtml(rule)}</strong> - ${severityText}</span>
-            <span class="rule-count">${count} ocurrencia${count > 1 ? 's' : ''} <span class="arrow">▼</span></span>
-          </div>
-          <div class="rule-body" style="display: none;">
-            <table class="subtable">
-              <thead><tr><th style="width: 120px; padding-left: 20px;">Ubicación</th><th>Descripción específica</th></tr></thead>
-              <tbody>${occurrencesRows}</tbody>
-            </table>
-          </div>
-        </div>`;
-    }).join('');
-
     let problemsDetail = '';
-    if (diagnostics.length === 0) {
+    if (items.length === 0) {
       problemsDetail = '<div class="clean">✅ ¡Excelente! No se encontraron violaciones de estándares.</div>';
     } else {
       problemsDetail = `
         <div class="view-toggle-container">
           <div class="filter-bar">
-            <button class="filter-btn active" data-filter="all">Todos (${diagnostics.length})</button>
+            <button class="filter-btn active" data-filter="all">Todos (${items.length})</button>
             <button class="filter-btn" data-filter="error" style="border-bottom: 2px solid var(--error);">Errores (${errors.length})</button>
             <button class="filter-btn" data-filter="advertencia" style="border-bottom: 2px solid var(--warning);">Advertencias (${warnings.length})</button>
             <button class="filter-btn" data-filter="información" style="border-bottom: 2px solid var(--info);">Sugerencias (${infos.length})</button>
           </div>
-          <div class="view-options">
-            <button class="view-btn active" id="view-list">📋 Lista</button>
-            <button class="view-btn" id="view-grouped">🗂️ Agrupado por Regla</button>
-          </div>
         </div>
 
-        <!-- List View Container -->
         <div id="list-view-container" style="display: block;">
           <table>
-            <thead><tr><th>Tipo</th><th>Regla</th><th>Ubicación</th><th>Descripción</th></tr></thead>
+            ${tableHeader}
             <tbody>${diagnosticRows}</tbody>
           </table>
-        </div>
-
-        <!-- Grouped View Container -->
-        <div id="grouped-view-container" style="display: none;">
-          ${groupedHtml}
         </div>`;
     }
 
@@ -173,7 +181,7 @@ export class RpgReportProvider {
       .replace(/\{\{nonce\}\}/g, nonce)
       .replace(/\{\{fileName\}\}/g, fileName)
       .replace(/\{\{currentDate\}\}/g, new Date().toLocaleString('es-CR'))
-      .replace(/\{\{scoreColor\}\}/g, scoreColor)
+      .replace(/\{\{scoreClass\}\}/g, scoreClass)
       .replace(/\{\{score\}\}/g, score.toString())
       .replace(/\{\{errorsCount\}\}/g, errors.length.toString())
       .replace(/\{\{warningsCount\}\}/g, warnings.length.toString())

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
 import { getSeverity } from '../helpers';
 
-const sqlStringPattern = /'(?:[^']|'')*\b(?:SELECT|UPDATE|INSERT|DELETE|WHERE)\b(?:[^']|'')*'/i;
+const sqlStringPattern = /'[^'\r\n]*\b(?:SELECT|UPDATE|INSERT|DELETE|WHERE)\b[^'\r\n]*'/i;
 const executeImmediatePattern = /EXEC\s+SQL\s+EXECUTE\s+IMMEDIATE\b/i;
 
 export const sqlInjectionRule: Rule = {

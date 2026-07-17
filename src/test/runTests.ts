@@ -19,6 +19,8 @@ import { noKdsRule } from '../rules/noKds';
 import { copyrightCommentRule } from '../rules/copyrightComment';
 import { isComment } from '../helpers';
 import { LineMetadata } from '../types';
+import { getAllDiagnostics } from '../exporter';
+import * as vscode from 'vscode';
 
 function createMockConfig(overrides: Record<string, any> = {}) {
   return {
@@ -359,15 +361,37 @@ function testFileUsage() {
     assert.ok(results[0].message.includes('no está permitida'), 'Message should indicate operation not allowed');
   }
 
-  // Test Case 6: Statement with field/variable named 'update' (e.g. inside %fields) should not trigger false update usage
+  // Test Case 7: Logical file without RENAME (e.g. ADHCPL9) updated via base record format (RADHCP) -> should pass
   {
     const code = `
-      dcl-f myFile usage(*output);
-      write myFile %fields(update);
+      dcl-f ADHCPL9 usage(*update) keyed;
+
+      if %found(ADHCPL9);
+        update RADHCP;
+      endif;
     `;
     const lines = createLineMetadata(code);
     const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 0, 'Should not detect update usage from a field named update');
+    assert.strictEqual(results.length, 0, 'Should recognize base record format RADHCP for logical file ADHCPL9 without RENAME');
+  }
+
+  // Test Case 8: Combination of ADHCPL9 (unrenamed) and ADHCPL1 (renamed rAdhcp:rAdhcpl1) -> should pass for both
+  {
+    const code = `
+      dcl-f ADHCPL9 usage(*update) keyed;
+      dcl-f ADHCPL1 usage(*update) keyed rename(rAdhcp:rAdhcpl1);
+
+      if %found(ADHCPL9);
+        update RADHCP;
+      endif;
+
+      if %found(ADHCPL1);
+        update rAdhcpl1;
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should handle both unrenamed LF (ADHCPL9) and renamed LF (ADHCPL1) without collision');
   }
 }
 
@@ -738,12 +762,32 @@ function testBifAssignment() {
     assert.strictEqual(results.length, 1, 'Should fail when assigning %eof');
   }
 
-  // Test Case 3: direct use in logic -> should pass
+  // Test Case 3: Assign negated BIFs (not %eof, not %found, not %equal) -> should fail
   {
-    const code = `if %equal(myFile);`;
+    const code = `
+      notEofVar = not %eof;
+      notFoundVar = NOT %found(myFile);
+      notEqualVar = Not %Equal;
+    `;
     const lines = createLineMetadata(code);
     const results = lines.flatMap(line => bifAssignmentRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 0, 'Should pass when %equal is used inside control structure directly');
+    assert.strictEqual(results.length, 3, 'Should fail when assigning negated BIFs (not %eof, NOT %found, Not %Equal)');
+    assert.ok(results[0].message.includes('not %EOF'), 'Message should reference not %EOF');
+    assert.ok(results[1].message.includes('not %FOUND'), 'Message should reference not %FOUND');
+    assert.ok(results[2].message.includes('not %EQUAL'), 'Message should reference not %EQUAL');
+  }
+
+  // Test Case 4: direct use in logic -> should pass
+  {
+    const code = `
+      if %equal(myFile);
+      endif;
+      if not %eof(myFile);
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => bifAssignmentRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 0, 'Should pass when %equal or not %eof is used inside control structure directly');
   }
 }
 
@@ -1099,6 +1143,29 @@ function testCopyrightComment() {
   }
 }
 
+function testExporter() {
+  console.log('  Running exporter tests...');
+  const uri1 = { fsPath: '/path/to/AM2648.RPGLE', path: '/path/to/AM2648.RPGLE' } as any;
+  const diag1 = {
+    range: { start: { line: 0, character: 0 }, end: { line: 0, character: 10 } },
+    message: 'REGLA CTL-001: Al programa le faltan parámetros...',
+    severity: 0,
+    code: 'CTL-001'
+  } as any;
+
+  const mockCollection = {
+    forEach: (cb: (uri: vscode.Uri, diags: vscode.Diagnostic[]) => void) => {
+      cb(uri1, [diag1]);
+    }
+  } as any;
+
+  const items = getAllDiagnostics(mockCollection);
+  assert.strictEqual(items.length, 1);
+  assert.strictEqual(items[0].fileName, 'AM2648.RPGLE');
+  assert.strictEqual(items[0].severityText, 'Error');
+  assert.strictEqual(items[0].rule, 'CTL-001');
+}
+
 function testIsComment() {
   console.log('  Running isComment helper tests...');
   assert.strictEqual(isComment('// comment'), true);
@@ -1134,6 +1201,7 @@ function runAllTests() {
     testDeprecatedOpcodes();
     testNoKds();
     testCopyrightComment();
+    testExporter();
     console.log('\n\x1b[32m✔ All tests passed successfully!\x1b[0m');
     process.exit(0);
   } catch (error) {

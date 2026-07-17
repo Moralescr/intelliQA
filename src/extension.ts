@@ -4,6 +4,7 @@ import { RpgReportProvider } from './reportProvider';
 import { IntelliQACodeActionProvider } from './codeActions';
 import { registerChatParticipant } from './chatParticipant';
 import { runIBMiAnalysis } from './services/ibmiService';
+import { getAllDiagnostics, exportDiagnosticsToExcel } from './exporter';
 
 let linter: IntelliQA;
 let diagnosticCollection: vscode.DiagnosticCollection;
@@ -90,16 +91,32 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Command: Show report
+  // Command: Show report (single file or multi-file source file report)
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.showReport', () => {
+      const allItems = getAllDiagnostics(diagnosticCollection);
+      if (allItems.length === 0) {
+        vscode.window.showWarningMessage('No hay problemas para generar el reporte.');
+        return;
+      }
+
+      const fileCount = new Set(allItems.map(i => i.uri.toString())).size;
       const editor = vscode.window.activeTextEditor;
-      if (editor && isRpgFile(editor.document)) {
+
+      if (fileCount > 1 || !editor || !isRpgFile(editor.document)) {
+        reportProvider.showGlobalReport(diagnosticCollection, context.extensionPath);
+      } else {
         const diagnostics = diagnosticCollection.get(editor.document.uri) || [];
         reportProvider.showReport(editor.document, Array.from(diagnostics), context.extensionPath);
-      } else {
-        vscode.window.showWarningMessage('Abre un archivo RPG para ver el reporte.');
       }
+    })
+  );
+
+  // Command: Export all problems in Problems tab to Excel
+  context.subscriptions.push(
+    vscode.commands.registerCommand('intelliQA.exportExcel', async () => {
+      const items = getAllDiagnostics(diagnosticCollection);
+      await exportDiagnosticsToExcel(items);
     })
   );
 

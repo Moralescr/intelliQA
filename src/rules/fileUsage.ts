@@ -52,13 +52,22 @@ export const fileUsageRule: Rule = {
           declaredUsages.add('INPUT'); // RPG default
         }
 
-        // Extract RENAME (if any) to track the record format
-        const renameMatch = stmt.text.match(/RENAME\s*\(\s*(\w+)\s*:\s*(\w+)\s*\)/i);
-        if (renameMatch) {
-          const newName = renameMatch[2].toUpperCase();
+        // Extract RENAME (if any) to track record formats
+        const renameMatches = stmt.text.matchAll(/RENAME\s*\(\s*(\w+)\s*:\s*(\w+)\s*\)/gi);
+        let hasRename = false;
+        for (const rMatch of renameMatches) {
+          hasRename = true;
+          const newName = rMatch[2].toUpperCase();
           recordFormats.add(newName);
           formatToFile.set(newName, fileName);
-        } else {
+        }
+
+        if (hasRename) {
+          recordFormats.add(fileName);
+          formatToFile.set(fileName, fileName);
+        }
+
+        if (!hasRename) {
           // If no rename, we assume the file name can be used in opcodes
           recordFormats.add(fileName);
           formatToFile.set(fileName, fileName);
@@ -66,6 +75,17 @@ export const fileUsageRule: Rule = {
           const conventionalFormat = `R${fileName}`;
           recordFormats.add(conventionalFormat);
           formatToFile.set(conventionalFormat, fileName);
+
+          // Support IBM i Logical Files (e.g. ADHCPL9 -> base file ADHCP -> format RADHCP)
+          const lfMatch = fileName.match(/^(.+)L[0-9A-Z]+$/i);
+          if (lfMatch && lfMatch[1]) {
+            const baseFile = lfMatch[1];
+            const baseFormat = `R${baseFile}`;
+            recordFormats.add(baseFormat);
+            formatToFile.set(baseFormat, fileName);
+            recordFormats.add(baseFile);
+            formatToFile.set(baseFile, fileName);
+          }
         }
 
         files.set(fileName, {

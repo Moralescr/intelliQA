@@ -10,12 +10,11 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 
 | Rule        | Description | Default Severity |
 |-------------|-------------|----------------------|
-| `BIF-001`   | Assigning `%found`, `%eof`, `%equal` built-in functions to variables or indicators | Error |
+| `BIF-001`   | Assigning `%found`, `%eof`, `%equal` built-in functions (and negated forms like `not %eof`, `NOT %FOUND`) to variables or indicators | Error |
 | `CPY-001`   | Use of libraries other than `*LIBL` or `LIBFTP` in `/copy` and `/include` directives | Error |
 | `CTL-001`   | Required CTL-OPT compile parameters (DFTACTGRP, ALWNULL, option, datfmt, actgrp, copyright) | Error |
-| `DATE-003`  | Inefficient conversion of date fields using CHAR() inside SQL blocks | Error |
 | `DEF-001`   | Defined standalone variables, constants, prototypes, or data structures that are never used | Information |
-| `FIL-001`   | File usage validation (INPUT, OUTPUT, UPDATE, DELETE) against declaration and unused privileges | Warning |
+| `FIL-001`   | File usage validation (INPUT, OUTPUT, UPDATE, DELETE) against declaration, unused privileges, and record format resolution | Warning |
 | `FMT-001`   | Missing `**FREE` directive at the beginning of the file | Warning |
 | `IND-002`   | Assignment of '0' or '1' literals to indicator variables instead of *OFF or *ON | Warning |
 | `NOM-001`   | Constant identifiers not declared in UPPERCASE | Information |
@@ -39,7 +38,7 @@ npm install
 npm run package
 
 # Install in VS Code
-code --install-extension intelliqa-1.0.0.vsix
+code --install-extension intelliqa-0.1.0.vsix
 ```
 
 ### Option 2: Local development
@@ -66,10 +65,26 @@ Activates automatically when:
 | Command | Description |
 |---------|-------------|
 | `RPG: Analyze standards of current file` | Run manual analysis of the open file |
-| `RPG: Show analysis report` | View detailed HTML report in a WebView |
-| `RPG: Configure IntelliQA rules` | Open configuration UI to activate/deactivate rules and define severity levels (Error, Warning, Info, Hint) for each rule |
+| `RPG: Analyze members of source physical file` | Analyze all remote members within an IBM i Source Physical File |
+| `RPG: Show analysis report` | View interactive HTML report for single file or entire source physical file |
+| `RPG: Export problems to Excel` | Export active problems to a formatted Excel file (`.xls`/`.xlsx`) with custom columns |
+| `RPG: Configure IntelliQA rules` | Open configuration UI to activate/deactivate rules and define severity levels |
 
-Access: `Ctrl+Shift+P` → search "RPG:"
+Access: `Ctrl+Shift+P` → search "RPG:" or right-click a Source Physical File in the IBM i Object Browser.
+
+---
+
+### IBM i Source File Analysis & Exporting
+
+1. **Remote Source Physical File Analysis**:
+   - Right-click any Source Physical File (e.g. `QRPGLESRC` or `QTEST`) in the **Code for IBM i** Object Browser and select **`RPG: Analyze members of source physical file`**.
+   - Analyzes all RPGLE, SQLRPGLE, CLLE, PF, LF, PRTF, DSPF members in parallel.
+2. **Formatted Excel Export**:
+   - Generates an Excel Spreadsheet (`.xls`/`.xlsx`) with custom header formatting and 4 structured columns:
+     - `Nombre del Tipo Error` (e.g. Error (CTL-001))
+     - `Programa` (e.g. AM2648.RPGLE)
+     - `Línea` (e.g. 66)
+     - `Descripción` (e.g. REGLA CTL-001: ...)
 
 ---
 
@@ -80,17 +95,18 @@ IntelliQA includes a built-in **VS Code Chat Participant** powered by Language M
 #### Available Skills & Commands
 | Slash Command | Description |
 |---------------|-------------|
+| `/assistant` | Default assistant skill for open queries, RPGLE best practices, corporate rules, and automatic intent routing. |
 | `/explicar` | Explains why the selected code violates standards and provides modern Full Free solutions. |
-| `/documentar` | Generates technical documentation, file/header comments, and inline descriptions. |
 | `/refactorizar` | Modernizes legacy RPGLE (fixed-format, obsolete opcodes like MOVE/GOTO) to Full Free. |
-| `/assistant` | Default assistant skill for open queries, RPGLE best practices, and automatic intent routing. |
 
 #### Usage Modes
-1. **Slash Commands:** `@intelliQA /documentar`
+1. **Slash Commands:** `@intelliQA /explicar`
 2. **First-Word Mention:** `@intelliQA refactorizar a full free`
 3. **Open Queries (Router):** `@intelliQA ¿Cuál es la sintaxis de DCL-DS?` *(Automatically routes your intent using the default skill `assistant.md`)*
 
-> **Context Awareness:** If code is selected in the active editor, `@intelliQA` analyzes only the selection. Otherwise, it processes the entire open file.
+> **Persistent Mention (Sticky Participant):** Once `@intelliQA` is mentioned, VS Code automatically pins the `@intelliQA` tag in the chat input box for seamless follow-up queries.
+>
+> **Context Awareness:** If an editor is open with code selected, `@intelliQA` analyzes the selection. If no text is selected, it includes the entire open file. If no editor is open, `@intelliQA` processes your query as a general consultation without requiring open code.
 
 ---
 
@@ -148,11 +164,14 @@ intelliQA/
 │   ├── rules/                # Individual rule modules (17 rules)
 │   │   ├── sqlInjection.ts
 │   │   └── ...
+│   ├── services/             # Dedicated external services
+│   │   └── ibmiService.ts    # IBM i connection & remote member analysis
 │   ├── test/                 # Unit tests and VS Code mock
 │   │   ├── mockVscode.ts
 │   │   └── runTests.ts
 │   ├── extension.ts          # Entry point, command registration
 │   ├── intelliQA.ts          # Main orchestrator (Single-Pass Engine)
+│   ├── exporter.ts           # Excel export logic
 │   ├── reportProvider.ts     # HTML Report in WebView
 │   ├── settingsUI.ts         # Configuration panel WebView
 │   ├── codeActions.ts        # Quick Fix code actions
@@ -160,11 +179,13 @@ intelliQA/
 │   ├── types.ts              # Global interfaces (LineMetadata, Rule)
 │   └── helpers.ts            # Utility functions
 ├── resources/
-│   └── skills/               # Chat participant skill prompts
-│       ├── assistant.md      # Default skill (Intent Router)
-│       ├── documentar.md     # Documentation skill
-│       ├── explicar.md       # Violation explanation skill
-│       └── refactorizar.md   # Modernization skill
+│   ├── skills/               # Chat participant skill prompts
+│   │   ├── assistant.md      # Default skill (Intent Router)
+│   │   ├── explicar.md       # Violation explanation skill
+│   │   └── refactorizar.md   # Modernization skill
+│   └── webviews/             # Extracted HTML/CSS/JS UI templates
+│       ├── report.html
+│       └── settings.html
 ├── syntaxes/
 │   └── rpgle.tmLanguage.json # RPG syntax highlighting
 ├── language-configuration.json
