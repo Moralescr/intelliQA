@@ -13,8 +13,6 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
 | [**FMT-001**](#fmt-001---formato-libre-obligatorio) | `requireFree` | Advertencia | Exige el uso de formato libre (**FREE) al inicio del archivo. |
 | [**CTL-001**](#ctl-001---parámetros-de-compilación-ctl-opt) | `ctlOptAz` | Error | Valida la presencia de parámetros obligatorios de compilación en `CTL-OPT`. |
 | [**NOM-001**](#nom-001---convención-de-nombres-para-constantes) | `namingConvention` | Información | Exige que las constantes (`DCL-C`) se definan en mayúsculas. |
-| [**NUM-001**](#num-001---evitar-números-mágicos) | `magicNumbers` | Información | Detecta números hardcodeados (números mágicos) en la lógica de negocio. |
-| [**NULL-001**](#null-001---manejo-de-valores-nulos) | `nullableFields` | Advertencia | Valida que los programas con `ALWNULL` controlen los valores nulos con `%NULLIND`. |
 | [**IND-002**](#ind-002---literales-en-indicadores) | `indicatorLiteral` | Advertencia | Evita la asignación de `'0'` y `'1'` a indicadores booleanos. |
 | [**CPY-001**](#cpy-001---librerías-en-directivas-de-copia) | `copyLibrary` | Error | Prohíbe quemar librerías específicas distintas a `*LIBL` o `LIBFTP` en `/COPY`. |
 | [**CPY-002**](#cpy-002---aviso-de-copyright-en-comentarios) | `copyrightComment` | Error | Valida nombre de empresa y coincidencia de año con la línea histórica CL00. |
@@ -24,6 +22,7 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
 | [**FIL-001**](#fil-001---validación-de-uso-de-archivos) | `fileUsage` | Advertencia | Comprueba privilegios y uso de archivos (`USAGE`) para evitar privilegios no usados. |
 | [**DEF-001**](#def-001---definiciones-sin-usar) | `unusedDefinitions` | Información | Detecta variables, constantes o prototipos declarados que no se utilizan. |
 | [**SUB-001**](#sub-001---subrutinas-sin-usar) | `unusedSubroutines` | Información | Detecta subrutinas (`BEGSR`) definidas que nunca son invocadas con `EXSR`. |
+| [**PRC-001**](#prc-001---procedimientos-sin-usar) | `unusedProcedures` | Información | Detecta procedimientos (`DCL-PROC`) definidos que nunca son invocados. |
 | [**OPC-001**](#opc-001---código-u-opcodes-obsoletos) | `deprecatedOpcodes` | Información | Identifica opcodes obsoletos y terminología antigua (incluso en comentarios). |
 | [**OPC-002**](#opc-002---evitar-kds-en-búsquedas) | `noKds` | Advertencia | Prohíbe el uso de estructuras de claves de búsqueda (`%KDS`). |
 | [**VAR-001**](#var-001---inicialización-explícita-de-variables) | `requireInz` | Advertencia | Exige inicialización explícita (`INZ`) para todas las variables declaradas. |
@@ -87,52 +86,6 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
 * **Ejemplo Correcto:**
   ```rpgle
   dcl-c IVA_DEFAULT 0.15;
-  ```
-
----
-
-### NUM-001 - Evitar Números Mágicos
-* **Nombre de configuración:** `intelliQA.rules.magicNumbers`
-* **Severidad:** Información (Info)
-* **Justificación:** Los números hardcodeados dentro de sentencias condicionales u operativas carecen de contexto semántico. Al convertirlos en constantes con nombre, el código se vuelve autodocumentado y mucho más fácil de modificar centralizadamente en el futuro.
-* **Descripción:** Detecta la aparición de números literales de 3 o más dígitos (o números mayores a 999 en el caso de 4 dígitos) fuera de declaraciones (`DCL-S`, `DCL-C`, `DCL-DS`).
-* **Ejemplo Incorrecto:**
-  ```rpgle
-  if statusTrans = 404; // ¿Qué significa 404?
-    exsr procesarError;
-  endif;
-  ```
-* **Ejemplo Correcto:**
-  ```rpgle
-  dcl-c ERR_TRANS_NOT_FOUND 404;
-  // ...
-  if statusTrans = ERR_TRANS_NOT_FOUND;
-    exsr procesarError;
-  endif;
-  ```
-
----
-
-### NULL-001 - Manejo de Valores Nulos
-* **Nombre de configuración:** `intelliQA.rules.nullableFields`
-* **Severidad:** Advertencia (Warning)
-* **Justificación:** Si un archivo contiene campos con capacidad de ser nulos y el programa no lo valida explícitamente, se generará una excepción grave de runtime de base de datos cuando se intente leer un registro que contenga un nulo.
-* **Descripción:** Si el código fuente hace referencia al parámetro `ALWNULL` (permitir nulos), comprueba que también contenga referencias al indicador de nulos nativo `%NULLIND` o a la constante `SQL_NULL`.
-* **Ejemplo Incorrecto:**
-  ```rpgle
-  // El archivo tiene soporte de nulos, pero en ninguna parte del código
-  // se valida %NULLIND, exponiendo el programa a fallos.
-  chain idCliente tablaClientes;
-  nombreCliente = campoNombre; 
-  ```
-* **Ejemplo Correcto:**
-  ```rpgle
-  chain idCliente tablaClientes;
-  if not %nullind(campoNombre);
-    nombreCliente = campoNombre;
-  else;
-    nombreCliente = *blanks;
-  endif;
   ```
 
 ---
@@ -324,6 +277,30 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
 
 ---
 
+### PRC-001 - Procedimientos sin Usar
+* **Nombre de configuración:** `intelliQA.rules.unusedProcedures`
+* **Severidad:** Información (Info)
+* **Justificación:** Los procedimientos locales definidos en el cuerpo del programa que nunca son llamados generan código muerto que incrementa la complejidad del archivo, el tiempo de mantenimiento y el tamaño del ejecutable.
+* **Descripción:** Detecta procedimientos internos (`DCL-PROC nombreProc` ... `END-PROC`) definidos que nunca son invocados en ninguna parte del programa.
+* **Excepciones:** Cuando el nombre del archivo/fuente inicia con las letras `AM` o `AW` (ejemplo `AM2700.rpgle`, `AW2677.rpgle`) y el procedimiento cuenta con la palabra clave `EXPORT` (`DCL-PROC getname EXPORT;`), no se reporta como problema ya que se considera un módulo de servicio que exporta procedimientos para uso externo.
+* **Ejemplo Incorrecto:**
+  ```rpgle
+  dcl-proc getname;
+    // Lógica del procedimiento
+  end-dcl;
+  // El procedimiento solo está definido pero nunca se usa
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
+  dcl-proc getname;
+    // Lógica del procedimiento
+  end-dcl;
+
+  getname(); // Se invoca en el código
+  ```
+
+---
+
 ### OPC-001 - Código u Opcodes Obsoletos
 * **Nombre de configuración:** `intelliQA.rules.deprecatedOpcodes`
 * **Severidad:** Información (Info)
@@ -394,7 +371,6 @@ Es posible habilitar, deshabilitar o cambiar los niveles de severidad de cada un
 ```json
 {
   "intelliQA.enable": true,
-  "intelliQA.rules.magicNumbers": false,
   "intelliQA.severity.indicatorLiteral": "error",
   "intelliQA.severity.namingConvention": "warning"
 }

@@ -27,6 +27,11 @@ export function isComment(line: string, filename: string = ''): boolean {
     return trimmed.startsWith('/*');
   }
 
+  // Exclude RPG system keywords/indicators starting with * (e.g. *IN01, *INLR, *ON, *OFF)
+  if (/^\*(?:IN\b|IN\d+|INLR|INU[1-8]|ON|OFF|NULL|BLANKS?|ZEROS?|HIVAL|LOVAL|ALL)\b/i.test(trimmed)) {
+    return false;
+  }
+
   // Check if there is an inline comment indicator '//' or '/*' or '*'
   // and the prefix before it is a comment prefix
   const doubleSlashIndex = line.indexOf('//');

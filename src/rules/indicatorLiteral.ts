@@ -2,8 +2,10 @@ import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
 import { getSeverity } from '../helpers';
 
-const indDeclPattern = /^\s*DCL-S\s+(\w+)\s+IND\b/i;
-const assignPattern = /(\w+)\s*=\s*'([01])'\s*[;)]/g;
+const indDeclPattern = /\bDCL-S\s+(\w+)\s+IND\b/i;
+const isSystemIndicator = (name: string) => /^\*IN/i.test(name);
+
+const assignPattern = /(\*IN[A-Z0-9_()]+|\b[A-Z0-9_]+)\s*=\s*'([01])'\s*(?=[;\s]|$)/gi;
 
 export const indicatorLiteralRule: Rule = {
   name: 'IND-002',
@@ -12,7 +14,6 @@ export const indicatorLiteralRule: Rule = {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.indicatorLiteral', 'warning'));
 
-    // Helper to not repeat code of generating reports
     const reportLiteral = (
       lineIndex: number,
       varName: string,
@@ -54,9 +55,6 @@ export const indicatorLiteralRule: Rule = {
       }
     }
 
-    // if no indicators found, return results
-    if (indicatorVars.size === 0) return results;
-
     // Get assignments with '1' or '0'
     for (const line of lines) {
       if (line.isComment) continue;
@@ -67,9 +65,10 @@ export const indicatorLiteralRule: Rule = {
         const varName = match[1];
         const literal = match[2];
 
-        if (!indicatorVars.has(varName.toLowerCase())) continue;
+        const isSysInd = isSystemIndicator(varName);
+        if (!isSysInd && !indicatorVars.has(varName.toLowerCase())) continue;
 
-        const literalIndex = match.index + match[0].indexOf(`'${literal}'`);
+        const literalIndex = match.index + match[0].indexOf(`'${literal}'`, match[1].length);
         reportLiteral(line.index, varName, literal, literalIndex, false);
       }
     }
@@ -77,3 +76,5 @@ export const indicatorLiteralRule: Rule = {
     return results;
   }
 };
+
+

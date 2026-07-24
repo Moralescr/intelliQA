@@ -8,15 +8,12 @@ out/**/*.map
 out/test/**
 out/chatParticipant.js
 out/codeActions.js
-out/exporter.js
 out/helpers.js
 out/intelliQA.js
 out/reportProvider.js
 out/settingsUI.js
 out/types.js
-out/services/**
 out/rules/**
-tsconfig.tsbuildinfo
 
 # Config and tooling
 .vscode/**

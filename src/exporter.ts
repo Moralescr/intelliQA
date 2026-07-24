@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import * as ExcelJS from 'exceljs';
 
 export interface DiagnosticItem {
   uri: vscode.Uri;
@@ -79,6 +78,7 @@ export async function exportDiagnosticsToExcel(items: DiagnosticItem[]): Promise
   if (!saveUri) return false;
 
   try {
+    const ExcelJS = require('exceljs');
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'IntelliQA Linter';
     workbook.created = new Date();

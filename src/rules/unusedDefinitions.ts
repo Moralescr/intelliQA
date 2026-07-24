@@ -28,7 +28,7 @@ export const unusedDefinitionsRule: Rule = {
     const definitions = new Map<string, DefinitionInfo>();
 
     // Collect all definitions
-    const dclRegex = /^\s*DCL-(S|C|PR|DS)\s+([a-zA-Z0-9_@#$]+)/i;
+    const dclRegex = /\bDCL-(S|C|PR|DS)\s+([a-zA-Z0-9_@#$]+)/i;
 
     for (const line of lines) {
       if (line.isComment) continue;

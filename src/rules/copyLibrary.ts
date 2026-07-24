@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
 import { getSeverity } from '../helpers';
 
-const copyPattern = /^\s*\/(copy|include)\s+([^/\s,]+)\//i;
+const copyPattern = /(?:^|\s)\/(copy|include)\s+([^/\s,]+)\//i;
 
 export const copyLibraryRule: Rule = {
   name: 'CPY-001',

@@ -1,12 +1,10 @@
 import './mockVscode';
 import * as assert from 'assert';
 import { requireInzRule } from '../rules/requireInz';
-import { magicNumbersRule } from '../rules/magicNumbers';
 import { fileUsageRule } from '../rules/fileUsage';
 import { ctlOptAzRule } from '../rules/ctlOptAz';
 import { requireFreeRule } from '../rules/requireFree';
 import { namingConventionsRule } from '../rules/namingConventions';
-import { nullableFieldsRule } from '../rules/nullableFields';
 import { indicatorLiteralRule } from '../rules/indicatorLiteral';
 import { copyLibraryRule } from '../rules/copyLibrary';
 import { sqlInjectionRule } from '../rules/sqlInjection';
@@ -17,6 +15,7 @@ import { unusedSubroutinesRule } from '../rules/unusedSubroutines';
 import { deprecatedOpcodesRule } from '../rules/deprecatedOpcodes';
 import { noKdsRule } from '../rules/noKds';
 import { copyrightCommentRule } from '../rules/copyrightComment';
+import { unusedProceduresRule } from '../rules/unusedProcedures';
 import { isComment } from '../helpers';
 import { LineMetadata } from '../types';
 import { getAllDiagnostics } from '../exporter';
@@ -191,108 +190,6 @@ function testRequireInz() {
     const lines = createLineMetadata(code);
     const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Should pass when variable definition has DIM keyword');
-  }
-}
-
-function testMagicNumbers() {
-  console.log('  Running magicNumbers (NUM-001) tests...');
-  const config = createMockConfig();
-
-  // Test Case 1: Constants / declarations should be allowed
-  {
-    const code = `dcl-c MY_CONST 500;`;
-    const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 0, 'Constants should not trigger magic number errors');
-  }
-
-  // Test Case 2: Standard assignments with numbers >= 100 -> should fail
-  {
-    const code = `x = 500;`;
-    const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 1, 'Assignments with >= 100 should trigger magic number warning');
-    assert.strictEqual(results[0].rule, 'NUM-001');
-  }
-
-  // Test Case 3: Numbers inside string literals -> should pass
-  {
-    const code = `msg = 'Error 500 occurred';`;
-    const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 0, 'Numbers in string literals should be ignored');
-  }
-
-  // Test Case 4: Small numbers < 100 -> should pass (since regex is \b\d{3,}\b)
-  {
-    const code = `x = 42;`;
-    const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 0, 'Small numbers < 100 should not trigger magic number errors');
-  }
-
-  // Test Case 5: DCL-S declaration with dimensions -> should pass
-  {
-    const code = `dcl-s myVar char(500);`;
-    const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 0, 'DCL-S declarations should not trigger magic numbers');
-  }
-
-  // Test Case 6: Numbers used in multiplication/division calculations -> should pass
-  {
-    const code = `variable1 = variable1 * 100;
-                  variable2 = variable2 / 1000;`;
-    const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 0, 'Numbers in multiplication or division calculations should not trigger magic numbers');
-  }
-
-  // Test Case 7: Numbers used in addition/subtraction calculations -> should pass
-  {
-    const code = `variable1 = variable1 + 500;
-                  variable2 = 1000 - variable2;`;
-    const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 0, 'Numbers in addition or subtraction calculations should not trigger magic numbers');
-  }
-
-  // Test Case 8: Numbers used in comparisons like <, >, <=, >= -> should pass
-  {
-    const code = `if variable1 <= 500;
-                  endif;
-                  if variable2 >= 1000;
-                  endif;
-                  if variable3 < 200;
-                  endif;`;
-    const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 0, 'Numbers in comparisons should not trigger magic numbers');
-  }
-
-  // Test Case 9: Numbers assigned directly with = -> should fail
-  {
-    const code = `variable1 = 500;`;
-    const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 1, 'Numbers assigned directly with = should trigger magic numbers');
-    assert.strictEqual(results[0].rule, 'NUM-001');
-  }
-
-  // Test Case 10: Numbers assigned directly with = in a .dspf file -> should pass
-  {
-    const code = `variable1 = 500;`;
-    const lines = createLineMetadata(code, 'test.dspf');
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.dspf'));
-    assert.strictEqual(results.length, 0, 'DSPF files should not trigger magic numbers');
-  }
-
-  // Test Case 11: Numbers assigned directly with = in a .prtf file -> should pass
-  {
-    const code = `variable1 = 500;`;
-    const lines = createLineMetadata(code, 'test.prtf');
-    const results = lines.flatMap(line => magicNumbersRule.checkLine!(line, config, 'test.prtf'));
-    assert.strictEqual(results.length, 0, 'PRTF files should not trigger magic numbers');
   }
 }
 
@@ -567,49 +464,6 @@ function testNamingConventions() {
   }
 }
 
-function testNullableFields() {
-  console.log('  Running nullableFields (NULL-001) tests...');
-  const config = createMockConfig();
-
-  // Test Case 1: ALWNULL with %NULLIND -> should pass
-  {
-    const code = `
-      // ALWNULL is defined
-      if not %nullind(myField);
-        x = 1;
-      endif;
-    `;
-    const lines = createLineMetadata(code);
-    const results = nullableFieldsRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 0, 'Should pass when ALWNULL program uses %NULLIND');
-  }
-
-  // Test Case 2: ALWNULL without null indicator check -> should fail
-  {
-    const code = `
-      // ALWNULL is defined
-      x = myField;
-    `;
-    const lines = createLineMetadata(code);
-    const results = nullableFieldsRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 1, 'Should fail when program uses ALWNULL but no null validation');
-    assert.strictEqual(results[0].rule, 'NULL-001');
-  }
-
-  // Test Case 3: ALWNULL with SQL_NULL -> should pass
-  {
-    const code = `
-      // ALWNULL
-      if myField = SQL_NULL;
-        x = 0;
-      endif;
-    `;
-    const lines = createLineMetadata(code);
-    const results = nullableFieldsRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 0, 'Should pass when ALWNULL program uses SQL_NULL');
-  }
-}
-
 function testIndicatorLiteral() {
   console.log('  Running indicatorLiteral (IND-002) tests...');
   const config = createMockConfig();
@@ -645,6 +499,42 @@ function testIndicatorLiteral() {
     const lines = createLineMetadata(code);
     const results = indicatorLiteralRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 1, 'Should fail when assigned with literal character');
+    assert.strictEqual(results[0].rule, 'IND-002');
+  }
+
+  // Test Case 4: Indicator assigned with unquoted number 0 or 1 -> should pass (syntax error in RPG compiler, ignored by IND-002)
+  {
+    const code = `
+      dcl-s myInd ind inz(0);
+      myInd = 1;
+    `;
+    const lines = createLineMetadata(code);
+    const results = indicatorLiteralRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Unquoted numbers 0 or 1 should be ignored by IND-002');
+  }
+
+  // Test Case 5: System indicator *IN01 or *INLR assigned with string literals '0' or '1' -> should fail
+  {
+    const code = `
+      *IN01 = '0';
+      *INLR = '1';
+    `;
+    const lines = createLineMetadata(code);
+    const results = indicatorLiteralRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 2, 'Should fail when system indicators are assigned string literals');
+    assert.strictEqual(results[0].rule, 'IND-002');
+    assert.strictEqual(results[1].rule, 'IND-002');
+  }
+
+  // Test Case 6: Indicator declared with version/change tag like CL04 -> should fail when assigned '1'
+  {
+    const code = `
+CL04   dcl-s indx               IND;
+CL04      indx = '1';
+    `;
+    const lines = createLineMetadata(code);
+    const results = indicatorLiteralRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should detect assignment of 1 to indicator declared with change tag');
     assert.strictEqual(results[0].rule, 'IND-002');
   }
 }
@@ -685,6 +575,15 @@ function testCopyLibrary() {
     const lines = createLineMetadata(code);
     const results = lines.flatMap(line => copyLibraryRule.checkLine!(line, config, 'test.rpgle'));
     assert.strictEqual(results.length, 0, 'Should pass when using CGIDEV2 library');
+  }
+
+  // Test Case 5: Directive /copy preceded by change tag CL01 -> should fail when hardcoded lib used
+  {
+    const code = `CL01   /copy MYLIB/qrpglesrc,constantes`;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => copyLibraryRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 1, 'Should detect hardcoded library even when preceded by change tag CL01');
+    assert.strictEqual(results[0].rule, 'CPY-001');
   }
 }
 
@@ -975,6 +874,23 @@ function testDeprecatedOpcodes() {
     const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'test.dspf'));
     assert.strictEqual(results.length, 0, 'COMP opcode should pass in DSPF files');
   }
+
+  // Test Case 9: OVERLAY keyword in DSPF file -> should pass
+  {
+    const code = `  OVERLAY`;
+    const lines = createLineMetadata(code, 'MYSCREEN.DSPF');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'MYSCREEN.DSPF'));
+    assert.strictEqual(results.length, 0, 'OVERLAY keyword should pass in DSPF files');
+  }
+
+  // Test Case 10: OVERLAY keyword in RPGLE file -> should fail
+  {
+    const code = `  OVERLAY(subfield:1);`;
+    const lines = createLineMetadata(code, 'MYPROG.RPGLE');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'MYPROG.RPGLE'));
+    assert.strictEqual(results.length, 1, 'OVERLAY keyword should fail in RPGLE files');
+    assert.strictEqual(results[0].rule, 'OPC-001');
+  }
 }
 
 function testNoKds() {
@@ -1191,17 +1107,98 @@ function testIsComment() {
   assert.strictEqual(isComment('dcl-s vprm               char(1024);   // For file AUPXM'), false);
 }
 
+function testUnusedProcedures() {
+  console.log('  Running unusedProcedures (PRC-001) tests...');
+  const config = createMockConfig();
+
+  // Test Case 1: Procedure defined but never called -> should fail
+  {
+    const code = `
+      dcl-proc getname;
+        // procedure logic
+      end-dcl;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedProceduresRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Unused procedure should fail');
+    assert.strictEqual(results[0].rule, 'PRC-001');
+    assert.ok(results[0].message.includes('getname'));
+  }
+
+  // Test Case 2: Procedure defined and called -> should pass
+  {
+    const code = `
+      dcl-proc getname;
+        // procedure logic
+      end-dcl;
+
+      getname();
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedProceduresRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Used procedure should pass');
+  }
+
+  // Test Case 3: AM* file with EXPORT procedure -> should pass (not marked as error)
+  {
+    const code = `
+      dcl-proc getname export;
+        // procedure logic
+      end-proc;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedProceduresRule.checkDocument!(lines, config, 'AM2700.rpgle');
+    assert.strictEqual(results.length, 0, 'AM* member with EXPORT procedure should pass');
+  }
+
+  // Test Case 4: Non-AM file with EXPORT procedure not called -> should fail
+  {
+    const code = `
+      dcl-proc getname export;
+        // procedure logic
+      end-proc;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedProceduresRule.checkDocument!(lines, config, 'AZ0120.rpgle');
+    assert.strictEqual(results.length, 1, 'Non-AM member with EXPORT procedure should fail if not called');
+    assert.strictEqual(results[0].rule, 'PRC-001');
+  }
+
+  // Test Case 5: Procedure declared with CL04 change tag -> should be detected and marked if unused
+  {
+    const code = `
+CL04   dcl-proc getname;
+CL04     // procedure logic
+CL04   end-dcl;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedProceduresRule.checkDocument!(lines, config, 'AZ0120.rpgle');
+    assert.strictEqual(results.length, 1, 'Procedure declared with change tag CL04 should be detected if unused');
+    assert.strictEqual(results[0].rule, 'PRC-001');
+  }
+
+  // Test Case 6: AW* file with EXPORT procedure -> should pass (not marked as error)
+  {
+    const code = `
+      dcl-proc getname export;
+        // procedure logic
+      end-proc;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedProceduresRule.checkDocument!(lines, config, 'AW2677.rpgle');
+    assert.strictEqual(results.length, 0, 'AW* member with EXPORT procedure should pass');
+  }
+}
+
 function runAllTests() {
   console.log('Starting unit tests for IntelliQA rules...');
   try {
     testIsComment();
     testRequireInz();
-    testMagicNumbers();
     testFileUsage();
     testCtlOptAz();
     testRequireFree();
     testNamingConventions();
-    testNullableFields();
     testIndicatorLiteral();
     testCopyLibrary();
     testSqlInjection();
@@ -1209,6 +1206,7 @@ function runAllTests() {
     testBifAssignment();
     testUnusedDefinitions();
     testUnusedSubroutines();
+    testUnusedProcedures();
     testDeprecatedOpcodes();
     testNoKds();
     testCopyrightComment();

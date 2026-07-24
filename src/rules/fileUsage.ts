@@ -29,7 +29,7 @@ export const fileUsageRule: Rule = {
 
     // Identify DCL-F declarations
     for (const stmt of statements) {
-      const dclfMatch = stmt.text.match(/^\s*DCL-F\s+(\w+)/i);
+      const dclfMatch = stmt.text.match(/\bDCL-F\s+(\w+)/i);
       if (dclfMatch) {
         // Skip PRTF (Printer) and DSPF (Workstation) definitions
         if (/\b(?:PRINTER|WORKSTN)\b/i.test(stmt.text)) {
@@ -126,7 +126,7 @@ export const fileUsageRule: Rule = {
       const text = stmt.text;
 
       // Skip declaration statements
-      if (/^\s*DCL-/.test(text)) continue;
+      if (/\bDCL-/.test(text)) continue;
 
       for (const { ops, justifies } of opcodes) {
         for (const op of ops) {

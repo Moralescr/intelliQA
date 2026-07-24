@@ -6,8 +6,6 @@ import { isComment } from './helpers';
 import { requireFreeRule } from './rules/requireFree';
 import { namingConventionsRule } from './rules/namingConventions';
 import { deprecatedOpcodesRule } from './rules/deprecatedOpcodes';
-import { magicNumbersRule } from './rules/magicNumbers';
-import { nullableFieldsRule } from './rules/nullableFields';
 import { indicatorLiteralRule } from './rules/indicatorLiteral';
 import { copyLibraryRule } from './rules/copyLibrary';
 import { sqlInjectionRule } from './rules/sqlInjection';
@@ -20,6 +18,7 @@ import { unusedSubroutinesRule } from './rules/unusedSubroutines';
 import { noKdsRule } from './rules/noKds';
 import { requireInzRule } from './rules/requireInz';
 import { copyrightCommentRule } from './rules/copyrightComment';
+import { unusedProceduresRule } from './rules/unusedProcedures';
 
 export { LintResult };
 
@@ -33,8 +32,6 @@ export class IntelliQA {
     requireFreeRule,
     namingConventionsRule,
     deprecatedOpcodesRule,
-    magicNumbersRule,
-    nullableFieldsRule,
     indicatorLiteralRule,
     copyLibraryRule,
     sqlInjectionRule,
@@ -46,7 +43,8 @@ export class IntelliQA {
     unusedSubroutinesRule,
     noKdsRule,
     requireInzRule,
-    copyrightCommentRule
+    copyrightCommentRule,
+    unusedProceduresRule
   ];
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection) {

@@ -65,6 +65,11 @@ export const deprecatedOpcodesRule: Rule = {
             continue;
           }
         }
+        if (opcode === 'OVERLAY') {
+          if (filename.toLowerCase().endsWith('.dspf')) {
+            continue;
+          }
+        }
         const isCommentOrInsideComment = line.isComment || isMatchInComment(line.text, match.index);
         if (isCommentOrInsideComment && !FORBIDDEN_IN_COMMENTS.includes(opcode)) {
           continue;

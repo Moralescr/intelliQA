@@ -12,16 +12,16 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 |-------------|-------------|----------------------|
 | `BIF-001`   | Assigning `%found`, `%eof`, `%equal` built-in functions (and negated forms like `not %eof`, `NOT %FOUND`) to variables or indicators | Error |
 | `CPY-001`   | Use of libraries other than `*LIBL` or `LIBFTP` in `/copy` and `/include` directives | Error |
+| `CPY-002`   | Copyright notice format, company name, and year validation against historical CL00 comment line | Error |
 | `CTL-001`   | Required CTL-OPT compile parameters (DFTACTGRP, ALWNULL, option, datfmt, actgrp, copyright) | Error |
 | `DEF-001`   | Defined standalone variables, constants, prototypes, or data structures that are never used | Information |
 | `FIL-001`   | File usage validation (INPUT, OUTPUT, UPDATE, DELETE) against declaration, unused privileges, and record format resolution | Warning |
 | `FMT-001`   | Missing `**FREE` directive at the beginning of the file | Warning |
 | `IND-002`   | Assignment of '0' or '1' literals to indicator variables instead of *OFF or *ON | Warning |
 | `NOM-001`   | Constant identifiers not declared in UPPERCASE | Information |
-| `NULL-001`  | Program uses nullable fields (ALWNULL) but doesn't handle null indicators (%NULLIND) | Warning |
-| `NUM-001`   | Magic numbers (numeric literal constants of 3 or more digits) detected in code | Information |
 | `OPC-001`   | Use of deprecated opcodes (SETON, SETOF, GOTO, OCCURS, OVERLAY) or legacy APIs | Information |
 | `OPC-002`   | Use of key data structures (%KDS) in record search operations (CHAIN, SETLL, etc.) | Warning |
+| `PRC-001`   | Defined procedures (DCL-PROC) that are never invoked in the program | Information |
 | `SQL-001`   | Possible SQL injection vulnerabilities (string concatenation or EXECUTE IMMEDIATE) | Warning |
 | `SQL-002`   | Use of `SELECT *` inside SQL statements instead of explicit columns | Warning |
 | `SUB-001`   | Declared subroutines that are never invoked in the program | Information |
@@ -29,35 +29,11 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 
 ---
 
-## Installation
-
-### Option 1: From VSIX (recommended)
-```bash
-# Package the extension
-npm install
-npm run package
-
-# Install in VS Code
-code --install-extension intelliqa-0.1.0.vsix
-```
-
-### Option 2: Local development
-```bash
-# Clone/copy the project
-cd intelliQA
-npm install
-npm run compile
-
-# Open in VS Code and press F5 for debug mode
-code .
-```
----
-
 ## Usage
 
 ### Automatic analysis
 Activates automatically when:
-- Opening a `.rpgle`, `.sqlrpgle`, or `.clle` file
+- Opening an RPG/CL source file (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`)
 - Saving the file
 - Modifying the content (after 800ms)
 
@@ -67,7 +43,7 @@ Activates automatically when:
 | `RPG: Analyze standards of current file` | Run manual analysis of the open file |
 | `RPG: Analyze members of source physical file` | Analyze all remote members within an IBM i Source Physical File |
 | `RPG: Show analysis report` | View interactive HTML report for single file or entire source physical file |
-| `RPG: Export problems to Excel` | Export active problems to a formatted Excel file (`.xls`/`.xlsx`) with custom columns |
+| `RPG: Export problems to Excel` | Export active problems to a formatted Excel file (`.xlsx`) with custom columns |
 | `RPG: Configure IntelliQA rules` | Open configuration UI to activate/deactivate rules and define severity levels |
 
 Access: `Ctrl+Shift+P` → search "RPG:" or right-click a Source Physical File in the IBM i Object Browser.
@@ -77,12 +53,12 @@ Access: `Ctrl+Shift+P` → search "RPG:" or right-click a Source Physical File i
 ### IBM i Source File Analysis & Exporting
 
 1. **Remote Source Physical File Analysis**:
-   - Right-click any Source Physical File (e.g. `QRPGLESRC` or `QTEST`) in the **Code for IBM i** Object Browser and select **`RPG: Analyze members of source physical file`**.
+   - Right-click any Source Physical File (e.g. `QRPGLESRC`) in the **Code for IBM i** Object Browser and select **`RPG: Analyze members of source physical file`**.
    - Analyzes all RPGLE, SQLRPGLE, CLLE, PF, LF, PRTF, DSPF members in parallel.
 2. **Formatted Excel Export**:
    - Generates an Excel Spreadsheet (`.xls`/`.xlsx`) with custom header formatting and 4 structured columns:
      - `Nombre del Tipo Error` (e.g. Error (CTL-001))
-     - `Programa` (e.g. AM2648.RPGLE)
+     - `Programa` (e.g. AZXXXX.RPGLE)
      - `Línea` (e.g. 66)
      - `Descripción` (e.g. REGLA CTL-001: ...)
 
@@ -192,3 +168,7 @@ intelliQA/
 ├── package.json
 └── README.md
 ```
+
+---
+
+## ENJOY IT

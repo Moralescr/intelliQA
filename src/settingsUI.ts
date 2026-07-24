@@ -6,11 +6,9 @@ const RULES = [
   { id: 'requireFree', label: 'Requerir formato FREE' },
   { id: 'namingConvention', label: 'Convenciones de nombres' },
   { id: 'deprecatedOpcodes', label: 'Opcodes obsoletos' },
-  { id: 'magicNumbers', label: 'Números mágicos' },
   { id: 'copyLibrary', label: 'Librerías en /copy' },
   { id: 'copyrightComment', label: 'Aviso de copyright en comentarios' },
   { id: 'sqlInjection', label: 'Prevención de inyección SQL' },
-  { id: 'nullableFields', label: 'Campos ALWNULL sin indicadores' },
   { id: 'indicatorLiteral', label: 'Literales en indicadores' },
   { id: 'ctlOptAz', label: 'Parámetros CTL-OPT' },
   { id: 'fileUsage', label: 'Uso de archivos (USAGE)' },
@@ -19,7 +17,8 @@ const RULES = [
   { id: 'bifAssignment', label: 'Asignación de %FOUND/%EOF/%EQUAL' },
   { id: 'unusedSubroutines', label: 'Subrutinas sin usar' },
   { id: 'noKds', label: 'Uso de %KDS en búsquedas' },
-  { id: 'requireInz', label: 'Inicialización con INZ' }
+  { id: 'requireInz', label: 'Inicialización con INZ' },
+  { id: 'unusedProcedures', label: 'Procedimientos sin usar' }
 ];
 
 export async function showSettingsUI(context: vscode.ExtensionContext) {

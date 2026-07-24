@@ -10,7 +10,11 @@
     "vscode": "^1.90.0"
   },
   "activationEvents": [
-    "onStartupFinished"
+    "onLanguage:rpgle",
+    "onLanguage:sqlrpgle",
+    "onLanguage:clle",
+    "onLanguage:dds",
+    "onLanguage:cl"
   ],
   "categories": [
     "Linters",
@@ -27,41 +31,6 @@
   "icon": "icon.png",
   "main": "./out/extension.js",
   "contributes": {
-    "languages": [
-      {
-        "id": "rpgle",
-        "aliases": [
-          "RPG ILE",
-          "RPGLE"
-        ],
-        "extensions": [
-          ".rpgle",
-          ".sqlrpgle",
-          ".clle",
-          ".pf",
-          ".lf",
-          ".prtf",
-          ".dspf",
-          ".txt",
-          ".RPGLE",
-          ".SQLRPGLE",
-          ".CLLE",
-          ".PF",
-          ".LF",
-          ".PRTF",
-          ".DSPF",
-          ".TXT"
-        ],
-        "configuration": "./language-configuration.json"
-      }
-    ],
-    "grammars": [
-      {
-        "language": "rpgle",
-        "scopeName": "source.rpgle",
-        "path": "./syntaxes/rpgle.tmLanguage.json"
-      }
-    ],
     "chatParticipants": [
       {
         "id": "intelliQA",
@@ -115,24 +84,24 @@
       "editor/title": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
           "group": "navigation@1"
         },
         {
           "command": "intelliQA.showReport",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
           "group": "navigation@2"
         },
         {
           "command": "intelliQA.showSettings",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
           "group": "navigation@3"
         }
       ],
       "editor/context": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
           "group": "intelliQA"
         }
       ],
@@ -162,17 +131,6 @@
           ],
           "default": "warning",
           "description": "Severidad para requerir formato FREE (**FREE) al inicio del archivo"
-        },
-        "intelliQA.severity.magicNumbers": {
-          "type": "string",
-          "enum": [
-            "error",
-            "warning",
-            "information",
-            "hint"
-          ],
-          "default": "warning",
-          "description": "Severidad para números mágicos en el código"
         },
         "intelliQA.severity.namingConvention": {
           "type": "string",
@@ -217,17 +175,6 @@
           ],
           "default": "warning",
           "description": "Severidad para posibles vulnerabilidades de inyección SQL"
-        },
-        "intelliQA.severity.nullableFields": {
-          "type": "string",
-          "enum": [
-            "error",
-            "warning",
-            "information",
-            "hint"
-          ],
-          "default": "warning",
-          "description": "Severidad para campos ALWNULL sin %NULLIND"
         },
         "intelliQA.severity.indicatorLiteral": {
           "type": "string",
@@ -339,6 +286,17 @@
           "default": "warning",
           "description": "Severidad para variables definidas sin inicialización explícita (INZ)"
         },
+        "intelliQA.severity.unusedProcedures": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "information",
+          "description": "Severidad para procedimientos definidos que no se utilizan"
+        },
         "intelliQA.rules.requireFree": {
           "type": "boolean",
           "default": true,
@@ -354,11 +312,6 @@
           "default": true,
           "description": "Verificar uso de opcodes obsoletos"
         },
-        "intelliQA.rules.magicNumbers": {
-          "type": "boolean",
-          "default": true,
-          "description": "Verificar números mágicos en el código"
-        },
         "intelliQA.rules.copyLibrary": {
           "type": "boolean",
           "default": true,
@@ -368,11 +321,6 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar posibles vulnerabilidades de inyección SQL"
-        },
-        "intelliQA.rules.nullableFields": {
-          "type": "boolean",
-          "default": false,
-          "description": "Verificar campos ALWNULL sin indicadores nulos"
         },
         "intelliQA.rules.indicatorLiteral": {
           "type": "boolean",
@@ -424,6 +372,11 @@
           "default": true,
           "description": "Requerir inicialización explícita (INZ) en todas las variables"
         },
+        "intelliQA.rules.unusedProcedures": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar procedimientos definidos (DCL-PROC) que no se utilizan"
+        },
         "intelliQA.ignoreList": {
           "type": "object",
           "default": {},
@@ -437,7 +390,7 @@
     "vscode:prepublish": "npm run esbuild-base -- --minify",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "esbuild-base": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node",
+    "esbuild-base": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --external:exceljs --format=cjs --platform=node",
     "esbuild": "npm run esbuild-base -- --sourcemap",
     "esbuild-watch": "npm run esbuild-base -- --sourcemap --watch",
     "package": "vsce package",

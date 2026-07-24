@@ -172,11 +172,13 @@ export function activate(context: vscode.ExtensionContext) {
     )
   );
 
-  // Analyze already open RPG files when the extension is activated
-  vscode.workspace.textDocuments.forEach((doc) => {
-    if (shouldAutoAnalyze(doc)) {
-      linter.analyze(doc);
-    }
+  // Analyze already open RPG files after extension activation completes
+  setImmediate(() => {
+    vscode.workspace.textDocuments.forEach((doc) => {
+      if (shouldAutoAnalyze(doc)) {
+        linter.analyze(doc);
+      }
+    });
   });
 
   // Clean up session ignores when the RPG file is closed
