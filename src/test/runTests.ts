@@ -16,6 +16,8 @@ import { deprecatedOpcodesRule } from '../rules/deprecatedOpcodes';
 import { noKdsRule } from '../rules/noKds';
 import { copyrightCommentRule } from '../rules/copyrightComment';
 import { unusedProceduresRule } from '../rules/unusedProcedures';
+import { blankLiteralRule } from '../rules/blankLiteral';
+import { requireSelectOtherRule } from '../rules/requireSelectOther';
 import { isComment } from '../helpers';
 import { LineMetadata } from '../types';
 import { getAllDiagnostics } from '../exporter';
@@ -290,6 +292,19 @@ function testFileUsage() {
     const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Should handle both unrenamed LF (ADHCPL9) and renamed LF (ADHCPL1) without collision');
   }
+
+  // Test Case 9: File usage justified by %equal(myFile) -> should pass for usage(*input)
+  {
+    const code = `
+      dcl-f myFile usage(*input) keyed;
+      if %equal(myFile);
+        // do something
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should consider usage(*input) justified when %equal(myFile) is used');
+  }
 }
 
 function testCtlOptAz() {
@@ -436,6 +451,17 @@ function testRequireFree() {
     const results = lines.flatMap(line => requireFreeRule.checkLine!(line, config, 'test.rpgle'));
     assert.strictEqual(results.length, 1, 'Should find 1 error for missing **FREE');
     assert.strictEqual(results[0].rule, 'FMT-001');
+  }
+
+  // Test Case 3: Non-RPG files (dspf, clle, prtf, pf, lf) without **FREE -> should pass
+  {
+    const code = `A          R RECORD1`;
+    const lines = createLineMetadata(code);
+    const extensions = ['test.dspf', 'test.clle', 'test.prtf', 'test.pf', 'test.lf'];
+    for (const ext of extensions) {
+      const results = lines.flatMap(line => requireFreeRule.checkLine!(line, config, ext));
+      assert.strictEqual(results.length, 0, `Should have no errors for ${ext} missing **FREE`);
+    }
   }
 }
 
@@ -1190,6 +1216,108 @@ CL04   end-dcl;
   }
 }
 
+function testBlankLiteral() {
+  console.log('  Running blankLiteral (VAR-002) tests...');
+  const config = createMockConfig();
+
+  // Test 1: CHAR variable with INZ('') -> SHOULD flag
+  const code1 = `dcl-s wNombre char(50) inz('');`;
+  const lines1 = createLineMetadata(code1);
+  const r1 = blankLiteralRule.checkDocument!(lines1, config);
+  assert.strictEqual(r1.length, 1, 'VAR-002 T1: CHAR with INZ(\'\') should flag');
+
+  // Test 2: CHAR variable with INZ(' ') -> SHOULD flag
+  const code2 = `dcl-s wNombre char(50) inz(' ');`;
+  const lines2 = createLineMetadata(code2);
+  const r2 = blankLiteralRule.checkDocument!(lines2, config);
+  assert.strictEqual(r2.length, 1, 'VAR-002 T2: CHAR with INZ(\' \') should flag');
+
+  // Test 3: CHAR variable with INZ(*BLANKS) -> SHOULD PASS
+  const code3 = `dcl-s wNombre char(50) inz(*blanks);`;
+  const lines3 = createLineMetadata(code3);
+  const r3 = blankLiteralRule.checkDocument!(lines3, config);
+  assert.strictEqual(r3.length, 0, 'VAR-002 T3: CHAR with INZ(*BLANKS) should pass');
+
+  // Test 4: VARCHAR variable with INZ('') -> SHOULD FLAG
+  const code4 = `dcl-s wNombre varchar(50) inz('');`;
+  const lines4 = createLineMetadata(code4);
+  const r4 = blankLiteralRule.checkDocument!(lines4, config);
+  assert.strictEqual(r4.length, 1, 'VAR-002 T4: VARCHAR with INZ(\'\') should flag');
+
+  // Test 5: VARCHAR variable with INZ(' ') -> SHOULD FLAG
+  const code5 = `dcl-s wNombre varchar(50) inz(' ');`;
+  const lines5 = createLineMetadata(code5);
+  const r5 = blankLiteralRule.checkDocument!(lines5, config);
+  assert.strictEqual(r5.length, 1, 'VAR-002 T5: VARCHAR with INZ(\' \') should flag');
+
+  // Test 6: CHAR assignment wVar = '' -> SHOULD FLAG
+  const code6 = `dcl-s wNom char(10) inz(*blanks);
+wNom = '';`;
+  const lines6 = createLineMetadata(code6);
+  const r6 = blankLiteralRule.checkDocument!(lines6, config);
+  assert.strictEqual(r6.length, 1, 'VAR-002 T6: CHAR assignment = \'\' should flag');
+
+  // Test 7: VARCHAR assignment wVar = '' -> SHOULD FLAG
+  const code7 = `dcl-s wNom varchar(10) inz(*blanks);
+wNom = '';`;
+  const lines7 = createLineMetadata(code7);
+  const r7 = blankLiteralRule.checkDocument!(lines7, config);
+  assert.strictEqual(r7.length, 1, 'VAR-002 T7: VARCHAR assignment = \'\' should flag');
+
+  // Test 8: VARCHAR assignment wVar = *blanks -> SHOULD PASS
+  const code8 = `dcl-s wNom varchar(10) inz(*blanks);
+wNom = *blanks;`;
+  const lines8 = createLineMetadata(code8);
+  const r8 = blankLiteralRule.checkDocument!(lines8, config);
+  assert.strictEqual(r8.length, 0, 'VAR-002 T8: VARCHAR assignment = *blanks should pass');
+}
+
+function testRequireSelectOther() {
+  console.log('  Running requireSelectOther (SEL-001) tests...');
+  const config = createMockConfig();
+
+  // Test 1: SELECT without OTHER -> SHOULD FLAG
+  const code1 = `Select;
+When cond = 1;
+  wVal = 10;
+When cond = 2;
+  wVal = 20;
+Endsl;`;
+  const lines1 = createLineMetadata(code1);
+  const r1 = requireSelectOtherRule.checkDocument!(lines1, config);
+  assert.strictEqual(r1.length, 1, 'SEL-001 T1: SELECT without OTHER should flag');
+  assert.ok(r1[0].message.includes('SEL-001'), 'SEL-001 T1: message should include SEL-001');
+
+  // Test 2: SELECT with OTHER but no logic -> SHOULD FLAG
+  const code2 = `Select;
+When cond = 1;
+  wVal = 10;
+Other;
+  // Solo comentario sin logica
+Endsl;`;
+  const lines2 = createLineMetadata(code2);
+  const r2 = requireSelectOtherRule.checkDocument!(lines2, config);
+  assert.strictEqual(r2.length, 1, 'SEL-001 T2: OTHER without logic should flag');
+  assert.ok(r2[0].message.includes('instrucciones'), 'SEL-001 T2: message should mention instructions/logic');
+
+  // Test 3: SELECT with OTHER and logic -> SHOULD PASS
+  const code3 = `Select;
+When cond = 1;
+  wVal = 10;
+Other;
+  snd-msg 'Error';
+Endsl;`;
+  const lines3 = createLineMetadata(code3);
+  const r3 = requireSelectOtherRule.checkDocument!(lines3, config);
+  assert.strictEqual(r3.length, 0, 'SEL-001 T3: SELECT with OTHER and logic should pass');
+
+  // Test 4: SQL SELECT query -> SHOULD NOT FLAG (not an RPG SELECT block)
+  const code4 = `exec sql select nom_cliente into :wNombre from clientes where id = :wId;`;
+  const lines4 = createLineMetadata(code4);
+  const r4 = requireSelectOtherRule.checkDocument!(lines4, config);
+  assert.strictEqual(r4.length, 0, 'SEL-001 T4: SQL SELECT should be ignored');
+}
+
 function runAllTests() {
   console.log('Starting unit tests for IntelliQA rules...');
   try {
@@ -1211,6 +1339,8 @@ function runAllTests() {
     testNoKds();
     testCopyrightComment();
     testExporter();
+    testBlankLiteral();
+    testRequireSelectOther();
     console.log('\n\x1b[32m✔ All tests passed successfully!\x1b[0m');
     process.exit(0);
   } catch (error) {

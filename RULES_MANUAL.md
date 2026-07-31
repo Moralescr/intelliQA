@@ -2,7 +2,7 @@
 
 **IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)** y **CLLE** en sistemas **IBM i (AS/400)**. 
 
-Este manual describe en detalle las **16 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
+Este manual describe en detalle las **21 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
 
 ---
 
@@ -26,6 +26,11 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
 | [**OPC-001**](#opc-001---código-u-opcodes-obsoletos) | `deprecatedOpcodes` | Información | Identifica opcodes obsoletos y terminología antigua (incluso en comentarios). |
 | [**OPC-002**](#opc-002---evitar-kds-en-búsquedas) | `noKds` | Advertencia | Prohíbe el uso de estructuras de claves de búsqueda (`%KDS`). |
 | [**VAR-001**](#var-001---inicialización-explícita-de-variables) | `requireInz` | Advertencia | Exige inicialización explícita (`INZ`) para todas las variables declaradas. |
+| [**VAR-002**](#var-002---literales-de-espacios-en-blanco) | `blankLiteral` | Información | Prohíbe el uso de comillas vacías (`''`) o espacios (`' '`); exige `*BLANKS` o `CLEAR`. |
+| [**SEL-001**](#sel-001---cláusula-other-obligatoria-con-lógica-en-select) | `requireSelectOther` | Advertencia | Exige que todo bloque `SELECT` incluya la cláusula `OTHER` con lógica. |
+| [**NES-001**](#nes-001---profundidad-máxima-de-anidamiento-de-estructuras-de-control) | `nestingDepth` | Advertencia | Limita la profundidad de anidamiento total y de bucles entre sí. |
+| [**BLK-001**](#blk-001---máximo-de-líneas-por-bloque-de-control) | `blockLength` | Advertencia | Limita la cantidad de líneas de código dentro de bloques de control. |
+| [**IF-001**](#if-001---cláusula-else-obligatoria-en-estructuras-ifelseif) | `requireIfElse` | Advertencia | Exige cláusula `ELSE` en estructuras condicionales que usen `ELSEIF`. |
 
 ---
 
@@ -35,7 +40,7 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.requireFree`
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** El formato fijo en RPG es considerado obsoleto y dificulta el mantenimiento del código por parte de nuevos desarrolladores. Esta regla promueve que todo nuevo código se escriba utilizando el estándar de formato libre completo.
-* **Descripción:** Comprueba que la primera línea útil del archivo comience estrictamente con la directiva `**FREE`.
+* **Descripción:** Comprueba que la primera línea útil del archivo comience estrictamente con la directiva `**FREE`. Se excluyen los archivos con extensión `.dspf`, `.clle`, `.prtf`, `.pf` y `.lf`.
 * **Ejemplo Incorrecto:**
   ```rpgle
         ctl-opt dftactgrp(*no);
@@ -363,6 +368,60 @@ Este manual describe en detalle las **16 reglas** implementadas en la extensión
 
 ---
 
+### VAR-002 - Literales de Espacios en Blanco y Cadenas Vacías
+* **Nombre de configuración:** `intelliQA.rules.blankLiteral`
+* **Severidad:** Información (Information)
+* **Justificación:** El uso de comillas vacías `''` o con espacios `' '` para blanquear variables de tipo carácter (`CHAR` o `VARCHAR`) o inicializarlas dificulta la legibilidad y viola los estándares de legibilidad corporativos. En RPG IV se debe usar explícitamente `*BLANKS` / `*BLANK` o la instrucción `CLEAR`.
+* **Descripción:** Detecta tanto en la declaración (`INZ('')`, `INZ(' ')`) como en asignaciones (`var = ''`, `var = ' '`) el uso de comillas sin contenido o con espacios.
+* **Ejemplo Incorrecto:**
+  ```rpgle
+  dcl-s wNombre char(50) inz('');
+  dcl-s wApellido varchar(50) inz(' ');
+  wNombre = '';
+  wApellido = ' ';
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
+  dcl-s wNombre char(50) inz(*blanks);
+  dcl-s wApellido varchar(50) inz(*blanks);
+  wNombre = *blanks;
+  clear wApellido;
+  ```
+
+---
+
+### SEL-001 - Cláusula OTHER Obligatoria con Lógica en SELECT
+* **Nombre de configuración:** `intelliQA.rules.requireSelectOther`
+* **Severidad:** Advertencia (Warning)
+* **Justificación:** Omitir la cláusula `OTHER` en un bloque condicional `SELECT` o dejarla vacía genera código propenso a fallas no contempladas cuando la condición evaluada no coincide con ninguna de las opciones descritas en los bloques `WHEN`. Incluir una cláusula `OTHER` con lógica explicita (como manejo de errores o envío de mensajes) garantiza la robustez y completitud del flujo de control.
+* **Descripción:** Verifica que todas las estructuras de control `SELECT` contengan la cláusula `OTHER` y que dicha cláusula posea instrucciones ejecutables o lógica de control antes de cerrar el bloque con `ENDSL`.
+* **Ejemplo Incorrecto:**
+  ```rpgle
+  Select;
+    When cond = 1;
+      // logica
+    When cond = 2;
+      // logica
+    When cond = 3;
+      // logica
+  Endsl;
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
+  Select;
+    When cond = 1;
+      // logica
+    When cond = 2;
+      // logica
+    When cond = 3;
+      // logica
+    Other;
+      // logica o snd-msg
+  Endsl;
+  ```
+
+---
+
 ## Panel de Configuración y Control
 
 Es posible habilitar, deshabilitar o cambiar los niveles de severidad de cada una de las reglas listadas anteriormente a través del archivo de configuración `settings.json` de VS Code o ejecutando el comando **"RPG: Configurar reglas de IntelliQA"**.
@@ -385,6 +444,179 @@ La extensión incluye un **Participante de Chat de VS Code** impulsado por model
 ### Características Principales
 1. **Fijación Persistente (`isSticky`):** Una vez iniciada la conversación con `@intelliQA`, VS Code mantiene fijada la etiqueta del asistente en la caja de chat para que no tengas que escribirla manualmente en cada pregunta.
 2. **Habilidad por Defecto y Enrutamiento Inteligente (`/assistant`):** Analiza automáticamente las preguntas abiertas del desarrollador e incorpora el contexto adecuado (explicar violaciones o refactorizar a Full Free).
+
+---
+
+### NES-001 - Profundidad Máxima de Anidamiento de Estructuras de Control
+* **Nombre de configuración:** `intelliQA.rules.nestingDepth`
+* **Severidad:** Advertencia (Warning)
+* **Justificación:** El anidamiento excesivo de estructuras de control incrementa drásticamente la complejidad cognitiva del código, dificulta su revisión (según las guías de OWASP para código seguro) y aumenta la probabilidad de errores lógicos ocultos. Adicionalmente, el anidamiento excesivo de bucles genera problemas severos de rendimiento (complejidad O(N³) o superior).
+* **Descripción:** Esta regla aplica un **enfoque dual** de evaluación:
+  1. **Profundidad Total Combinada (`maxNestingDepth`)**: Cuenta el total de estructuras de control (`IF`, `DOW`, `DOU`, `FOR`) abiertas simultáneamente. Si supera el máximo configurado (por defecto **4**), se emite una advertencia.
+  2. **Profundidad de Bucles (`maxLoopNesting`)**: Cuenta únicamente la cantidad de bucles (`DOW`, `DOU`, `FOR`) anidados entre sí. Si supera el máximo configurado (por defecto **3**), se emite una advertencia específica de rendimiento.
+
+* **Parámetros Configurables:**
+  | Parámetro | Tipo | Default | Descripción |
+  |:---|:---:|:---:|:---|
+  | `intelliQA.maxNestingDepth` | Entero | **4** | Máximo nivel de anidamiento total combinado |
+  | `intelliQA.maxLoopNesting` | Entero | **3** | Máximo nivel de anidamiento de bucles entre sí |
+
+* **Ejemplo Incorrecto (Profundidad Combinada - 5 niveles):**
+  ```rpgle
+  for i = 1 to 10;               // Nivel 1
+    dow not %eof(ARCHIVO);       // Nivel 2
+      if condicionA;             // Nivel 3
+        select;                  // Nivel 4
+          when tipoCliente = 'A';
+            if condicionB;       // ❌ Nivel 5 - Excede el máximo de 4
+              // Lógica...
+            endif;
+        endsl;
+      endif;
+    enddo;
+  endfor;
+  ```
+* **Ejemplo Incorrecto (Bucles Anidados - 4 bucles):**
+  ```rpgle
+  for i = 1 to 100;              // Bucle 1
+    dow condicion1;              // Bucle 2
+      dou condicion2;            // Bucle 3
+        for j = 1 to 50;         // ❌ Bucle 4 - Excede el máximo de 3
+          // Lógica O(N⁴)...
+        endfor;
+      enddo;
+    enddo;
+  endfor;
+  ```
+* **Ejemplo Correcto (Refactorizado con procedimiento auxiliar):**
+  ```rpgle
+  for i = 1 to 10;
+    dow not %eof(ARCHIVO);
+      if condicionA;
+        procesarCliente(tipoCliente);
+      endif;
+    enddo;
+  endfor;
+
+  // Procedimiento separado
+  dcl-proc procesarCliente;
+    dcl-pi *n;
+      tipo char(1) const;
+    end-pi;
+
+    select;
+      when tipo = 'A';
+        if condicionB;
+          // Lógica limpia y legible
+        endif;
+    endsl;
+  end-proc;
+  ```
+
+---
+
+### BLK-001 - Máximo de Líneas por Bloque de Control
+* **Nombre de configuración:** `intelliQA.rules.blockLength`
+* **Severidad:** Advertencia (Warning)
+* **Justificación:** Los bloques de control excesivamente largos dificultan la comprensión del código, aumentan la carga cognitiva y hacen que las revisiones de código sean más propensas a errores. Es preferible extraer la lógica a procedimientos auxiliares para mantener cada bloque enfocado en una única responsabilidad.
+* **Descripción:** Cuenta las líneas de código (excluyendo líneas en blanco y comentarios) dentro de cada sección de un bloque de control (`DOW`, `DOU`, `IF`, `ELSEIF`, `ELSE`, `WHEN`, `FOR`). Si la cantidad supera el máximo configurado (por defecto **15**), se emite una advertencia.
+  - Para bloques `IF`/`ELSEIF`/`ELSE`, cada sección se evalúa de forma independiente.
+  - Para bloques `SELECT`/`WHEN`, cada rama `WHEN` se evalúa independientemente.
+
+* **Parámetros Configurables:**
+  | Parámetro | Tipo | Default | Descripción |
+  |:---|:---:|:---:|:---|
+  | `intelliQA.maxBlockLines` | Entero | **15** | Máximo de líneas de código por bloque de control |
+
+* **Ejemplo Correcto (15 líneas):**
+  ```rpgle
+  for i = 1 to 10;
+    linea1;
+    linea2;
+    linea3;
+    linea4;
+    linea5;
+    linea6;
+    linea7;
+    linea8;
+    linea9;
+    linea10;
+    linea11;
+    linea12;
+    linea13;
+    linea14;
+    linea15;
+  end-for;
+  ```
+* **Ejemplo Incorrecto (16 líneas):**
+  ```rpgle
+  for i = 1 to 10;
+    linea1;
+    linea2;
+    linea3;
+    linea4;
+    linea5;
+    linea6;
+    linea7;
+    linea8;
+    linea9;
+    linea10;
+    linea11;
+    linea12;
+    linea13;
+    linea14;
+    linea15;
+    linea16;       // ❌ Excede el máximo de 15 líneas
+  end-for;
+  ```
+* **Ejemplo Correcto (IF/ELSE evaluados por sección):**
+  ```rpgle
+  if condicion;
+    linea1;
+    linea2;
+    // ...10 líneas de código...
+    linea10;
+  else;
+    linea1;
+    linea2;
+    // ...10 líneas de código...
+    linea10;
+  endif;
+  // ✅ Válido: cada sección tiene 10 líneas (≤ 15)
+  ```
+
+---
+
+### IF-001 - Cláusula ELSE Obligatoria en Estructuras IF...ELSEIF
+* **Nombre de configuración:** `intelliQA.rules.requireIfElse`
+* **Severidad:** Advertencia (Warning)
+* **Justificación:** Al utilizar encadenamientos condicionales `IF...ELSEIF`, es una buena práctica de programación defensiva incluir una cláusula `ELSE` al final para manejar explícitamente escenarios no previstos o estados por defecto de la aplicación.
+* **Descripción:** Comprueba que cualquier bloque condicional que utilice al menos una rama `ELSEIF` (o `ELSE IF`) finalice con una cláusula `ELSE` antes del `ENDIF`. No aplica a estructuras `IF` simples sin ramas `ELSEIF`.
+
+* **Ejemplo Incorrecto:**
+  ```rpgle
+  if tipoCliente = 'A';
+    descuento = 0.20;
+  elseif tipoCliente = 'B';
+    descuento = 0.10;
+  endif; // ❌ Falta cláusula ELSE para manejar otros tipos de cliente
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
+  if tipoCliente = 'A';
+    descuento = 0.20;
+  elseif tipoCliente = 'B';
+    descuento = 0.10;
+  else;
+    descuento = 0.00; // ✅ Captura defensiva de cualquier otro tipo
+  endif;
+  ```
+* **Ejemplo Correcto (IF simple sin ELSEIF):**
+  ```rpgle
+  if esValido;
+    procesar();
+  endif; // ✅ Válido: IF simple no requiere ELSE
+  ```
 
 ---
 

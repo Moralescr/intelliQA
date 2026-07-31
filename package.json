@@ -297,14 +297,69 @@
           "default": "information",
           "description": "Severidad para procedimientos definidos que no se utilizan"
         },
+        "intelliQA.severity.blankLiteral": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "information",
+          "description": "Severidad para uso de literales de espacios en blanco (' ') en lugar de *BLANKS"
+        },
+        "intelliQA.severity.requireSelectOther": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para requerir cláusula OTHER con lógica en bloques SELECT"
+        },
+        "intelliQA.severity.nestingDepth": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para exceso de anidamiento de estructuras de control"
+        },
+        "intelliQA.severity.blockLength": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para bloques de control con demasiadas líneas de código"
+        },
+        "intelliQA.severity.requireIfElse": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para la ausencia de cláusula ELSE en estructuras IF...ELSEIF"
+        },
         "intelliQA.rules.requireFree": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Requerir formato FREE (**FREE) al inicio del archivo"
         },
         "intelliQA.rules.namingConvention": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Verificar convenciones de nombres"
         },
         "intelliQA.rules.deprecatedOpcodes": {
@@ -369,13 +424,59 @@
         },
         "intelliQA.rules.requireInz": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Requerir inicialización explícita (INZ) en todas las variables"
         },
         "intelliQA.rules.unusedProcedures": {
           "type": "boolean",
           "default": true,
           "description": "Verificar procedimientos definidos (DCL-PROC) que no se utilizan"
+        },
+        "intelliQA.rules.blankLiteral": {
+          "type": "boolean",
+          "default": true,
+          "description": "No permitir literales de espacios en blanco (' '); usar *BLANKS o CLEAR"
+        },
+        "intelliQA.rules.requireSelectOther": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que todas las estructuras SELECT tengan cláusula OTHER con lógica"
+        },
+        "intelliQA.rules.nestingDepth": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que las estructuras de control no excedan el nivel máximo de anidamiento"
+        },
+        "intelliQA.maxNestingDepth": {
+          "type": "integer",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Máximo nivel de anidamiento total combinado de estructuras de control (IF, DOW, DOU, FOR). Valor por defecto: 4."
+        },
+        "intelliQA.maxLoopNesting": {
+          "type": "integer",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Máximo nivel de anidamiento de bucles entre sí (DOW, DOU, FOR). Valor por defecto: 3."
+        },
+        "intelliQA.rules.blockLength": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que los bloques de control no excedan el máximo de líneas de código permitidas"
+        },
+        "intelliQA.maxBlockLines": {
+          "type": "integer",
+          "default": 15,
+          "minimum": 5,
+          "maximum": 100,
+          "description": "Máximo de líneas de código permitidas dentro de un bloque de control (IF, DOW, DOU, FOR, WHEN, ELSE, ELSEIF). Valor por defecto: 15."
+        },
+        "intelliQA.rules.requireIfElse": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que los bloques IF...ELSEIF incluyan una cláusula ELSE final"
         },
         "intelliQA.ignoreList": {
           "type": "object",
@@ -390,7 +491,7 @@
     "vscode:prepublish": "npm run esbuild-base -- --minify",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "esbuild-base": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --external:exceljs --format=cjs --platform=node",
+    "esbuild-base": "esbuild src/extension.ts src/excelExporter.ts --bundle --outdir=out --external:vscode --external:./excelExporter --format=cjs --platform=node",
     "esbuild": "npm run esbuild-base -- --sourcemap",
     "esbuild-watch": "npm run esbuild-base -- --sourcemap --watch",
     "package": "vsce package",

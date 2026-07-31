@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { LintResult, Rule, LineMetadata } from '../types';
+import { LintResult, Rule, LineMetadata, Statement } from '../types';
 import { getSeverity, parseStatements } from '../helpers';
 
 /**
@@ -9,7 +9,7 @@ import { getSeverity, parseStatements } from '../helpers';
 export const fileUsageRule: Rule = {
   name: 'FIL-001',
   configKey: 'rules.fileUsage',
-  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = '', cachedStatements?: Statement[]): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.fileUsage', 'warning'));
 
@@ -24,8 +24,8 @@ export const fileUsageRule: Rule = {
     const files = new Map<string, FileInfo>();
     const formatToFile = new Map<string, string>(); // Maps record formats to file names
 
-    // Group lines into statements ended with semicolon using the shared helper
-    const statements = parseStatements(lines, filename);
+    // Use cached statements if available, otherwise parse
+    const statements = cachedStatements || parseStatements(lines, filename);
 
     // Identify DCL-F declarations
     for (const stmt of statements) {
@@ -102,7 +102,7 @@ export const fileUsageRule: Rule = {
 
     // Scan for usage in the code based on the statements
     const opcodes = [
-      { ops: ['READ', 'READE', 'READP', 'READPE', 'CHAIN', 'SETLL', 'SETGT', 'EXFMT'], justifies: 'INPUT' },
+      { ops: ['READ', 'READE', 'READP', 'READPE', 'CHAIN', 'SETLL', 'SETGT', 'EXFMT', '%EQUAL', '%FOUND', '%EOF', '%OPEN'], justifies: 'INPUT' },
       { ops: ['WRITE', 'EXFMT'], justifies: 'OUTPUT' },
       { ops: ['UPDATE'], justifies: 'UPDATE' },
       { ops: ['DELETE'], justifies: 'DELETE' }
@@ -118,24 +118,47 @@ export const fileUsageRule: Rule = {
       'SETGT': ['INPUT', 'UPDATE', 'DELETE'],
       'WRITE': ['OUTPUT'],
       'UPDATE': ['UPDATE'],
-      'DELETE': ['UPDATE', 'DELETE'],
-      'EXFMT': ['INPUT', 'OUTPUT', 'UPDATE']
+      'DELETE': ['DELETE'],
+      'EXFMT': ['INPUT', 'OUTPUT', 'UPDATE'],
+      '%EQUAL': ['INPUT', 'UPDATE', 'DELETE'],
+      '%FOUND': ['INPUT', 'UPDATE', 'DELETE'],
+      '%EOF': ['INPUT', 'UPDATE', 'DELETE'],
+      '%OPEN': ['INPUT', 'OUTPUT', 'UPDATE', 'DELETE']
     };
+
+    // Pre-compile opcode regex (built once, not per-statement)
+    const opRegexMap = new Map<string, RegExp>();
+    for (const { ops } of opcodes) {
+      for (const op of ops) {
+        if (!opRegexMap.has(op)) {
+          const isBif = op.startsWith('%');
+          opRegexMap.set(op, isBif
+            ? new RegExp(`%${op.slice(1)}\\b`, 'i')
+            : new RegExp(`(?:^\\s*|;\\s*)\\b${op}\\b`, 'i'));
+        }
+      }
+    }
+
+    // Pre-compile format/file word regex (built once, not per-statement)
+    const formatRegexMap = new Map<string, RegExp>();
+    for (const [format] of formatToFile) {
+      formatRegexMap.set(format, new RegExp(`\\b${format}\\b`));
+    }
+
+    const dclSkipRegex = /\bDCL-/;
 
     for (const stmt of statements) {
       const text = stmt.text;
 
       // Skip declaration statements
-      if (/\bDCL-/.test(text)) continue;
+      if (dclSkipRegex.test(text)) continue;
 
       for (const { ops, justifies } of opcodes) {
         for (const op of ops) {
-          const opRegex = new RegExp(`(?:^\\s*|;\\s*)\\b${op}\\b`);
-          if (opRegex.test(text)) {
+          if (opRegexMap.get(op)!.test(text)) {
             // Check if the associated format or file is in the same statement
             for (const [format, fileName] of formatToFile) {
-              const wordRegex = new RegExp(`\\b${format}\\b`);
-              if (wordRegex.test(text)) {
+              if (formatRegexMap.get(format)!.test(text)) {
                 const info = files.get(fileName);
                 if (info) {
                   // 1. Mark that we found an operation that justifies this usage

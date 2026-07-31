@@ -52,25 +52,30 @@ export const unusedDefinitionsRule: Rule = {
 
     if (definitions.size === 0) return results;
 
+    // Pre-compile regex for each definition (once, not per-line)
+    const defRegexMap = new Map<string, { usage: RegExp, decl: RegExp }>();
+    for (const [name, info] of definitions) {
+      const escapedName = escapeRegExp(name);
+      defRegexMap.set(name, {
+        usage: new RegExp(`(?:^|[^a-zA-Z0-9_@#$])${escapedName}(?:[^a-zA-Z0-9_@#$]|$)`),
+        decl: new RegExp(`DCL-${info.type}\\s+${escapedName}`)
+      });
+    }
+
     // Scan for usages
     for (const line of lines) {
       if (line.isComment) continue;
 
-      let codeText = line.text.split('//')[0];
-      if (filename.toLowerCase().endsWith('.clle')) {
-        codeText = codeText.split('/*')[0];
-      }
+      let codeText = line.text.split('//')[0].split('/*')[0];
       const upperText = codeText.toUpperCase();
 
       for (const [name, info] of definitions) {
         if (info.isUsed) continue;
 
-        const escapedName = escapeRegExp(name);
-        const regex = new RegExp(`(?:^|[^a-zA-Z0-9_@#$])${escapedName}(?:[^a-zA-Z0-9_@#$]|$)`);
+        const { usage: regex, decl: declRegex } = defRegexMap.get(name)!;
 
         if (line.index === info.line) {
           // Replace the declaration part with spaces to only match other usages in the same line
-          const declRegex = new RegExp(`DCL-${info.type}\\s+${escapedName}`);
           const textWithoutDecl = upperText.replace(declRegex, '');
 
           if (regex.test(textWithoutDecl)) {

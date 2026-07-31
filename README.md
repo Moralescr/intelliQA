@@ -26,6 +26,11 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 | `SQL-002`   | Use of `SELECT *` inside SQL statements instead of explicit columns | Warning |
 | `SUB-001`   | Declared subroutines that are never invoked in the program | Information |
 | `VAR-001`   | Standalone variables defined without explicit initialization using INZ | Warning |
+| `VAR-002`   | Use of empty string ('') or blank space (' ') literals; must use *BLANKS or CLEAR | Information |
+| `SEL-001`   | Require OTHER clause containing executable logic in all SELECT blocks | Warning |
+| `NES-001`   | Control flow nesting depth limit (total combined max 4, loop-specific max 3) | Warning |
+| `BLK-001`   | Control flow block length limit (maximum code lines inside blocks, default 15) | Warning |
+| `IF-001`    | Require final ELSE clause in all IF...ELSEIF conditional chains | Warning |
 
 ---
 
@@ -137,7 +142,7 @@ private allRules: Rule[] = [
 ```text
 intelliQA/
 ├── src/
-│   ├── rules/                # Individual rule modules (17 rules)
+│   ├── rules/                # Individual rule modules (21 rules)
 │   │   ├── sqlInjection.ts
 │   │   └── ...
 │   ├── services/             # Dedicated external services

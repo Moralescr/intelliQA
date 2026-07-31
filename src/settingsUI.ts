@@ -18,7 +18,12 @@ const RULES = [
   { id: 'unusedSubroutines', label: 'Subrutinas sin usar' },
   { id: 'noKds', label: 'Uso de %KDS en búsquedas' },
   { id: 'requireInz', label: 'Inicialización con INZ' },
-  { id: 'unusedProcedures', label: 'Procedimientos sin usar' }
+  { id: 'unusedProcedures', label: 'Procedimientos sin usar' },
+  { id: 'blankLiteral', label: 'Literales de espacios en blanco' },
+  { id: 'requireSelectOther', label: 'Cláusula OTHER con lógica en SELECT' },
+  { id: 'nestingDepth', label: 'Profundidad de anidamiento de control' },
+  { id: 'blockLength', label: 'Máximo de líneas por bloque de control' },
+  { id: 'requireIfElse', label: 'Cláusula ELSE obligatoria en IF...ELSEIF' }
 ];
 
 export async function showSettingsUI(context: vscode.ExtensionContext) {
@@ -26,7 +31,11 @@ export async function showSettingsUI(context: vscode.ExtensionContext) {
     'intelliQASettings',
     'Configuración IntelliQA',
     vscode.ViewColumn.One,
-    { enableScripts: true, retainContextWhenHidden: true }
+    {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+      localResourceRoots: [vscode.Uri.file(path.join(context.extensionPath, 'resources'))]
+    }
   );
 
   try {
@@ -39,27 +48,58 @@ export async function showSettingsUI(context: vscode.ExtensionContext) {
     ).join('');
 
     const cards = RULES.map(rule => {
-      const checked = config.get<boolean>(`rules.${rule.id}`, true) ? 'checked' : '';
+      const checked = config.get<boolean>(`rules.${rule.id}`) ? 'checked' : '';
       const severity = config.get<string>(`severity.${rule.id}`, 'warning');
 
-      return `
-      <div class="rule-card">
-        <div class="rule-header">
-          <label class="switch-container">
-            <input type="checkbox" id="${rule.id}-enable" ${checked} />
-            <span class="slider"></span>
+      let extraInputs = '';
+      if (rule.id === 'nestingDepth') {
+        const maxDepth = config.get<number>('maxNestingDepth', 4);
+        const maxLoop = config.get<number>('maxLoopNesting', 3);
+        extraInputs = `
+        <div class="rule-extra-options" style="display: flex; gap: 16px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--vscode-widget-border, rgba(130,130,130,0.15)); font-size: 12px; color: var(--vscode-descriptionForeground);">
+          <label style="display: flex; align-items: center; gap: 6px;">
+            <span>Máx. anidación combinada:</span>
+            <input type="number" id="maxNestingDepth" value="${maxDepth}" min="1" max="10" style="width: 50px; background: var(--vscode-input-background, #252526); color: var(--vscode-input-foreground, #cccccc); border: 1px solid var(--vscode-input-border, #3c3c3c); border-radius: 3px; padding: 2px 6px; outline: none;" />
           </label>
-          <span class="rule-label">${rule.label}</span>
+          <label style="display: flex; align-items: center; gap: 6px;">
+            <span>Máx. bucles anidados:</span>
+            <input type="number" id="maxLoopNesting" value="${maxLoop}" min="1" max="10" style="width: 50px; background: var(--vscode-input-background, #252526); color: var(--vscode-input-foreground, #cccccc); border: 1px solid var(--vscode-input-border, #3c3c3c); border-radius: 3px; padding: 2px 6px; outline: none;" />
+          </label>
+        </div>`;
+      }
+
+      if (rule.id === 'blockLength') {
+        const maxLines = config.get<number>('maxBlockLines', 15);
+        extraInputs = `
+        <div class="rule-extra-options" style="display: flex; gap: 16px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--vscode-widget-border, rgba(130,130,130,0.15)); font-size: 12px; color: var(--vscode-descriptionForeground);">
+          <label style="display: flex; align-items: center; gap: 6px;">
+            <span>Máx. líneas por bloque:</span>
+            <input type="number" id="maxBlockLines" value="${maxLines}" min="5" max="100" style="width: 50px; background: var(--vscode-input-background, #252526); color: var(--vscode-input-foreground, #cccccc); border: 1px solid var(--vscode-input-border, #3c3c3c); border-radius: 3px; padding: 2px 6px; outline: none;" />
+          </label>
+        </div>`;
+      }
+
+      return `
+      <div class="rule-card" style="flex-direction: column; align-items: stretch;">
+        <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+          <div class="rule-header">
+            <label class="switch-container">
+              <input type="checkbox" id="${rule.id}-enable" ${checked} />
+              <span class="slider"></span>
+            </label>
+            <span class="rule-label">${rule.label}</span>
+          </div>
+          <div class="rule-severity">
+            <label for="${rule.id}-severity">Severidad</label>
+            <select id="${rule.id}-severity" class="severity-select">
+              <option value="error" ${severity === 'error' ? 'selected' : ''}>Error</option>
+              <option value="warning" ${severity === 'warning' ? 'selected' : ''}>Warning</option>
+              <option value="information" ${severity === 'information' ? 'selected' : ''}>Info</option>
+              <option value="hint" ${severity === 'hint' ? 'selected' : ''}>Hint</option>
+            </select>
+          </div>
         </div>
-        <div class="rule-severity">
-          <label for="${rule.id}-severity">Severidad</label>
-          <select id="${rule.id}-severity" class="severity-select">
-            <option value="error" ${severity === 'error' ? 'selected' : ''}>Error</option>
-            <option value="warning" ${severity === 'warning' ? 'selected' : ''}>Warning</option>
-            <option value="information" ${severity === 'information' ? 'selected' : ''}>Info</option>
-            <option value="hint" ${severity === 'hint' ? 'selected' : ''}>Hint</option>
-          </select>
-        </div>
+        ${extraInputs}
       </div>`;
     }).join('');
 
@@ -77,7 +117,7 @@ export async function showSettingsUI(context: vscode.ExtensionContext) {
       if (message.command !== 'saveConfig') { return; }
 
       try {
-        const { rules: rulesData, severities: severitiesData } = message.data;
+        const { rules: rulesData, severities: severitiesData, extraNumbers: extraNumbersData } = message.data;
         const config = vscode.workspace.getConfiguration('intelliQA');
 
         const validRuleIds = new Set(RULES.map(r => r.id));
@@ -96,6 +136,18 @@ export async function showSettingsUI(context: vscode.ExtensionContext) {
           }
         }
 
+        if (extraNumbersData) {
+          if (typeof extraNumbersData.maxNestingDepth === 'number' && !isNaN(extraNumbersData.maxNestingDepth)) {
+            await config.update('maxNestingDepth', extraNumbersData.maxNestingDepth, vscode.ConfigurationTarget.Global);
+          }
+          if (typeof extraNumbersData.maxLoopNesting === 'number' && !isNaN(extraNumbersData.maxLoopNesting)) {
+            await config.update('maxLoopNesting', extraNumbersData.maxLoopNesting, vscode.ConfigurationTarget.Global);
+          }
+          if (typeof extraNumbersData.maxBlockLines === 'number' && !isNaN(extraNumbersData.maxBlockLines)) {
+            await config.update('maxBlockLines', extraNumbersData.maxBlockLines, vscode.ConfigurationTarget.Global);
+          }
+        }
+
         vscode.window.showInformationMessage('Configuración de IntelliQA guardada exitosamente.');
       } catch {
         vscode.window.showErrorMessage('Error al guardar la configuración.');
@@ -105,3 +157,4 @@ export async function showSettingsUI(context: vscode.ExtensionContext) {
     context.subscriptions
   );
 }
+

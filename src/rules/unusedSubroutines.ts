@@ -25,10 +25,7 @@ export const unusedSubroutinesRule: Rule = {
       if (line.isComment) continue;
 
       // Strip comments to avoid matching inside inline comments
-      let codeText = line.text.split('//')[0];
-      if (filename.toLowerCase().endsWith('.clle')) {
-        codeText = codeText.split('/*')[0];
-      }
+      let codeText = line.text.split('//')[0].split('/*')[0];
 
       const match = codeText.match(begsrRegex);
       if (match) {
@@ -53,10 +50,7 @@ export const unusedSubroutinesRule: Rule = {
       if (line.isComment) continue;
 
       // Strip comments to avoid matching inside inline comments
-      let codeText = line.text.split('//')[0];
-      if (filename.toLowerCase().endsWith('.clle')) {
-        codeText = codeText.split('/*')[0];
-      }
+      let codeText = line.text.split('//')[0].split('/*')[0];
 
       const match = codeText.match(exsrRegex);
       if (match) {

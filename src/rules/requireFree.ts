@@ -5,11 +5,24 @@ import { getSeverity } from '../helpers';
 export const requireFreeRule: Rule = {
   name: 'FMT-001',
   configKey: 'rules.requireFree',
-  checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration): LintResult[] {
+  checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
 
     // Only applies to the first line
     if (line.index !== 0) return results;
+
+    if (filename) {
+      const lower = filename.toLowerCase();
+      if (
+        lower.endsWith('.dspf') ||
+        lower.endsWith('.clle') ||
+        lower.endsWith('.prtf') ||
+        lower.endsWith('.pf') ||
+        lower.endsWith('.lf')
+      ) {
+        return results;
+      }
+    }
 
     const firstLine = line.text.trim().toUpperCase();
     if (!firstLine.startsWith('**FREE')) {

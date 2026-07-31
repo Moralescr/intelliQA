@@ -77,12 +77,7 @@ export function parseStatements(lines: LineMetadata[], filename: string = ''): S
   for (const line of lines) {
     if (line.isComment) continue;
 
-    let codePart = line.text;
-    if (filename.toLowerCase().endsWith('.clle')) {
-      codePart = codePart.split('/*')[0];
-    } else {
-      codePart = codePart.split('//')[0];
-    }
+    let codePart = line.text.split('//')[0].split('/*')[0];
 
     const trimmed = codePart.trim();
     if (!trimmed) continue;

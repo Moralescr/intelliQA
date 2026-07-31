@@ -24,7 +24,11 @@ export class RpgReportProvider {
       'intelliQAReport',
       title,
       vscode.ViewColumn.Beside,
-      { enableScripts: true }
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [vscode.Uri.file(path.join(extensionPath, 'resources'))]
+      }
     );
 
     const itemsToReport: DiagnosticItem[] = document

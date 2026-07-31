@@ -31,7 +31,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.workspace.onDidOpenTextDocument((doc) => {
       if (shouldAutoAnalyze(doc)) {
-        linter.analyze(doc, shouldGroupOnAutoAnalyze(doc));
+        linter.analyze(doc, false);
       }
     })
   );
@@ -59,20 +59,22 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   // Analyze when the active text editor changes (e.g., when a file is newly opened/focused)
+  // Always use flat mode so individual errors are visible when the user opens a file
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor && shouldAutoAnalyze(editor.document)) {
-        linter.analyze(editor.document, shouldGroupOnAutoAnalyze(editor.document));
+        linter.analyze(editor.document, false);
       }
     })
   );
 
   // Analyze when visible text editors change (e.g., side-by-side or layout updates)
+  // Always use flat mode so individual errors are visible
   context.subscriptions.push(
     vscode.window.onDidChangeVisibleTextEditors((editors) => {
       editors.forEach(editor => {
         if (shouldAutoAnalyze(editor.document)) {
-          linter.analyze(editor.document, shouldGroupOnAutoAnalyze(editor.document));
+          linter.analyze(editor.document, false);
         }
       });
     })
@@ -204,6 +206,9 @@ function isRpgFile(doc: vscode.TextDocument): boolean {
 }
 
 function shouldAutoAnalyze(doc: vscode.TextDocument): boolean {
+  if (linter && linter.isBatchAnalyzing) {
+    return false;
+  }
   if (!isRpgFile(doc)) {
     return false;
   }

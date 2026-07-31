@@ -1,11 +1,11 @@
 import * as vscode from 'vscode';
-import { LintResult, Rule, LineMetadata } from '../types';
+import { LintResult, Rule, LineMetadata, Statement } from '../types';
 import { getSeverity, parseStatements, isCopybook } from '../helpers';
 
 export const requireInzRule: Rule = {
   name: 'VAR-001',
   configKey: 'rules.requireInz',
-  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = '', cachedStatements?: Statement[]): LintResult[] {
     const results: LintResult[] = [];
 
     if (isCopybook(filename)) {
@@ -14,8 +14,8 @@ export const requireInzRule: Rule = {
 
     const severity = getSeverity(config.get<string>('severity.requireInz', 'warning'));
 
-    // Group lines into statements ended with semicolon using the shared helper
-    const statements = parseStatements(lines, filename);
+    // Use cached statements if available, otherwise parse
+    const statements = cachedStatements || parseStatements(lines, filename);
 
     let inPrOrPi = false;
 

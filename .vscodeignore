@@ -1,6 +1,7 @@
 # Source files (bundled by esbuild)
 src/**
 !out/extension.js
+!out/excelExporter.js
 
 # Development artifacts
 node_modules/**

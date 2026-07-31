@@ -37,10 +37,7 @@ export const unusedProceduresRule: Rule = {
     for (const line of lines) {
       if (line.isComment) continue;
 
-      let codeText = line.text.split('//')[0];
-      if (filename.toLowerCase().endsWith('.clle')) {
-        codeText = codeText.split('/*')[0];
-      }
+      let codeText = line.text.split('//')[0].split('/*')[0];
 
       const match = codeText.match(dclProcRegex);
       if (match) {
@@ -62,33 +59,38 @@ export const unusedProceduresRule: Rule = {
 
     if (procedures.size === 0) return results;
 
+    // Pre-compile regex for each procedure (once, not per-line)
+    const procRegexMap = new Map<string, { usage: RegExp, decl: RegExp, endProc: RegExp }>();
+    for (const [name] of procedures) {
+      const escapedName = escapeRegExp(name);
+      procRegexMap.set(name, {
+        usage: new RegExp(`(?:^|[^a-zA-Z0-9_@#$])${escapedName}(?:[^a-zA-Z0-9_@#$]|$)`),
+        decl: new RegExp(`\\bDCL-PROC\\s+${escapedName}\\b`, 'i'),
+        endProc: new RegExp(`\\b(END-PROC|END-DCL)\\s+${escapedName}\\b`, 'i')
+      });
+    }
+
     // Scan for procedure usages across the document
     for (const line of lines) {
       if (line.isComment) continue;
 
-      let codeText = line.text.split('//')[0];
-      if (filename.toLowerCase().endsWith('.clle')) {
-        codeText = codeText.split('/*')[0];
-      }
+      let codeText = line.text.split('//')[0].split('/*')[0];
       const upperText = codeText.toUpperCase();
 
       for (const [name, info] of procedures) {
         if (info.isUsed) continue;
 
-        const escapedName = escapeRegExp(name);
-        const regex = new RegExp(`(?:^|[^a-zA-Z0-9_@#$])${escapedName}(?:[^a-zA-Z0-9_@#$]|$)`);
+        const { usage: regex, decl: declRegex, endProc: endProcRegex } = procRegexMap.get(name)!;
 
         if (line.index === info.line) {
           // On the DCL-PROC declaration line, remove DCL-PROC <name>
-          const declRegex = new RegExp(`\\bDCL-PROC\\s+${escapedName}\\b`, 'i');
           const textWithoutDecl = upperText.replace(declRegex, '');
           if (regex.test(textWithoutDecl)) {
             info.isUsed = true;
           }
         } else {
           // On other lines, ignore END-PROC / END-DCL statements matching the procedure name
-          const isEndProcLine = new RegExp(`\\b(END-PROC|END-DCL)\\s+${escapedName}\\b`, 'i').test(upperText);
-          if (!isEndProcLine && regex.test(upperText)) {
+          if (!endProcRegex.test(upperText) && regex.test(upperText)) {
             info.isUsed = true;
           }
         }

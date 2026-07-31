@@ -152,15 +152,37 @@
         function save() {
             const rules = {};
             const severities = {};
+            const extraNumbers = {};
 
             document.querySelectorAll('.rule-card').forEach(card => {
                 const cb = card.querySelector('input[type="checkbox"]');
-                const id = cb.id.replace('-enable', '');
-                rules[id] = cb.checked;
-                severities[id] = card.querySelector('.severity-select').value;
+                if (cb) {
+                    const id = cb.id.replace('-enable', '');
+                    rules[id] = cb.checked;
+                }
+                const sel = card.querySelector('.severity-select');
+                if (sel) {
+                    const id = sel.id.replace('-severity', '');
+                    severities[id] = sel.value;
+                }
             });
 
-            vscode.postMessage({ command: 'saveConfig', data: { rules, severities } });
+            const maxNestingDepthEl = document.getElementById('maxNestingDepth');
+            if (maxNestingDepthEl) {
+                extraNumbers['maxNestingDepth'] = parseInt(maxNestingDepthEl.value, 10);
+            }
+
+            const maxLoopNestingEl = document.getElementById('maxLoopNesting');
+            if (maxLoopNestingEl) {
+                extraNumbers['maxLoopNesting'] = parseInt(maxLoopNestingEl.value, 10);
+            }
+
+            const maxBlockLinesEl = document.getElementById('maxBlockLines');
+            if (maxBlockLinesEl) {
+                extraNumbers['maxBlockLines'] = parseInt(maxBlockLinesEl.value, 10);
+            }
+
+            vscode.postMessage({ command: 'saveConfig', data: { rules, severities, extraNumbers } });
 
             const btn = document.querySelector('.btn-save');
             btn.innerText = 'Guardando...';

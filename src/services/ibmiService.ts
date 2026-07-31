@@ -8,6 +8,34 @@ import { IntelliQA } from '../intelliQA';
  * @param linter The IntelliQA linter instance.
  * @param diagnosticCollection The extension diagnostic collection to populate/clear member diagnostics.
  */
+async function fetchMemberViaSQL(connection: any, library: string, sourceFile: string, memberName: string): Promise<string | undefined> {
+  const runSqlFunc = typeof connection.runSQL === 'function' ? connection.runSQL.bind(connection) :
+    (typeof connection.getContent()?.runSQL === 'function' ? connection.getContent().runSQL.bind(connection.getContent()) : null);
+  if (!runSqlFunc) return undefined;
+
+  const cleanMbr = memberName.replace(/[^a-zA-Z0-9]/g, '');
+  const aliasName = `QTEMP.IQ_${cleanMbr.substring(0, 8)}_${Math.floor(Math.random() * 1000)}`;
+
+  try {
+    await runSqlFunc(`CREATE OR REPLACE ALIAS ${aliasName} FOR ${library}.${sourceFile}(${memberName})`);
+    const rows = await runSqlFunc(`SELECT SRCDTA FROM ${aliasName}`);
+    if (Array.isArray(rows)) {
+      const lines = rows.map((r: any) => {
+        const val = r.SRCDTA ?? r.srcdta ?? r['1'] ?? '';
+        return typeof val === 'string' ? val : String(val);
+      });
+      return lines.join('\n');
+    }
+  } catch (err) {
+    // If SQL alias fails, fallback
+  } finally {
+    try {
+      await runSqlFunc(`DROP ALIAS ${aliasName}`);
+    } catch (e) { }
+  }
+  return undefined;
+}
+
 export async function runIBMiAnalysis(
   node: any,
   linter: IntelliQA,
@@ -148,49 +176,89 @@ export async function runIBMiAnalysis(
   }
 
   // Clear previous remote diagnostics to avoid cluttering the Problems panel
+  const memberUris: vscode.Uri[] = [];
   diagnosticCollection.forEach((uri) => {
     if (uri.scheme === 'member') {
-      diagnosticCollection.delete(uri);
+      memberUris.push(uri);
     }
   });
+  for (const uri of memberUris) {
+    diagnosticCollection.delete(uri);
+  }
 
   // Run analysis in block with progress notification
   let analyzedCount = 0;
   let errorCount = 0;
   const total = membersFiltered.length;
 
-  const BATCH_SIZE = 5;
-  await vscode.window.withProgress({
-    location: vscode.ProgressLocation.Notification,
-    title: "Analizando miembros...",
-    cancellable: true
-  }, async (progress, token) => {
-    for (let i = 0; i < total; i += BATCH_SIZE) {
-      if (token.isCancellationRequested) {
-        break;
-      }
-      const batch = membersFiltered.slice(i, i + BATCH_SIZE);
-      const currentEnd = Math.min(i + batch.length, total);
-      progress.report({
-        message: `${batch[0].name}.${batch[0].extension} (${currentEnd}/${total})`,
-        increment: (batch.length / total) * 100
-      });
-
-      await Promise.all(batch.map(async (member) => {
-        try {
-          const ext = member.extension;
-          const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
-          const uri = vscode.Uri.parse(`member:/${member.library}/${member.file}/${member.name}${cleanExt}`);
-          const doc = await vscode.workspace.openTextDocument(uri);
-          linter.analyze(doc, true);
-          analyzedCount++;
-        } catch (err) {
-          console.error(`Error al analizar miembro ${member.name}:`, err);
-          errorCount++;
+  const BATCH_SIZE = 8;
+  linter.isBatchAnalyzing = true;
+  try {
+    await vscode.window.withProgress({
+      location: vscode.ProgressLocation.Notification,
+      title: "Analizando miembros...",
+      cancellable: true
+    }, async (progress, token) => {
+      for (let i = 0; i < total; i += BATCH_SIZE) {
+        if (token.isCancellationRequested) {
+          break;
         }
-      }));
-    }
-  });
+
+        const batch = membersFiltered.slice(i, i + BATCH_SIZE);
+        const currentEnd = Math.min(i + batch.length, total);
+        progress.report({
+          message: `${batch[0].name}.${batch[0].extension} (${currentEnd}/${total})`,
+          increment: (batch.length / total) * 100
+        });
+
+        await Promise.all(batch.map(async (member) => {
+          try {
+            const ext = member.extension;
+            const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
+            const uri = vscode.Uri.parse(`member:/${member.library}/${member.file}/${member.name}${cleanExt}`);
+
+            let textContent: string | undefined;
+
+            // Method 1: Fast DB2 SQL ALIAS fetch
+            try {
+              textContent = await fetchMemberViaSQL(connection, member.library, member.file, member.name);
+            } catch (eSql) { }
+
+            // Method 2: Code for IBM i downloadMemberContent API
+            if (typeof textContent !== 'string' && typeof content.downloadMemberContent === 'function') {
+              try {
+                const config = api.instance.getConfig ? api.instance.getConfig() : undefined;
+                const asp = config?.asp;
+                textContent = await content.downloadMemberContent(asp, member.library, member.file, member.name);
+              } catch (e1) {
+                try {
+                  textContent = await content.downloadMemberContent(member.library, member.file, member.name);
+                } catch (e2) {
+                  try {
+                    textContent = await content.downloadMemberContent({ library: member.library, sourceFile: member.file, member: member.name });
+                  } catch (e3) { }
+                }
+              }
+            }
+
+            if (typeof textContent === 'string') {
+              linter.analyzeTextContent(uri, textContent, true);
+            } else {
+              // Method 3: Fallback openTextDocument
+              const doc = await vscode.workspace.openTextDocument(uri);
+              linter.analyze(doc, true);
+            }
+            analyzedCount++;
+          } catch (err) {
+            console.error(`Error al analizar miembro ${member.name}:`, err);
+            errorCount++;
+          }
+        }));
+      }
+    });
+  } finally {
+    linter.isBatchAnalyzing = false;
+  }
 
   let totalDiagnosticsCount = 0;
   diagnosticCollection.forEach((_uri, diags) => {

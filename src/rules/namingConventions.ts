@@ -10,10 +10,7 @@ export const namingConventionsRule: Rule = {
     const results: LintResult[] = [];
     if (line.isComment) return results;
 
-    let codeText = line.text.split('//')[0];
-    if (filename.toLowerCase().endsWith('.clle')) {
-      codeText = codeText.replace(/\/\*.*?\*\//g, '');
-    }
+    let codeText = line.text.split('//')[0].split('/*')[0];
     const dclConst = /\bDCL-C\s+([a-z]\w*)\s+/i;
     const constMatch = codeText.match(dclConst);
     if (constMatch && constMatch[1] !== constMatch[1].toUpperCase()) {

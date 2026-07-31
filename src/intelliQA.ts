@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from './types';
-import { isComment } from './helpers';
+import { isComment, parseStatements } from './helpers';
 
 // Rules
 import { requireFreeRule } from './rules/requireFree';
@@ -19,12 +19,18 @@ import { noKdsRule } from './rules/noKds';
 import { requireInzRule } from './rules/requireInz';
 import { copyrightCommentRule } from './rules/copyrightComment';
 import { unusedProceduresRule } from './rules/unusedProcedures';
+import { blankLiteralRule } from './rules/blankLiteral';
+import { requireSelectOtherRule } from './rules/requireSelectOther';
+import { nestingDepthRule } from './rules/nestingDepth';
+import { blockLengthRule } from './rules/blockLength';
+import { requireIfElseRule } from './rules/requireIfElse';
 
 export { LintResult };
 
 export const sessionIgnores = new Map<string, Set<string>>();
 
 export class IntelliQA {
+  public isBatchAnalyzing: boolean = false;
   private diagnosticCollection: vscode.DiagnosticCollection;
   private config!: vscode.WorkspaceConfiguration;
 
@@ -44,7 +50,12 @@ export class IntelliQA {
     noKdsRule,
     requireInzRule,
     copyrightCommentRule,
-    unusedProceduresRule
+    unusedProceduresRule,
+    blankLiteralRule,
+    requireSelectOtherRule,
+    nestingDepthRule,
+    blockLengthRule,
+    requireIfElseRule
   ];
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection) {
@@ -53,6 +64,7 @@ export class IntelliQA {
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('intelliQA')) {
         this.updateConfig();
+        this.lastAnalyzedMap.clear();
         // Re-analyze visible RPG editors to update diagnostics immediately
         vscode.window.visibleTextEditors.forEach(editor => {
           const doc = editor.document;
@@ -62,7 +74,7 @@ export class IntelliQA {
           if (isRpg) {
             const existing = this.diagnosticCollection.get(doc.uri);
             const shouldGroup = existing && existing.length > 0 && existing.some(d => d.relatedInformation && d.relatedInformation.length > 0);
-            this.analyze(doc, shouldGroup);
+            this.analyze(doc, shouldGroup, true);
           }
         });
       }
@@ -73,11 +85,33 @@ export class IntelliQA {
     this.config = vscode.workspace.getConfiguration('intelliQA');
   }
 
-  analyze(document: vscode.TextDocument, groupByRule: boolean = false): void {
+  private lastAnalyzedMap = new Map<string, { version: number; groupByRule: boolean }>();
+
+  analyze(document: vscode.TextDocument, groupByRule: boolean = false, force: boolean = false): void {
+    const uriStr = document.uri.toString();
+    const last = this.lastAnalyzedMap.get(uriStr);
+    if (!force && last && last.version === document.version && last.groupByRule === groupByRule) {
+      return;
+    }
+    this.lastAnalyzedMap.set(uriStr, { version: document.version, groupByRule });
+
+    const rawLines: string[] = [];
+    for (let i = 0; i < document.lineCount; i++) {
+      rawLines.push(document.lineAt(i).text);
+    }
+    this.analyzeLines(document.uri, rawLines, groupByRule);
+  }
+
+  analyzeTextContent(uri: vscode.Uri, contentText: string, groupByRule: boolean = false): void {
+    const rawLines = contentText.split(/\r?\n/);
+    this.analyzeLines(uri, rawLines, groupByRule);
+  }
+
+  private analyzeLines(uri: vscode.Uri, rawLines: string[], groupByRule: boolean = false): void {
     this.updateConfig();
 
     if (!this.config.get<boolean>('enable', true)) {
-      this.diagnosticCollection.delete(document.uri);
+      this.diagnosticCollection.delete(uri);
       return;
     }
 
@@ -85,19 +119,18 @@ export class IntelliQA {
     const linesMetadata: LineMetadata[] = [];
 
     // Filter active rules and separate by type
-    const activeRules = this.allRules.filter(rule => this.config.get<boolean>(rule.configKey, true));
+    const activeRules = this.allRules.filter(rule => !!this.config.get<boolean>(rule.configKey));
     if (activeRules.length === 0) {
-      this.diagnosticCollection.delete(document.uri);
+      this.diagnosticCollection.delete(uri);
       return;
     }
 
     const lineRules = activeRules.filter(r => r.checkLine);
     const documentRules = activeRules.filter(r => r.checkDocument);
 
-
-    const filename = vscode.workspace.asRelativePath(document.uri);
-    for (let i = 0; i < document.lineCount; i++) {
-      const text = document.lineAt(i).text;
+    const filename = vscode.workspace.asRelativePath(uri);
+    for (let i = 0; i < rawLines.length; i++) {
+      const text = rawLines[i];
       linesMetadata.push({
         index: i,
         text,
@@ -177,9 +210,12 @@ export class IntelliQA {
       }
     }
 
+    // Parse statements once and share across all document rules
+    const cachedStatements = parseStatements(linesMetadata, filename);
+
     for (const rule of documentRules) {
       if (rule.checkDocument) {
-        results.push(...rule.checkDocument(linesMetadata, this.config, filename));
+        results.push(...rule.checkDocument(linesMetadata, this.config, filename, cachedStatements));
       }
     }
 
@@ -244,7 +280,7 @@ export class IntelliQA {
               new vscode.Position(res.line, res.endColumn)
             );
             related.push(new vscode.DiagnosticRelatedInformation(
-              new vscode.Location(document.uri, resRange),
+              new vscode.Location(uri, resRange),
               `Línea ${res.line + 1}: ${res.message}`
             ));
           }
@@ -267,7 +303,7 @@ export class IntelliQA {
       });
     }
 
-    this.diagnosticCollection.set(document.uri, diagnostics);
+    this.diagnosticCollection.set(uri, diagnostics);
   }
 
 }

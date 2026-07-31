@@ -22,7 +22,7 @@ export interface Rule {
   name: string;
   configKey: string;
   checkLine?: (line: LineMetadata, config: vscode.WorkspaceConfiguration, filename?: string) => LintResult[];
-  checkDocument?: (lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename?: string) => LintResult[];
+  checkDocument?: (lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename?: string, statements?: Statement[]) => LintResult[];
 }
 
 export interface Statement {
