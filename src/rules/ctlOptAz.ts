@@ -37,10 +37,16 @@ export const ctlOptAzRule: Rule = {
 
     const severity = getSeverity(config.get<string>('severity.ctlOptAz', 'error'));
 
+    const baseName = filename.split(/[/\\]/).pop() || filename;
+    const isAmProgram = /^am/i.test(baseName);
+
     const isSqlRpgle = lowerFn.endsWith('.sqlrpgle');
     const requiredParams = REQUIRED_PARAMS.filter(p => {
       if (p.key === 'datfmt') {
         return isSqlRpgle;
+      }
+      if (p.key === 'actgrp' && isAmProgram) {
+        return false;
       }
       return true;
     });

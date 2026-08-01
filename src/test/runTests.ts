@@ -18,6 +18,7 @@ import { copyrightCommentRule } from '../rules/copyrightComment';
 import { unusedProceduresRule } from '../rules/unusedProcedures';
 import { blankLiteralRule } from '../rules/blankLiteral';
 import { requireSelectOtherRule } from '../rules/requireSelectOther';
+import { arithmeticOverflowRule } from '../rules/arithmeticOverflow';
 import { isComment } from '../helpers';
 import { LineMetadata } from '../types';
 import { getAllDiagnostics } from '../exporter';
@@ -414,6 +415,20 @@ function testCtlOptAz() {
     const lines = createLineMetadata(code, 'test.rpgle');
     const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Should pass when ACTGRP(*NEW) is specified');
+  }
+
+  // Test Case 9: AMxxxx programs (e.g. AM2600.rpgle) without actgrp -> should pass
+  {
+    const code = `
+      CTL-OPT
+        dftactgrp(*no)
+        alwnull(*usrctl)
+        option(*nodebugio)
+        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const lines = createLineMetadata(code, 'AM2600.rpgle');
+    const results = ctlOptAzRule.checkDocument!(lines, config, 'AM2600.rpgle');
+    assert.strictEqual(results.length, 0, 'Should pass for AM2600 program without actgrp parameter');
   }
 
   // Test Case 8: CTL-OPT missing both ACTGRP(*CALLER) and ACTGRP(*NEW) -> should fail
@@ -1318,6 +1333,138 @@ Endsl;`;
   assert.strictEqual(r4.length, 0, 'SEL-001 T4: SQL SELECT should be ignored');
 }
 
+function testArithmeticOverflow() {
+  console.log('  Running arithmeticOverflow (ARI-001) tests...');
+  const config = createMockConfig();
+
+  // Test 1: Addition overflow -> target packed(5:2) receiving packed(5:2) + packed(5:2) -> SHOULD FLAG
+  {
+    const code = `
+      dcl-s val1 packed(5:2);
+      dcl-s val2 packed(5:2);
+      dcl-s total packed(5:2);
+      total = val1 + val2;
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'ARI-001 T1: Addition overflow should flag');
+    assert.strictEqual(results[0].rule, 'ARI-001');
+  }
+
+  // Test 2: Multiplication overflow -> target packed(7:2) receiving packed(5:2) * packed(5:2) -> SHOULD FLAG
+  {
+    const code = `
+      dcl-s precio packed(5:2);
+      dcl-s cantidad packed(5:2);
+      dcl-s total packed(7:2);
+      total = precio * cantidad;
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'ARI-001 T2: Multiplication overflow should flag');
+  }
+
+  // Test 3: Sufficient capacity -> target packed(11:4) receiving packed(5:2) * packed(5:2) -> SHOULD PASS
+  {
+    const code = `
+      dcl-s precio packed(5:2);
+      dcl-s cantidad packed(5:2);
+      dcl-s total packed(11:4);
+      total = precio * cantidad;
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'ARI-001 T3: Sufficient capacity should pass');
+  }
+
+  // Test 4: String literals with + or / -> SHOULD BE IGNORED
+  {
+    const code = `
+      dcl-s msg char(50);
+      msg = 'Texto con + y / en cadenas';
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'ARI-001 T4: String literals should be ignored');
+  }
+
+  // Test 5: IF comparison with arithmetic -> SHOULD NOT FLAG (not an assignment)
+  {
+    const code = `
+      dcl-s val1 packed(5:2);
+      dcl-s val2 packed(5:2);
+      dcl-s total packed(5:2);
+      if val1 + val2 > total;
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'ARI-001 T5: IF comparisons should not flag');
+  }
+
+  // Test 6: SQL statement with arithmetic -> SHOULD NOT FLAG
+  {
+    const code = `
+      dcl-s val1 packed(5:2);
+      dcl-s val2 packed(5:2);
+      exec sql select val1 + val2 into :total from dual;
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'ARI-001 T6: SQL statements should not flag');
+  }
+
+  // Test 7: Self-referencing assignment (total = total + val1) with sufficient capacity -> SHOULD PASS
+  {
+    const code = `
+      dcl-s val1 packed(3:0);
+      dcl-s total packed(9:0);
+      total = total + val1;
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'ARI-001 T7: Self-referencing with sufficient capacity should pass');
+  }
+
+  // Test 8: DCL-DS subfield -> SHOULD FLAG overflow on subfield assignment
+  {
+    const code = `
+      dcl-ds myDs;
+        campo1 packed(5:2);
+        campo2 packed(5:2);
+        resultado packed(5:2);
+      end-ds;
+      resultado = campo1 * campo2;
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'ARI-001 T8: DCL-DS subfield overflow should flag');
+  }
+
+  // Test 9: Literal integer overflow -> target packed(2:0) receiving 1000 -> SHOULD FLAG
+  {
+    const code = `
+      dcl-s miVar packed(2:0);
+      miVar = 1000;
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'ARI-001 T9: Literal integer overflow should flag');
+    assert.ok(results[0].message.includes('1000'), 'ARI-001 T9 message should reference literal 1000');
+  }
+
+  // Test 10: Literal integer sufficient capacity -> target packed(5:0) receiving 100 -> SHOULD PASS
+  {
+    const code = `
+      dcl-s miVar packed(5:0);
+      miVar = 100;
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'ARI-001 T10: Literal with sufficient capacity should pass');
+  }
+}
+
 function runAllTests() {
   console.log('Starting unit tests for IntelliQA rules...');
   try {
@@ -1341,6 +1488,7 @@ function runAllTests() {
     testExporter();
     testBlankLiteral();
     testRequireSelectOther();
+    testArithmeticOverflow();
     console.log('\n\x1b[32m✔ All tests passed successfully!\x1b[0m');
     process.exit(0);
   } catch (error) {

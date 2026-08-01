@@ -1,6 +1,6 @@
 # Manual de Reglas de Calidad de Código de IntelliQA
 
-**IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)** y **CLLE** en sistemas **IBM i (AS/400)**. 
+**IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)** y **CLLE** en sistemas **IBM i**. 
 
 Este manual describe en detalle las **21 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
 
@@ -31,6 +31,7 @@ Este manual describe en detalle las **21 reglas** implementadas en la extensión
 | [**NES-001**](#nes-001---profundidad-máxima-de-anidamiento-de-estructuras-de-control) | `nestingDepth` | Advertencia | Limita la profundidad de anidamiento total y de bucles entre sí. |
 | [**BLK-001**](#blk-001---máximo-de-líneas-por-bloque-de-control) | `blockLength` | Advertencia | Limita la cantidad de líneas de código dentro de bloques de control. |
 | [**IF-001**](#if-001---cláusula-else-obligatoria-en-estructuras-ifelseif) | `requireIfElse` | Advertencia | Exige cláusula `ELSE` en estructuras condicionales que usen `ELSEIF`. |
+| [**ARI-001**](#ari-001---prevención-de-desbordamiento-en-operaciones-aritméticas) | `arithmeticOverflow` | Advertencia | Detecta riesgo de desbordamiento de búfer/numérico en operaciones (`+`, `-`, `*`, `/`, `**`). |
 
 ---
 
@@ -62,7 +63,7 @@ Este manual describe en detalle las **21 reglas** implementadas en la extensión
   2. `ALWNULL(*USRCTL)` - Permite el control de nulos por parte del usuario.
   3. `OPTION(*NODEBUGIO:*SRCSTMT)` - Mejora el soporte de depuración.
   4. `DATFMT(*ISO)` - Establece el formato de fecha ISO estándar.
-  5. `ACTGRP(*CALLER)` - Define que el programa herede el grupo de activación del llamador.
+  5. `ACTGRP(*CALLER)` o `ACTGRP(*NEW)` - Define el grupo de activación del programa (Nota: Esta validación se omite automáticamente para programas que inician con `AM`, como `AM2600`).
   6. `COPYRIGHT('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.')` - Leyenda de propiedad intelectual obligatoria (se permiten variantes para los productos: EVERYCARD, PAYTESTER, AZ7, RECONPRIME y CRYPTGRID).
 * **Ejemplo Incorrecto:**
   ```rpgle
@@ -616,6 +617,34 @@ La extensión incluye un **Participante de Chat de VS Code** impulsado por model
   if esValido;
     procesar();
   endif; // ✅ Válido: IF simple no requiere ELSE
+  ```
+
+---
+
+### ARI-001 - Prevención de Desbordamiento en Operaciones Aritméticas
+* **Nombre de configuración:** `intelliQA.rules.arithmeticOverflow`
+* **Severidad:** Advertencia (Warning)
+* **Justificación:** Las operaciones aritméticas (`+`, `-`, `*`, `/`, `**`) y la asignación de constantes numéricas pueden superar la capacidad declarada de la variable receptora si no se dimensionan correctamente, ocasionando excepciones numéricas en tiempo de ejecución (`RNX0103 - Target for numeric operation is too small`).
+* **Descripción:** Compara de forma determinista la capacidad requerida por los operandos involucrados (variables declaradas en `DCL-S` / `DCL-DS` y literales numéricos explícitos) contra la dimensión de la variable receptora declarada localmente. Excluye de forma inteligente comentarios, cadenas de texto, comparaciones condicionales y sentencias SQL.
+* **Ejemplo Incorrecto:**
+  ```rpgle
+  dcl-s val1 packed(5:2);
+  dcl-s val2 packed(5:2);
+  dcl-s total packed(5:2); // Insuficiente para guardar la suma máxima (requiere 6:2)
+  dcl-s codigo packed(2:0);
+
+  total = val1 + val2; // ❌ Alerta ARI-001: Riesgo de desbordamiento numérico
+  codigo = 1000;       // ❌ Alerta ARI-001: Literal 1000 (4 dígitos) excede capacidad (2 dígitos)
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
+  dcl-s val1 packed(5:2);
+  dcl-s val2 packed(5:2);
+  dcl-s total packed(6:2); // ✅ Capacidad suficiente para almacenar el resultado máximo
+  dcl-s codigo packed(4:0);
+
+  total = val1 + val2;
+  codigo = 1000;
   ```
 
 ---

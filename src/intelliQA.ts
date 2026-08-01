@@ -24,6 +24,7 @@ import { requireSelectOtherRule } from './rules/requireSelectOther';
 import { nestingDepthRule } from './rules/nestingDepth';
 import { blockLengthRule } from './rules/blockLength';
 import { requireIfElseRule } from './rules/requireIfElse';
+import { arithmeticOverflowRule } from './rules/arithmeticOverflow';
 
 export { LintResult };
 
@@ -55,7 +56,8 @@ export class IntelliQA {
     requireSelectOtherRule,
     nestingDepthRule,
     blockLengthRule,
-    requireIfElseRule
+    requireIfElseRule,
+    arithmeticOverflowRule
   ];
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection) {

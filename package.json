@@ -352,6 +352,17 @@
           "default": "warning",
           "description": "Severidad para la ausencia de cláusula ELSE en estructuras IF...ELSEIF"
         },
+        "intelliQA.severity.arithmeticOverflow": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para posible desbordamiento en operaciones aritméticas (+, -, *, /, **)"
+        },
         "intelliQA.rules.requireFree": {
           "type": "boolean",
           "default": false,
@@ -477,6 +488,11 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar que los bloques IF...ELSEIF incluyan una cláusula ELSE final"
+        },
+        "intelliQA.rules.arithmeticOverflow": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar posible desbordamiento numérico en operaciones aritméticas (+, -, *, /, **)"
         },
         "intelliQA.ignoreList": {
           "type": "object",

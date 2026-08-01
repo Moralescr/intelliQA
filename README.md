@@ -31,6 +31,7 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 | `NES-001`   | Control flow nesting depth limit (total combined max 4, loop-specific max 3) | Warning |
 | `BLK-001`   | Control flow block length limit (maximum code lines inside blocks, default 15) | Warning |
 | `IF-001`    | Require final ELSE clause in all IF...ELSEIF conditional chains | Warning |
+| `ARI-001`   | Prevent numeric overflow in arithmetic expressions (`+`, `-`, `*`, `/`, `**`) | Warning |
 
 ---
 
@@ -90,90 +91,4 @@ IntelliQA includes a built-in **VS Code Chat Participant** powered by Language M
 > **Context Awareness:** If an editor is open with code selected, `@intelliQA` analyzes the selection. If no text is selected, it includes the entire open file. If no editor is open, `@intelliQA` processes your query as a general consultation without requiring open code.
 
 ---
-
-## Adding new rules
-
-Thanks to the modular architecture, adding a new rule is very simple.
-1. Create a new file in the `src/rules/` folder.
-2. Implement the `Rule` interface defining `checkLine` (for line-by-line validations) or `checkDocument` (if you need to collect variables across the entire document).
-
-```typescript
-// src/rules/myNewRule.ts
-import * as vscode from 'vscode';
-import { LintResult, Rule, LineMetadata } from '../types';
-
-export const myNewRule: Rule = {
-  name: 'XXX-001',
-  configKey: 'rules.myNewRule',
-  checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration): LintResult[] {
-    const results: LintResult[] = [];
-    if (line.isComment) return results; // Ignore comments
-
-    // Detection logic on line.text or line.upperText...
-    if (line.text.includes('SOMETHING WRONG')) {
-      results.push({
-        line: line.index,
-        column: 0,
-        endColumn: line.text.length,
-        message: 'RULE XXX-001: Description of the problem.',
-        rule: 'XXX-001',
-        severity: vscode.DiagnosticSeverity.Warning
-      });
-    }
-    return results;
-  }
-};
-```
-
-3. Import your rule in `src/intelliQA.ts` and add it to the `allRules` array:
-```typescript
-import { myNewRule } from './rules/myNewRule';
-
-private allRules: Rule[] = [
-  // ... other rules
-  myNewRule
-];
-```
-
----
-
-## Project Structure
-
-```text
-intelliQA/
-├── src/
-│   ├── rules/                # Individual rule modules (21 rules)
-│   │   ├── sqlInjection.ts
-│   │   └── ...
-│   ├── services/             # Dedicated external services
-│   │   └── ibmiService.ts    # IBM i connection & remote member analysis
-│   ├── test/                 # Unit tests and VS Code mock
-│   │   ├── mockVscode.ts
-│   │   └── runTests.ts
-│   ├── extension.ts          # Entry point, command registration
-│   ├── intelliQA.ts          # Main orchestrator (Single-Pass Engine)
-│   ├── exporter.ts           # Excel export logic
-│   ├── reportProvider.ts     # HTML Report in WebView
-│   ├── settingsUI.ts         # Configuration panel WebView
-│   ├── codeActions.ts        # Quick Fix code actions
-│   ├── chatParticipant.ts    # VS Code Chat Participant integration
-│   ├── types.ts              # Global interfaces (LineMetadata, Rule)
-│   └── helpers.ts            # Utility functions
-├── resources/
-│   ├── skills/               # Chat participant skill prompts
-│   │   ├── assistant.md      # Default skill (Intent Router)
-│   │   ├── explicar.md       # Violation explanation skill
-│   │   └── refactorizar.md   # Modernization skill
-│   └── webviews/             # Extracted HTML/CSS/JS UI templates
-│       ├── report.html
-│       └── settings.html
-├── syntaxes/
-│   └── rpgle.tmLanguage.json # RPG syntax highlighting
-├── language-configuration.json
-├── package.json
-└── README.md
-```
-
----
-
-## ENJOY IT
+# Enjoy it the extension!

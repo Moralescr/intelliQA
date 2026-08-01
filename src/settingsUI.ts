@@ -23,7 +23,8 @@ const RULES = [
   { id: 'requireSelectOther', label: 'Cláusula OTHER con lógica en SELECT' },
   { id: 'nestingDepth', label: 'Profundidad de anidamiento de control' },
   { id: 'blockLength', label: 'Máximo de líneas por bloque de control' },
-  { id: 'requireIfElse', label: 'Cláusula ELSE obligatoria en IF...ELSEIF' }
+  { id: 'requireIfElse', label: 'Cláusula ELSE obligatoria en IF...ELSEIF' },
+  { id: 'arithmeticOverflow', label: 'Desbordamiento en operaciones aritméticas (+, -, *, /, **)' }
 ];
 
 export async function showSettingsUI(context: vscode.ExtensionContext) {
