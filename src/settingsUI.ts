@@ -21,10 +21,13 @@ const RULES = [
   { id: 'unusedProcedures', label: 'Procedimientos sin usar' },
   { id: 'blankLiteral', label: 'Literales de espacios en blanco' },
   { id: 'requireSelectOther', label: 'Cláusula OTHER con lógica en SELECT' },
-  { id: 'nestingDepth', label: 'Profundidad de anidamiento de control' },
+  { id: 'nestingDepth', label: 'Anidamiento de estructuras de control' },
   { id: 'blockLength', label: 'Máximo de líneas por bloque de control' },
   { id: 'requireIfElse', label: 'Cláusula ELSE obligatoria en IF...ELSEIF' },
-  { id: 'arithmeticOverflow', label: 'Desbordamiento en operaciones aritméticas (+, -, *, /, **)' }
+  { id: 'arithmeticOverflow', label: 'Desbordamiento en operaciones aritméticas (+, -, *, /, **)' },
+  { id: 'sqlMaxJoins', label: 'Límite de JOINs en sentencias SQL' },
+  { id: 'avoidDynamicSql', label: 'Evitar SQL dinámico (PREPARE / EXECUTE IMMEDIATE)' },
+  { id: 'sqlSetOptionDatfmt', label: 'Definir SET OPTION DATFMT = *ISO en SQLRPGLE con fechas' }
 ];
 
 export async function showSettingsUI(context: vscode.ExtensionContext) {
@@ -76,6 +79,17 @@ export async function showSettingsUI(context: vscode.ExtensionContext) {
           <label style="display: flex; align-items: center; gap: 6px;">
             <span>Máx. líneas por bloque:</span>
             <input type="number" id="maxBlockLines" value="${maxLines}" min="5" max="100" style="width: 50px; background: var(--vscode-input-background, #252526); color: var(--vscode-input-foreground, #cccccc); border: 1px solid var(--vscode-input-border, #3c3c3c); border-radius: 3px; padding: 2px 6px; outline: none;" />
+          </label>
+        </div>`;
+      }
+
+      if (rule.id === 'sqlMaxJoins') {
+        const maxJoins = config.get<number>('maxSqlJoins', 3);
+        extraInputs = `
+        <div class="rule-extra-options" style="display: flex; gap: 16px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--vscode-widget-border, rgba(130,130,130,0.15)); font-size: 12px; color: var(--vscode-descriptionForeground);">
+          <label style="display: flex; align-items: center; gap: 6px;">
+            <span>Máx. JOINs por sentencia:</span>
+            <input type="number" id="maxSqlJoins" value="${maxJoins}" min="1" max="20" style="width: 50px; background: var(--vscode-input-background, #252526); color: var(--vscode-input-foreground, #cccccc); border: 1px solid var(--vscode-input-border, #3c3c3c); border-radius: 3px; padding: 2px 6px; outline: none;" />
           </label>
         </div>`;
       }
@@ -146,6 +160,9 @@ export async function showSettingsUI(context: vscode.ExtensionContext) {
           }
           if (typeof extraNumbersData.maxBlockLines === 'number' && !isNaN(extraNumbersData.maxBlockLines)) {
             await config.update('maxBlockLines', extraNumbersData.maxBlockLines, vscode.ConfigurationTarget.Global);
+          }
+          if (typeof extraNumbersData.maxSqlJoins === 'number' && !isNaN(extraNumbersData.maxSqlJoins)) {
+            await config.update('maxSqlJoins', extraNumbersData.maxSqlJoins, vscode.ConfigurationTarget.Global);
           }
         }
 

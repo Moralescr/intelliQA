@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { DiagnosticItem, exportDiagnosticsToExcel, getAllDiagnostics } from './exporter';
+import { DiagnosticItem, exportDiagnosticsToCSV, getAllDiagnostics } from './exporter';
 
 export class RpgReportProvider {
   private panel: vscode.WebviewPanel | undefined;
@@ -74,7 +74,7 @@ export class RpgReportProvider {
           }
         }
       } else if (msg.command === 'exportExcel' || msg.command === 'exportCSV') {
-        await exportDiagnosticsToExcel(itemsToReport);
+        await exportDiagnosticsToCSV(itemsToReport);
       }
     });
   }

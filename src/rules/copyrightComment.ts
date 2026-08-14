@@ -14,7 +14,7 @@ export const copyrightCommentRule: Rule = {
 
     const severity = getSeverity(config.get<string>('severity.copyrightComment', 'error'));
 
-    // 1. Find the historical line containing "CL00"
+    // Find the historical line containing "CL00"
     const cl00Line = lines.find(line => line.isComment && /\bCL00\b/i.test(line.text));
     if (!cl00Line) {
       results.push({
@@ -28,7 +28,7 @@ export const copyrightCommentRule: Rule = {
       return results;
     }
 
-    // 3. Find the copyright comment line (containing "copyright" case-insensitively)
+    // Find the copyright comment line (containing "copyright" case-insensitively)
     const copyrightCommentLine = lines.find(line => line.isComment && /\bcopyright\b/i.test(line.text));
     if (!copyrightCommentLine) {
       results.push({

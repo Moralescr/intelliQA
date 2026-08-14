@@ -52,7 +52,7 @@ export const blockLengthRule: Rule = {
         continue;
       }
 
-      // --- Opening & Branching structures ---
+      // Opening & Branching structures 
 
       // IF
       if (RE_IF_WORD.test(text)

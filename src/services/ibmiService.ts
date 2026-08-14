@@ -272,10 +272,10 @@ export async function runIBMiAnalysis(
   const msg = `Análisis de ${library}/${sourceFile} finalizado: ${analyzedCount} miembro(s) analizado(s) con éxito.${errorCount > 0 ? ` ${errorCount} errores al cargar.` : ''}${detailMsg}`;
 
   if (totalDiagnosticsCount > 0) {
-    const selection = await vscode.window.showInformationMessage(msg, 'Ver Reporte Completo', 'Exportar a Excel');
+    const selection = await vscode.window.showInformationMessage(msg, 'Ver Reporte Completo', 'Exportar a CSV');
     if (selection === 'Ver Reporte Completo') {
       await vscode.commands.executeCommand('intelliQA.showReport');
-    } else if (selection === 'Exportar a Excel') {
+    } else if (selection === 'Exportar a CSV') {
       await vscode.commands.executeCommand('intelliQA.exportExcel');
     }
   } else {

@@ -76,7 +76,7 @@
       },
       {
         "command": "intelliQA.exportExcel",
-        "title": "RPG: Exportar problemas a Excel",
+        "title": "RPG: Exportar problemas a CSV",
         "icon": "$(file-binary)"
       }
     ],
@@ -363,6 +363,39 @@
           "default": "warning",
           "description": "Severidad para posible desbordamiento en operaciones aritméticas (+, -, *, /, **)"
         },
+        "intelliQA.severity.sqlMaxJoins": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para sentencias SQL con demasiados JOINs en programas SQLRPGLE"
+        },
+        "intelliQA.severity.avoidDynamicSql": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para ejecución de SQL dinámico a partir de variables CHAR/VARCHAR o literales (PREPARE/EXECUTE IMMEDIATE) en SQLRPGLE"
+        },
+        "intelliQA.severity.sqlSetOptionDatfmt": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para programas SQLRPGLE que usan fechas en SQL pero no definen EXEC SQL SET OPTION DATFMT = *ISO;"
+        },
         "intelliQA.rules.requireFree": {
           "type": "boolean",
           "default": false,
@@ -494,6 +527,28 @@
           "default": true,
           "description": "Verificar posible desbordamiento numérico en operaciones aritméticas (+, -, *, /, **)"
         },
+        "intelliQA.rules.sqlMaxJoins": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que las sentencias SQL en programas SQLRPGLE no excedan el número máximo de JOINs permitidos"
+        },
+        "intelliQA.rules.avoidDynamicSql": {
+          "type": "boolean",
+          "default": true,
+          "description": "Evitar la ejecución de SQL dinámico a partir de variables CHAR/VARCHAR o literales (PREPARE / EXECUTE IMMEDIATE) en SQLRPGLE"
+        },
+        "intelliQA.rules.sqlSetOptionDatfmt": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que los programas SQLRPGLE que usen fechas en consultas SQL definan EXEC SQL SET OPTION DATFMT = *ISO;"
+        },
+        "intelliQA.maxSqlJoins": {
+          "type": "integer",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Máximo de cláusulas JOIN permitidas por sentencia SQL (aplica solo a .sqlrpgle). Valor por defecto: 3."
+        },
         "intelliQA.ignoreList": {
           "type": "object",
           "default": {},
@@ -507,7 +562,7 @@
     "vscode:prepublish": "npm run esbuild-base -- --minify",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "esbuild-base": "esbuild src/extension.ts src/excelExporter.ts --bundle --outdir=out --external:vscode --external:./excelExporter --format=cjs --platform=node",
+    "esbuild-base": "esbuild src/extension.ts --bundle --outdir=out --external:vscode --format=cjs --platform=node",
     "esbuild": "npm run esbuild-base -- --sourcemap",
     "esbuild-watch": "npm run esbuild-base -- --sourcemap --watch",
     "package": "vsce package",
@@ -521,8 +576,5 @@
     "esbuild": "^0.28.1",
     "tsx": "^4.23.1",
     "typescript": "^5.3.0"
-  },
-  "dependencies": {
-    "exceljs": "^4.4.0"
   }
 }

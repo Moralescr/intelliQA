@@ -19,6 +19,9 @@ import { unusedProceduresRule } from '../rules/unusedProcedures';
 import { blankLiteralRule } from '../rules/blankLiteral';
 import { requireSelectOtherRule } from '../rules/requireSelectOther';
 import { arithmeticOverflowRule } from '../rules/arithmeticOverflow';
+import { sqlMaxJoinsRule } from '../rules/sqlMaxJoins';
+import { avoidDynamicSqlRule } from '../rules/avoidDynamicSql';
+import { sqlSetOptionDatfmtRule } from '../rules/sqlSetOptionDatfmt';
 import { isComment } from '../helpers';
 import { LineMetadata } from '../types';
 import { getAllDiagnostics } from '../exporter';
@@ -1465,6 +1468,316 @@ function testArithmeticOverflow() {
   }
 }
 
+function testSqlMaxJoins() {
+  console.log('  Running sqlMaxJoins (SQL-003) tests...');
+  const config = createMockConfig({ maxSqlJoins: 3 });
+
+  // Test Case 1: 2 JOINs in .sqlrpgle with max 3 -> passes
+  {
+    const code = `
+      **FREE
+      exec sql
+        select a.f1, b.f2, c.f3
+          into :w1, :w2, :w3
+          from tableA a
+          join tableB b on b.id = a.id
+          left join tableC c on c.id = a.id;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlMaxJoinsRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, '2 JOINs should pass with maxSqlJoins=3');
+  }
+
+  // Test Case 2: 4 JOINs in .sqlrpgle with max 3 -> fails
+  {
+    const code = `
+      **FREE
+      exec sql
+        select a.f1
+          into :w1
+          from tableA a
+          inner join tableB b on b.id = a.id
+          left outer join tableC c on c.id = a.id
+          right join tableD d on d.id = a.id
+          cross join tableE e;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlMaxJoinsRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, '4 JOINs should fail with maxSqlJoins=3');
+    assert.strictEqual(results[0].rule, 'SQL-003');
+  }
+
+  // Test Case 3: 4 JOINs in non-.sqlrpgle file (.rpgle) -> passes (scoped to .sqlrpgle)
+  {
+    const code = `
+      **FREE
+      exec sql
+        select a.f1 into :w1 from tableA a
+        join tableB b on b.id = a.id
+        join tableC c on c.id = a.id
+        join tableD d on d.id = a.id
+        join tableE e on e.id = a.id;
+    `;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = sqlMaxJoinsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should not report SQL-003 in non-sqlrpgle files');
+  }
+}
+
+function testAvoidDynamicSql() {
+  console.log('  Running avoidDynamicSql (SQL-004) tests...');
+  const config = createMockConfig();
+
+  // Test Case 1: Simple PREPARE with host variable -> fails
+  {
+    const code = `
+      **FREE
+      dcl-s wSql varchar(500);
+      exec sql prepare stmt1 from :wSql;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'PREPARE with host variable should trigger SQL-004');
+    assert.strictEqual(results[0].rule, 'SQL-004');
+    assert.ok(results[0].message.includes('PREPARE'));
+  }
+
+  // Test Case 2: PREPARE with string literal -> fails
+  {
+    const code = `
+      **FREE
+      exec sql prepare stmt2 from 'SELECT * FROM CLIENTES WHERE ACTIVO = ?';
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'PREPARE with literal should trigger SQL-004');
+    assert.strictEqual(results[0].rule, 'SQL-004');
+  }
+
+  // Test Case 3: Multiline PREPARE -> fails
+  {
+    const code = `
+      **FREE
+      exec sql
+        prepare dynStmt
+        from :wQuerySql;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'Multiline PREPARE should trigger SQL-004');
+    assert.strictEqual(results[0].rule, 'SQL-004');
+  }
+
+  // Test Case 4: EXECUTE IMMEDIATE with variable -> fails
+  {
+    const code = `
+      **FREE
+      dcl-s wSql char(200);
+      exec sql execute immediate :wSql;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'EXECUTE IMMEDIATE with variable should trigger SQL-004');
+    assert.strictEqual(results[0].rule, 'SQL-004');
+    assert.ok(results[0].message.includes('EXECUTE IMMEDIATE'));
+  }
+
+  // Test Case 5: EXECUTE IMMEDIATE with literal -> fails
+  {
+    const code = `
+      **FREE
+      exec sql execute immediate 'DELETE FROM TEMP_TABLE';
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'EXECUTE IMMEDIATE with literal should trigger SQL-004');
+    assert.strictEqual(results[0].rule, 'SQL-004');
+  }
+
+  // Test Case 6: Static SQL (SELECT ... INTO ...) -> passes
+  {
+    const code = `
+      **FREE
+      dcl-s wNombre char(50);
+      exec sql
+        select nombre into :wNombre
+          from clientes
+         where id = :wId;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Static SQL SELECT INTO should pass');
+  }
+
+  // Test Case 7: Static SQL cursor (DECLARE cur CURSOR FOR SELECT ...) -> passes
+  {
+    const code = `
+      **FREE
+      exec sql
+        declare c1 cursor for
+          select id, nombre from clientes where activo = '1';
+      exec sql open c1;
+      exec sql fetch c1 into :wId, :wNombre;
+      exec sql close c1;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Static SQL Cursor should pass');
+  }
+
+  // Test Case 8: Non-.sqlrpgle file (.rpgle) -> passes (scoped to .sqlrpgle)
+  {
+    const code = `
+      **FREE
+      exec sql prepare stmt from :wSql;
+    `;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Non-sqlrpgle files should be ignored by SQL-004');
+  }
+
+  // Test Case 9: Copybook file in qcopysrc -> passes
+  {
+    const code = `
+      **FREE
+      exec sql prepare stmt from :wSql;
+    `;
+    const lines = createLineMetadata(code, 'qcopysrc/headers.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'qcopysrc/headers.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Copybook files should be ignored by SQL-004');
+  }
+
+  // Test Case 10: Commented dynamic SQL -> passes
+  {
+    const code = `
+      **FREE
+      // exec sql prepare stmt from :wSql;
+      // exec sql execute immediate :wSql;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Commented dynamic SQL should pass');
+  }
+}
+
+function testSqlSetOptionDatfmt() {
+  console.log('  Running sqlSetOptionDatfmt (SQL-005) tests...');
+  const config = createMockConfig();
+
+  // Test Case 1: Program with CURRENT_DATE and SET OPTION DATFMT=*ISO -> passes
+  {
+    const code = `
+      **FREE
+      ctl-opt dftactgrp(*no) datfmt(*iso);
+      exec sql set option datfmt = *iso;
+      dcl-s wFecha date inz;
+      exec sql select current_date into :wFecha from sysibm.sysdummy1;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Should pass when SET OPTION DATFMT=*ISO is defined');
+  }
+
+  // Test Case 2: Program with CURRENT DATE without SET OPTION -> fails
+  {
+    const code = `
+      **FREE
+      ctl-opt dftactgrp(*no) datfmt(*iso);
+      dcl-s wFecha date inz;
+      exec sql select current date into :wFecha from sysibm.sysdummy1;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when CURRENT DATE is used without SET OPTION');
+    assert.strictEqual(results[0].rule, 'SQL-005');
+  }
+
+  // Test Case 3: Program with DATE() scalar function without SET OPTION -> fails
+  {
+    const code = `
+      **FREE
+      ctl-opt dftactgrp(*no);
+      exec sql select date(campo_char) into :wFecha from tabla;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when DATE() function is used without SET OPTION');
+    assert.strictEqual(results[0].rule, 'SQL-005');
+  }
+
+  // Test Case 4: Host variable of type date used in SQL without SET OPTION -> fails
+  {
+    const code = `
+      **FREE
+      dcl-s wFechaInicio date;
+      exec sql select saldo into :wSaldo from clientes where fecha_creacion = :wFechaInicio;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when date host variable is used without SET OPTION');
+    assert.strictEqual(results[0].rule, 'SQL-005');
+  }
+
+  // Test Case 5: Literal date 'YYYY-MM-DD' in SQL without SET OPTION -> fails
+  {
+    const code = `
+      **FREE
+      exec sql select count(*) into :wCount from transacciones where fecha >= '2026-01-01';
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when date literal is used without SET OPTION');
+    assert.strictEqual(results[0].rule, 'SQL-005');
+  }
+
+  // Test Case 6: Combined SET OPTION (commit=*none, datfmt=*iso) -> passes
+  {
+    const code = `
+      **FREE
+      exec sql set option commit = *none, datfmt = *iso, closqlcsr = *endmod;
+      exec sql select current_timestamp into :wTs from sysibm.sysdummy1;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Combined SET OPTION with DATFMT=*ISO should pass');
+  }
+
+  // Test Case 7: Normal SQL without dates or timestamps -> passes
+  {
+    const code = `
+      **FREE
+      dcl-s wNombre char(50);
+      dcl-s wId int(10);
+      exec sql select nombre into :wNombre from clientes where id = :wId;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'SQL without dates should pass without requiring SET OPTION');
+  }
+
+  // Test Case 8: Non-.sqlrpgle file (.rpgle) -> passes
+  {
+    const code = `
+      **FREE
+      exec sql select current_date into :wFecha from sysibm.sysdummy1;
+    `;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Non-sqlrpgle files should be ignored');
+  }
+
+  // Test Case 9: Copybook file in qcopysrc -> passes
+  {
+    const code = `
+      **FREE
+      exec sql select current_date into :wFecha from sysibm.sysdummy1;
+    `;
+    const lines = createLineMetadata(code, 'qcopysrc/headers.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'qcopysrc/headers.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Copybook files should be ignored');
+  }
+}
+
 function runAllTests() {
   console.log('Starting unit tests for IntelliQA rules...');
   try {
@@ -1489,6 +1802,9 @@ function runAllTests() {
     testBlankLiteral();
     testRequireSelectOther();
     testArithmeticOverflow();
+    testSqlMaxJoins();
+    testAvoidDynamicSql();
+    testSqlSetOptionDatfmt();
     console.log('\n\x1b[32m✔ All tests passed successfully!\x1b[0m');
     process.exit(0);
   } catch (error) {

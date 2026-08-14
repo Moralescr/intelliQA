@@ -18,7 +18,7 @@ export const blankLiteralRule: Rule = {
     for (const stmt of statements) {
       const text = stmt.text;
 
-      // A) Check INZ('') or INZ(' ') in declarations (DCL-S, DCL-DS, DCL-SUBF)
+      // Check INZ('') or INZ(' ') in declarations (DCL-S, DCL-DS, DCL-SUBF)
       if (/\bDCL-S\b|\bDCL-DS\b|\bDCL-SUBF\b/i.test(text)) {
         const inzMatch = text.match(/\bINZ\s*\(\s*'\s*'\s*\)/i);
         if (inzMatch) {
@@ -35,7 +35,7 @@ export const blankLiteralRule: Rule = {
         continue;
       }
 
-      // B) Check Assignments in body: var = '' or var = ' ' or var = '   '
+      // Check Assignments in body: var = '' or var = ' ' or var = '   '
       const assignMatch = text.match(/\b([A-Za-z0-9_#@$]+(?:\.[A-Za-z0-9_#@$]+)?)\s*=\s*'\s*'\s*;/);
       if (assignMatch) {
         const rawVarName = assignMatch[1];

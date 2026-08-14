@@ -2,7 +2,7 @@
 
 **IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)** y **CLLE** en sistemas **IBM i**. 
 
-Este manual describe en detalle las **21 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
+Este manual describe en detalle las **25 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
 
 ---
 
@@ -32,6 +32,9 @@ Este manual describe en detalle las **21 reglas** implementadas en la extensión
 | [**BLK-001**](#blk-001---máximo-de-líneas-por-bloque-de-control) | `blockLength` | Advertencia | Limita la cantidad de líneas de código dentro de bloques de control. |
 | [**IF-001**](#if-001---cláusula-else-obligatoria-en-estructuras-ifelseif) | `requireIfElse` | Advertencia | Exige cláusula `ELSE` en estructuras condicionales que usen `ELSEIF`. |
 | [**ARI-001**](#ari-001---prevención-de-desbordamiento-en-operaciones-aritméticas) | `arithmeticOverflow` | Advertencia | Detecta riesgo de desbordamiento de búfer/numérico en operaciones (`+`, `-`, `*`, `/`, `**`). |
+| [**SQL-003**](#sql-003---límite-de-joins-en-sentencias-sql) | `sqlMaxJoins` | Advertencia | Limita el número máximo de JOINs en sentencias SQL embebidas en programas `.sqlrpgle`. |
+| [**SQL-004**](#sql-004---evitar-sql-dinámico-desde-charvarchar) | `avoidDynamicSql` | Advertencia | Evita la ejecución de SQL dinámico (`PREPARE` / `EXECUTE IMMEDIATE`) desde variables `CHAR`/`VARCHAR`. |
+| [**SQL-005**](#sql-005---definir-set-option-datfmt--iso-con-fechas) | `sqlSetOptionDatfmt` | Advertencia | Exige `EXEC SQL SET OPTION DATFMT = *ISO;` en programas SQLRPGLE que utilicen fechas en SQL. |
 
 ---
 
@@ -649,6 +652,96 @@ La extensión incluye un **Participante de Chat de VS Code** impulsado por model
 
 ---
 
+### SQL-003 - Límite de JOINs en Sentencias SQL
+* **Nombre de configuración:** `intelliQA.rules.sqlMaxJoins`
+* **Umbral configurable:** `intelliQA.maxSqlJoins` (por defecto: `3`, rango: 1–20)
+* **Severidad:** Advertencia (Warning)
+* **Aplica a:** Archivos `.sqlrpgle` únicamente (excluye `.rpgle`, `.clle`, copybooks).
+* **Justificación:** Un exceso de cláusulas JOIN en una sola sentencia SQL es una señal de alta complejidad: dificulta la lectura, el mantenimiento y el rendimiento en DB2 for i. Dividir la lógica en vistas, subconsultas o múltiples consultas más simples mejora la trazabilidad y permite al optimizador de consultas actuar de forma más eficiente.
+* **Descripción:** Analiza cada bloque `EXEC SQL ... ;` (incluyendo los que se extienden en múltiples líneas) y cuenta las ocurrencias de cualquier variante de JOIN: `JOIN`, `INNER JOIN`, `LEFT JOIN`, `LEFT OUTER JOIN`, `RIGHT JOIN`, `RIGHT OUTER JOIN`, `FULL JOIN`, `FULL OUTER JOIN` y `CROSS JOIN`. Si el total supera el valor de `maxSqlJoins`, se emite un diagnóstico apuntando a la primera línea del bloque SQL.
+* **Ejemplo Incorrecto** (con `maxSqlJoins = 3`):
+  ```sqlrpgle
+  exec sql
+    select a.campo1, b.campo2, c.campo3, d.campo4
+      into :wCampo1, :wCampo2, :wCampo3, :wCampo4
+      from tablaA a
+      join tablaB b on b.id = a.id   -- JOIN 1
+      join tablaC c on c.id = a.id   -- JOIN 2
+      join tablaD d on d.id = a.id   -- JOIN 3
+      join tablaE e on e.id = a.id;  -- \u274c JOIN 4 — supera el límite
+  ```
+* **Ejemplo Correcto** (consulta dividida o usando una vista):
+  ```sqlrpgle
+  // Opción A: reducir JOINs usando una vista preexistente
+  exec sql
+    select a.campo1, b.campo2, c.campo3
+      into :wCampo1, :wCampo2, :wCampo3
+      from tablaA a
+      join tablaB b on b.id = a.id
+      join vistaCD vc on vc.id = a.id;  // ✅ Solo 2 JOINs
+  ```
+
+---
+
+### SQL-004 - Evitar SQL Dinámico desde CHAR/VARCHAR
+* **Nombre de configuración:** `intelliQA.rules.avoidDynamicSql`
+* **Severidad:** Advertencia (Warning)
+* **Aplica a:** Archivos `.sqlrpgle` únicamente (excluye `.rpgle`, `.clle`, copybooks).
+* **Justificación:** La ejecución de SQL dinámico a partir de variables de caracteres (`CHAR`, `VARCHAR`) o literales mediante `PREPARE` o `EXECUTE IMMEDIATE` degrada el rendimiento de la base de datos (requiere validación, análisis léxico/sintáctico y generación de planes de acceso en tiempo de ejecución), rompe la trazabilidad del sistema de dependencias de objetos en IBM i (`DSPPGMREF`) e incrementa los riesgos de seguridad y desbordamiento de búfer. Se debe priorizar el uso de SQL Estático.
+* **Descripción:** Identifica sentencias `EXEC SQL` que ejecuten SQL dinámico mediante las cláusulas `PREPARE ... FROM` o `EXECUTE IMMEDIATE`.
+* **Ejemplo Incorrecto:**
+  ```sqlrpgle
+  dcl-s wSql varchar(1000);
+
+  wSql = 'SELECT nombre, saldo FROM clientes WHERE id = ?';
+  exec sql prepare stmt1 from :wSql;
+  exec sql declare cur1 cursor for stmt1;
+  exec sql open cur1 using :wIdCliente;
+  ```
+* **Ejemplo Correcto (SQL Estático):**
+  ```sqlrpgle
+  exec sql
+    declare cur1 cursor for
+      select nombre, saldo
+        from clientes
+       where id = :wIdCliente;
+
+  exec sql open cur1;
+  ```
+
+---
+
+### SQL-005 - Definir SET OPTION DATFMT = *ISO con Fechas
+* **Nombre de configuración:** `intelliQA.rules.sqlSetOptionDatfmt`
+* **Severidad:** Advertencia (Warning)
+* **Aplica a:** Archivos `.sqlrpgle` únicamente (excluye `.rpgle`, `.clle`, copybooks).
+* **Justificación:** El precompilador de SQL de IBM i (`CRTSQLRPGI`) no hereda el formato de fecha definido en `CTL-OPT DATFMT(*ISO)` de RPG. Si en las sentencias SQL se utilizan funciones de fecha/hora (`DATE()`, `CURRENT DATE`, `TIMESTAMP()`, etc.), literales `'YYYY-MM-DD'` o variables host tipo `Date`, el precompilador asumirá el formato por defecto del trabajo (`*JOB`, como `*MDY` o `*DMY`). Esto ocasiona fallas críticas en tiempo de ejecución (`SQLCODE -181: The string representation of a datetime value is not valid` / `SQLSTATE 22007`).
+* **Descripción:** Comprueba que en los programas `.sqlrpgle` que hagan uso de operaciones, funciones, registros especiales (`CURRENT DATE`, `CURRENT TIMESTAMP`), literales o variables tipo `Date`/`Timestamp` dentro de sentencias `EXEC SQL`, exista la directiva `EXEC SQL SET OPTION DATFMT = *ISO;` al inicio del programa.
+* **Ejemplo Incorrecto (Usa CURRENT_DATE pero no tiene SET OPTION):**
+  ```sqlrpgle
+  **FREE
+  ctl-opt dftactgrp(*no) datfmt(*iso);
+
+  dcl-s wFecha date inz;
+
+  exec sql
+    select current_date into :wFecha from sysibm.sysdummy1;
+  ```
+* **Ejemplo Correcto:**
+  ```sqlrpgle
+  **FREE
+  ctl-opt dftactgrp(*no) datfmt(*iso);
+
+  exec sql set option datfmt = *iso;
+
+  dcl-s wFecha date inz;
+
+  exec sql
+    select current_date into :wFecha from sysibm.sysdummy1;
+  ```
+
+---
+
 ## Análisis Masivo de Archivos Fuente y Exportación de Reportes
 
 ### 1. Análisis de Archivos Físicos de Fuente Remotos (IBM i)
@@ -656,9 +749,9 @@ Desde el explorador de objetos de la extensión **Code for IBM i**, es posible d
 * Examina todos los miembros remotos soportados (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`).
 * Consolida todos los hallazgos en el panel de Problemas de VS Code y emite un resumen al finalizar.
 
-### 2. Exportación a Excel (`.xls` / `.xlsx`)
-Mediante el comando **`RPG: Exportar problemas a Excel`** o desde el botón **`Exportar Excel`** del reporte webview:
-* Genera una hoja de cálculo estructurada con estilos visuales por severidad.
-* Formateada estrictamente con las columnas: `Nombre del Tipo Error`, `Programa`, `Línea` y `Descripción`.
+### 2. Exportación a CSV (`.csv`)
+Mediante el comando **`RPG: Exportar problemas a CSV`** o desde el botón **`Exportar CSV`** del reporte webview:
+* Genera un archivo CSV con codificación UTF-8 BOM para compatibilidad con Excel.
+* Formateada con 14 columnas: `N°`, `Descripción`, `Tipo evento`, `Fuente`, `Fecha reporte`, `Categoría`, `Asignado a:`, `Fecha estimada de respuesta`, `Fecha Respuesta`, `Estado Evento:`, `Respuesta:`, `QA`, `Comentarios QA`, `Evidencia`.
 3. **Consulta sin Código Abierto:** Permite responder preguntas teóricas sobre RPGLE, IBM i y estándares corporativos sin requerir que tengas un archivo abierto en el editor.
 4. **Adjunción Dinámica de Referencias:** Inyecta automáticamente manuales técnicos y reglas de calidad en las consultas mediante directivas de referencia (ej: `references/files.md`).

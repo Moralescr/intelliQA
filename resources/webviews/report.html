@@ -282,7 +282,7 @@
       <p class="subtitle">Archivo: <strong>{{fileName}}</strong> · Generado: {{currentDate}}</p>
     </div>
     <div class="export-bar">
-      <button class="action-btn csv-btn" id="btn-export-excel">Exportar Excel</button>
+      <button class="action-btn csv-btn" id="btn-export-csv">Exportar CSV</button>
     </div>
   </div>
 
@@ -328,10 +328,10 @@
       });
     });
 
-    const btnExcel = document.getElementById('btn-export-excel');
-    if (btnExcel) {
-      btnExcel.addEventListener('click', () => {
-        vscode.postMessage({ command: 'exportExcel' });
+    const btnCsv = document.getElementById('btn-export-csv');
+    if (btnCsv) {
+      btnCsv.addEventListener('click', () => {
+        vscode.postMessage({ command: 'exportCSV' });
       });
     }
 

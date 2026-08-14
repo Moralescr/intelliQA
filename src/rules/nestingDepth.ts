@@ -51,7 +51,7 @@ export const nestingDepthRule: Rule = {
         continue;
       }
 
-      // --- Detect opening structures ---
+      // Detect opening structures 
 
       // IF
       if (RE_IF_WORD.test(text)
@@ -84,7 +84,7 @@ export const nestingDepthRule: Rule = {
         continue;
       }
 
-      // --- Detect closing structures ---
+      // Detect closing structures
 
       // ENDIF or END-IF
       if (RE_ENDIF_STMT.test(text)) {
@@ -130,7 +130,7 @@ function checkAndReport(
     return;
   }
 
-  // Check 1: Total combined nesting depth
+  // Total combined nesting depth
   const totalDepth = stack.length;
   if (totalDepth > maxNestingDepth) {
     const col = Math.max(0, stmt.startLineText.search(RE_BLOCK_WORD));
@@ -146,7 +146,7 @@ function checkAndReport(
     return;
   }
 
-  // Check 2: Loop-specific nesting depth (iterative count, zero memory allocations)
+  // Loop-specific nesting depth (iterative count, zero memory allocations)
   if (LOOP_TYPES.has(currentBlock.type)) {
     let loopDepth = 0;
     for (let i = 0; i < stack.length; i++) {

@@ -25,6 +25,9 @@ import { nestingDepthRule } from './rules/nestingDepth';
 import { blockLengthRule } from './rules/blockLength';
 import { requireIfElseRule } from './rules/requireIfElse';
 import { arithmeticOverflowRule } from './rules/arithmeticOverflow';
+import { sqlMaxJoinsRule } from './rules/sqlMaxJoins';
+import { avoidDynamicSqlRule } from './rules/avoidDynamicSql';
+import { sqlSetOptionDatfmtRule } from './rules/sqlSetOptionDatfmt';
 
 export { LintResult };
 
@@ -57,7 +60,10 @@ export class IntelliQA {
     nestingDepthRule,
     blockLengthRule,
     requireIfElseRule,
-    arithmeticOverflowRule
+    arithmeticOverflowRule,
+    sqlMaxJoinsRule,
+    avoidDynamicSqlRule,
+    sqlSetOptionDatfmtRule
   ];
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection) {

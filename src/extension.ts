@@ -4,7 +4,7 @@ import { RpgReportProvider } from './reportProvider';
 import { IntelliQACodeActionProvider } from './codeActions';
 import { registerChatParticipant } from './chatParticipant';
 import { runIBMiAnalysis } from './services/ibmiService';
-import { getAllDiagnostics, exportDiagnosticsToExcel } from './exporter';
+import { getAllDiagnostics, exportDiagnosticsToCSV } from './exporter';
 
 let linter: IntelliQA;
 let diagnosticCollection: vscode.DiagnosticCollection;
@@ -114,11 +114,11 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Command: Export all problems in Problems tab to Excel
+  // Command: Export all problems in Problems tab to CSV
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.exportExcel', async () => {
       const items = getAllDiagnostics(diagnosticCollection);
-      await exportDiagnosticsToExcel(items);
+      await exportDiagnosticsToCSV(items);
     })
   );
 

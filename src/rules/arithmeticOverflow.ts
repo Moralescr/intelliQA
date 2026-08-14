@@ -141,7 +141,7 @@ export const arithmeticOverflowRule: Rule = {
 
     const severity = getSeverity(config.get<string>('severity.arithmeticOverflow', 'warning'));
 
-    // Step 1: Collect numeric variable definitions (DCL-S and DCL-DS subfields)
+    // Collect numeric variable definitions (DCL-S and DCL-DS subfields)
     const varMap = new Map<string, NumericVarInfo>();
     let inDs = false;
 
@@ -171,7 +171,7 @@ export const arithmeticOverflowRule: Rule = {
       return results;
     }
 
-    // Step 2: Scan for assignments
+    // Scan for assignments
     for (const line of lines) {
       if (line.isComment) continue;
 
@@ -267,7 +267,7 @@ export const arithmeticOverflowRule: Rule = {
       const required = calcRequiredCapacity(allOperands, op);
 
       if (targetVar.totalDigits < required.totalDigits ||
-          (op === 'mul' && targetVar.decDigits < required.decDigits)) {
+        (op === 'mul' && targetVar.decDigits < required.decDigits)) {
         const opLabel = op === 'mul' ? 'multiplicación' : 'suma/resta';
         const decInfo = op === 'mul'
           ? ` (${required.decDigits} decimales), pero "${target}" solo tiene ${targetVar.totalDigits} dígitos (${targetVar.decDigits} decimales)`

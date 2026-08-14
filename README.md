@@ -24,6 +24,9 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 | `PRC-001`   | Defined procedures (DCL-PROC) that are never invoked in the program | Information |
 | `SQL-001`   | Possible SQL injection vulnerabilities (string concatenation or EXECUTE IMMEDIATE) | Warning |
 | `SQL-002`   | Use of `SELECT *` inside SQL statements instead of explicit columns | Warning |
+| `SQL-003`   | Excessive JOINs in a single embedded SQL statement (`.sqlrpgle` only, configurable max, default 3) | Warning |
+| `SQL-004`   | Avoid dynamic SQL execution from CHAR/VARCHAR or literals (`PREPARE`, `EXECUTE IMMEDIATE`) | Warning |
+| `SQL-005`   | Require `EXEC SQL SET OPTION DATFMT = *ISO;` in SQLRPGLE programs using dates in SQL | Warning |
 | `SUB-001`   | Declared subroutines that are never invoked in the program | Information |
 | `VAR-001`   | Standalone variables defined without explicit initialization using INZ | Warning |
 | `VAR-002`   | Use of empty string ('') or blank space (' ') literals; must use *BLANKS or CLEAR | Information |
@@ -49,7 +52,7 @@ Activates automatically when:
 | `RPG: Analyze standards of current file` | Run manual analysis of the open file |
 | `RPG: Analyze members of source physical file` | Analyze all remote members within an IBM i Source Physical File |
 | `RPG: Show analysis report` | View interactive HTML report for single file or entire source physical file |
-| `RPG: Export problems to Excel` | Export active problems to a formatted Excel file (`.xlsx`) with custom columns |
+| `RPG: Export problems to CSV` | Export active problems to a formatted CSV file (`.csv`) with structured columns |
 | `RPG: Configure IntelliQA rules` | Open configuration UI to activate/deactivate rules and define severity levels |
 
 Access: `Ctrl+Shift+P` → search "RPG:" or right-click a Source Physical File in the IBM i Object Browser.
@@ -61,12 +64,10 @@ Access: `Ctrl+Shift+P` → search "RPG:" or right-click a Source Physical File i
 1. **Remote Source Physical File Analysis**:
    - Right-click any Source Physical File (e.g. `QRPGLESRC`) in the **Code for IBM i** Object Browser and select **`RPG: Analyze members of source physical file`**.
    - Analyzes all RPGLE, SQLRPGLE, CLLE, PF, LF, PRTF, DSPF members in parallel.
-2. **Formatted Excel Export**:
-   - Generates an Excel Spreadsheet (`.xls`/`.xlsx`) with custom header formatting and 4 structured columns:
-     - `Nombre del Tipo Error` (e.g. Error (CTL-001))
-     - `Programa` (e.g. AZXXXX.RPGLE)
-     - `Línea` (e.g. 66)
-     - `Descripción` (e.g. REGLA CTL-001: ...)
+2. **Formatted CSV Export**:
+   - Generates a CSV file (`.csv`) with UTF-8 BOM encoding for Excel compatibility.
+   - Includes 14 structured columns:
+     - `N°`, `Descripción`, `Tipo evento`, `Fuente`, `Fecha reporte`, `Categoría`, `Asignado a:`, `Fecha estimada de respuesta`, `Fecha Respuesta`, `Estado Evento:`, `Respuesta:`, `QA`, `Comentarios QA`, `Evidencia`
 
 ---
 
