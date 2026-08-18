@@ -220,6 +220,17 @@
           "default": "warning",
           "description": "Severidad para archivos declarados con USAGE(*UPDATE/*OUTPUT/*DELETE) que no se utilizan"
         },
+        "intelliQA.severity.fileOpenClose": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para archivos declarados con USROPN que no tengan OPEN y/o CLOSE explícitos"
+        },
         "intelliQA.severity.unusedDefinitions": {
           "type": "string",
           "enum": [
@@ -440,6 +451,11 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar que el uso de los archivos coincida con su declaración USAGE"
+        },
+        "intelliQA.rules.fileOpenClose": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que los archivos declarados con USROPN tengan OPEN y CLOSE explícitos"
         },
         "intelliQA.rules.unusedDefinitions": {
           "type": "boolean",

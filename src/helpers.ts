@@ -16,6 +16,8 @@ function isCommentPrefix(prefix: string): boolean {
   return clean.length === 0;
 }
 
+const RPG_SPECIAL_WORDS = /^\*(?:IN\b|IN\d+|INLR|INU[1-8]|INK[A-Z]|IN\s*\(|ON|OFF|NULL|BLANKS?|ZEROS?|HIVAL|LOVAL|ALL|ENTRY|LDA|PDA|SYS|ROUTINE|PROGRAM)\b/i;
+
 /**
  * Determines if a line is an RPG comment.
  * Free format:  starts with //
@@ -27,12 +29,7 @@ export function isComment(line: string, filename: string = ''): boolean {
     return trimmed.startsWith('/*');
   }
 
-  // Exclude RPG system keywords/indicators starting with * (e.g. *IN01, *INLR, *ON, *OFF)
-  if (/^\*(?:IN\b|IN\d+|INLR|INU[1-8]|ON|OFF|NULL|BLANKS?|ZEROS?|HIVAL|LOVAL|ALL)\b/i.test(trimmed)) {
-    return false;
-  }
-
-  // Check if there is an inline comment indicator '//' or '/*' or '*'
+  // Check if there is an inline comment indicator '//' or '/*'
   // and the prefix before it is a comment prefix
   const doubleSlashIndex = line.indexOf('//');
   if (doubleSlashIndex !== -1 && isCommentPrefix(line.substring(0, doubleSlashIndex))) {
@@ -46,10 +43,22 @@ export function isComment(line: string, filename: string = ''): boolean {
 
   const asteriskIndex = line.indexOf('*');
   if (asteriskIndex !== -1 && isCommentPrefix(line.substring(0, asteriskIndex))) {
+    const afterAsterisk = line.substring(asteriskIndex);
+    if (RPG_SPECIAL_WORDS.test(afterAsterisk)) {
+      return false;
+    }
     return true;
   }
 
-  return trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*') || /^.{6}\*/.test(line);
+  if (/^.{6}\*/.test(line)) {
+    const afterCol7 = line.substring(6);
+    if (RPG_SPECIAL_WORDS.test(afterCol7)) {
+      return false;
+    }
+    return true;
+  }
+
+  return trimmed.startsWith('//') || trimmed.startsWith('/*');
 }
 
 /**

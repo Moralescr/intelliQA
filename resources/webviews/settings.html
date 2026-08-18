@@ -182,6 +182,11 @@
                 extraNumbers['maxBlockLines'] = parseInt(maxBlockLinesEl.value, 10);
             }
 
+            const maxSqlJoinsEl = document.getElementById('maxSqlJoins');
+            if (maxSqlJoinsEl) {
+                extraNumbers['maxSqlJoins'] = parseInt(maxSqlJoinsEl.value, 10);
+            }
+
             vscode.postMessage({ command: 'saveConfig', data: { rules, severities, extraNumbers } });
 
             const btn = document.querySelector('.btn-save');

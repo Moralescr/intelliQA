@@ -2,6 +2,7 @@ import './mockVscode';
 import * as assert from 'assert';
 import { requireInzRule } from '../rules/requireInz';
 import { fileUsageRule } from '../rules/fileUsage';
+import { fileOpenCloseRule } from '../rules/fileOpenClose';
 import { ctlOptAzRule } from '../rules/ctlOptAz';
 import { requireFreeRule } from '../rules/requireFree';
 import { namingConventionsRule } from '../rules/namingConventions';
@@ -22,6 +23,8 @@ import { arithmeticOverflowRule } from '../rules/arithmeticOverflow';
 import { sqlMaxJoinsRule } from '../rules/sqlMaxJoins';
 import { avoidDynamicSqlRule } from '../rules/avoidDynamicSql';
 import { sqlSetOptionDatfmtRule } from '../rules/sqlSetOptionDatfmt';
+import { blockLengthRule } from '../rules/blockLength';
+import { nestingDepthRule } from '../rules/nestingDepth';
 import { isComment } from '../helpers';
 import { LineMetadata } from '../types';
 import { getAllDiagnostics } from '../exporter';
@@ -160,7 +163,7 @@ function testRequireInz() {
   {
     const code = `dcl-s myUninitializedVar char(10);`;
     const lines = createLineMetadata(code);
-    
+
     // QCOPYSRC path should pass
     const resultsQcopy = requireInzRule.checkDocument!(lines, config, 'member:/CONNECTION/LIBRARY/QCOPYSRC/MEMBER.MBR');
     assert.strictEqual(resultsQcopy.length, 0, 'Should bypass requireInz check for QCOPYSRC files');
@@ -420,18 +423,17 @@ function testCtlOptAz() {
     assert.strictEqual(results.length, 0, 'Should pass when ACTGRP(*NEW) is specified');
   }
 
-  // Test Case 9: AMxxxx programs (e.g. AM2600.rpgle) without actgrp -> should pass
+  // Test Case 9: AMxxxx programs (e.g. AM2600.rpgle) without dftactgrp and actgrp -> should pass
   {
     const code = `
       CTL-OPT
-        dftactgrp(*no)
         alwnull(*usrctl)
         option(*nodebugio)
         copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
     `;
     const lines = createLineMetadata(code, 'AM2600.rpgle');
     const results = ctlOptAzRule.checkDocument!(lines, config, 'AM2600.rpgle');
-    assert.strictEqual(results.length, 0, 'Should pass for AM2600 program without actgrp parameter');
+    assert.strictEqual(results.length, 0, 'Should pass for AM2600 program without dftactgrp and actgrp parameters');
   }
 
   // Test Case 8: CTL-OPT missing both ACTGRP(*CALLER) and ACTGRP(*NEW) -> should fail
@@ -1149,6 +1151,10 @@ function testIsComment() {
   assert.strictEqual(isComment('  dcl-s myVar;'), false);
   assert.strictEqual(isComment('eval x = y * 2;'), false);
   assert.strictEqual(isComment('dcl-s vprm               char(1024);   // For file AUPXM'), false);
+  assert.strictEqual(isComment('CL04       *in51 = *on;   //green                          cview = 4'), false);
+  assert.strictEqual(isComment('000100*in55 = *on;'), false);
+  assert.strictEqual(isComment('       *inLR = *on;'), false);
+  assert.strictEqual(isComment('*in01 = *off;'), false);
 }
 
 function testUnusedProcedures() {
@@ -1334,6 +1340,21 @@ Endsl;`;
   const lines4 = createLineMetadata(code4);
   const r4 = requireSelectOtherRule.checkDocument!(lines4, config);
   assert.strictEqual(r4.length, 0, 'SEL-001 T4: SQL SELECT should be ignored');
+
+  // Test 5: SELECT with prefixed indicator assignment inside OTHER -> SHOULD PASS
+  const code5 = `CL04     select;
+CL04     when tcpsty = 'C' and %subst(cmndev:1:2) = 'LS';
+CL04       *in55 = *on;   //white                          cview = 1
+CL04     when tcpsty = 'C' and %subst(cmndev:1:2) = 'RS';
+CL04       *in50 = *on;   //blue                           cview = 2
+CL04     when tcpsty <> 'C' and tcptyp = 'F';
+CL04       *in52 = *on;   //light blue                     cview = 3
+CL04     other;
+CL04       *in51 = *on;   //green                          cview = 4
+CL04     endsl;`;
+  const lines5 = createLineMetadata(code5);
+  const r5 = requireSelectOtherRule.checkDocument!(lines5, config);
+  assert.strictEqual(r5.length, 0, 'SEL-001 T5: SELECT with indicator assignment in OTHER should pass');
 }
 
 function testArithmeticOverflow() {
@@ -1778,6 +1799,347 @@ function testSqlSetOptionDatfmt() {
   }
 }
 
+function testFileOpenClose() {
+  console.log('  Running fileOpenClose (FIL-002) tests...');
+  const config = createMockConfig();
+
+  // Test 1: USROPN with OPEN and CLOSE -> should pass
+  {
+    const code = `dcl-f CLIENTES usage(*input) usropn;
+open CLIENTES;
+chain idCliente CLIENTES;
+close CLIENTES;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should have no errors when USROPN file has OPEN and CLOSE');
+  }
+
+  // Test 2: USROPN without OPEN -> should fail with 1 error
+  {
+    const code = `dcl-f CLIENTES usage(*input) usropn;
+chain idCliente CLIENTES;
+close CLIENTES;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should find 1 error for missing OPEN');
+    assert.ok(results[0].message.includes('OPEN'), 'Error should mention OPEN');
+  }
+
+  // Test 3: USROPN without CLOSE -> should fail with 1 error
+  {
+    const code = `dcl-f CLIENTES usage(*input) usropn;
+open CLIENTES;
+chain idCliente CLIENTES;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should find 1 error for missing CLOSE');
+    assert.ok(results[0].message.includes('CLOSE'), 'Error should mention CLOSE');
+  }
+
+  // Test 4: USROPN without OPEN and CLOSE -> should fail with 2 errors
+  {
+    const code = `dcl-f CLIENTES usage(*input) usropn;
+chain idCliente CLIENTES;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 2, 'Should find 2 errors for missing OPEN and CLOSE');
+  }
+
+  // Test 5: File without USROPN -> should pass (RPG auto-opens)
+  {
+    const code = `dcl-f CLIENTES usage(*input);
+chain idCliente CLIENTES;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should have no errors when file has no USROPN');
+  }
+
+  // Test 6: WORKSTN with USROPN -> should be excluded
+  {
+    const code = `dcl-f PANTALLA workstn usropn;
+open PANTALLA;
+close PANTALLA;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should skip WORKSTN files');
+  }
+
+  // Test 7: PRINTER with USROPN -> should be excluded
+  {
+    const code = `dcl-f REPORTE printer usropn;
+open REPORTE;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should skip PRINTER files');
+  }
+
+  // Test 8: Conditional OPEN/CLOSE (inside IF) -> should pass
+  {
+    const code = `dcl-f CLIENTES usage(*input) usropn;
+if not %open(CLIENTES);
+  open CLIENTES;
+endif;
+chain idCliente CLIENTES;
+close CLIENTES;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should accept conditional OPEN/CLOSE');
+  }
+
+  // Test 9: Multiple files, one with USROPN missing CLOSE -> 1 error
+  {
+    const code = `dcl-f CLIENTES usage(*input) usropn;
+dcl-f PRODUCTOS usage(*input);
+open CLIENTES;
+chain idCliente CLIENTES;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should find 1 error only for USROPN file missing CLOSE');
+    assert.ok(results[0].message.includes('CLOSE'), 'Error should mention CLOSE');
+    assert.ok(results[0].message.includes('CLIENTES'), 'Error should mention the file name');
+  }
+
+  console.log('    \x1b[32m✔ All fileOpenClose tests passed\x1b[0m');
+}
+
+function testBlockLength() {
+  console.log('  Running blockLength (BLK-001) tests...');
+  const config = createMockConfig({ maxBlockLines: 15 });
+
+  // Test 1: User's SELECT with multiple WHEN clauses inside IF -> should pass (each WHEN has <= 15 lines)
+  {
+    const code = `
+      Clear TRACE;
+      CHAIN (PRMSID:CMNAPL:CMNDEV) AZTCP;
+      IF %FOUND(AZTCP);
+        SELECT;
+          WHEN TCPDIR = 'C';
+            TRACE = TCPDIP;
+          WHEN TCPDIR = 'S';
+            TRACE = TCPDRC;
+            IF TRACE = *BLANKS;
+              EXSR ListTCP;
+              TRACE2 = CMNFIL;
+              TRACE = TRACE2;
+            ENDIF;
+        ENDSL;
+        IF TRACE = *BLANKS;
+          CRTMSG = %TRIM(UMSG(2));
+          Err ='AWL0281';
+        ENDIF;
+      ENDIF;
+    `;
+    const lines = createLineMetadata(code);
+    const results = blockLengthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'BLK-001 T1: User snippet with multiple WHENs in IF should have no errors');
+  }
+
+  // Test 2: WHEN block with > 15 lines of code -> should flag BLK-001 on WHEN line
+  {
+    const code = `
+      SELECT;
+        WHEN cond = 'A';
+          x1 = 1;
+          x2 = 2;
+          x3 = 3;
+          x4 = 4;
+          x5 = 5;
+          x6 = 6;
+          x7 = 7;
+          x8 = 8;
+          x9 = 9;
+          x10 = 10;
+          x11 = 11;
+          x12 = 12;
+          x13 = 13;
+          x14 = 14;
+          x15 = 15;
+          x16 = 16;
+        OTHER;
+          x = 0;
+      ENDSL;
+    `;
+    const lines = createLineMetadata(code);
+    const results = blockLengthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'BLK-001 T2: WHEN with 16 lines should flag');
+    assert.strictEqual(results[0].rule, 'BLK-001');
+    assert.ok(results[0].message.includes('WHEN'), 'Error message should mention WHEN block');
+    assert.ok(results[0].message.includes('16 líneas'), 'Error message should mention 16 lines');
+  }
+
+  // Test 3: OTHER block with > 15 lines of code -> should flag BLK-001 on OTHER line
+  {
+    const code = `
+      SELECT;
+        WHEN cond = 'A';
+          x1 = 1;
+        OTHER;
+          x1 = 1;
+          x2 = 2;
+          x3 = 3;
+          x4 = 4;
+          x5 = 5;
+          x6 = 6;
+          x7 = 7;
+          x8 = 8;
+          x9 = 9;
+          x10 = 10;
+          x11 = 11;
+          x12 = 12;
+          x13 = 13;
+          x14 = 14;
+          x15 = 15;
+          x16 = 16;
+      ENDSL;
+    `;
+    const lines = createLineMetadata(code);
+    const results = blockLengthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'BLK-001 T3: OTHER with 16 lines should flag');
+    assert.strictEqual(results[0].rule, 'BLK-001');
+    assert.ok(results[0].message.includes('OTHER'), 'Error message should mention OTHER block');
+  }
+
+  // Test 4: Nested SELECT inside WHEN -> proper scope isolation
+  {
+    const code = `
+      SELECT;
+        WHEN cond1 = 1;
+          a = 1;
+          SELECT;
+            WHEN subcond = 2;
+              b = 2;
+            OTHER;
+              b = 3;
+          ENDSL;
+          c = 4;
+        WHEN cond1 = 2;
+          d = 5;
+      ENDSL;
+    `;
+    const lines = createLineMetadata(code);
+    const results = blockLengthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'BLK-001 T4: Nested SELECT should isolate scopes properly');
+  }
+
+  console.log('    \x1b[32m✔ All blockLength tests passed\x1b[0m');
+}
+
+function testNestingDepth() {
+  console.log('  Running nestingDepth (NES-001) tests...');
+  const config = createMockConfig({ maxNestingDepth: 4, maxLoopNesting: 3 });
+
+  // Test 1: Combined depth <= 4 levels (FOR -> DOW -> IF -> IF) -> should pass
+  {
+    const code = `
+      for i = 1 to 10;
+        dow not %eof(FILE);
+          if condA;
+            if condB;
+              x = 1;
+            endif;
+          endif;
+        enddo;
+      endfor;
+    `;
+    const lines = createLineMetadata(code);
+    const results = nestingDepthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'NES-001 T1: Depth of 4 should pass');
+  }
+
+  // Test 2: Combined depth 5 levels (FOR -> DOW -> IF -> IF -> IF) -> should flag NES-001
+  {
+    const code = `
+      for i = 1 to 10;               // Nivel 1
+        dow not %eof(FILE);          // Nivel 2
+          if condA;                  // Nivel 3
+            if condB;                // Nivel 4
+              if condC;              // Nivel 5 -> Excede 4
+                x = 1;
+              endif;
+            endif;
+          endif;
+        enddo;
+      endfor;
+    `;
+    const lines = createLineMetadata(code);
+    const results = nestingDepthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'NES-001 T2: Depth of 5 should flag NES-001');
+    assert.strictEqual(results[0].rule, 'NES-001');
+    assert.ok(results[0].message.includes('Nivel actual: 5'), 'Message should indicate level 5');
+    assert.ok(results[0].message.includes('Subrutinas'), 'Message should suggest subrutinas');
+  }
+
+  // Test 3: SELECT/WHEN and MONITOR inside IF -> should NOT be counted towards nesting depth
+  {
+    const code = `
+      if cond1;                      // Nivel 1
+        select;                      // Ignorado
+          when tipo = 'A';           // Ignorado
+            monitor;                 // Ignorado
+              if cond2;              // Nivel 2
+                x = 1;
+              endif;
+            on-error;                // Ignorado
+              y = 2;
+            endmon;                  // Ignorado
+        endsl;                       // Ignorado
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = nestingDepthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'NES-001 T3: SELECT and MONITOR should not increment nesting depth');
+  }
+
+  // Test 4: Loop nesting > 3 loops (FOR -> DOW -> DOU -> FOR) -> should flag loop-specific NES-001
+  {
+    const code = `
+      for i = 1 to 10;               // Bucle 1
+        dow cond1;                   // Bucle 2
+          dou cond2;                 // Bucle 3
+            for j = 1 to 5;          // Bucle 4 -> Excede maxLoopNesting (3)
+              x = i + j;
+            endfor;
+          enddo;
+        enddo;
+      endfor;
+    `;
+    const lines = createLineMetadata(code);
+    const results = nestingDepthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'NES-001 T4: 4 nested loops should flag loop nesting error');
+    assert.strictEqual(results[0].rule, 'NES-001');
+    assert.ok(results[0].message.includes('4 bucles'), 'Message should mention 4 loops');
+    assert.ok(results[0].message.includes('rendimiento'), 'Message should mention performance/rendimiento');
+  }
+
+  // Test 5: Scope boundary isolation with BEGSR and DCL-PROC -> resets stack between routines
+  {
+    const code = `
+      begsr RoutineA;
+        if cond1;
+          if cond2;
+            if cond3;
+              x = 1;
+            endif;
+          endif;
+        endif;
+      endsr;
+
+      begsr RoutineB;
+        if cond4;
+          if cond5;
+            y = 2;
+          endif;
+        endif;
+      endsr;
+    `;
+    const lines = createLineMetadata(code);
+    const results = nestingDepthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'NES-001 T5: Subroutines should isolate nesting scopes cleanly');
+  }
+
+  console.log('    \x1b[32m✔ All nestingDepth tests passed\x1b[0m');
+}
+
 function runAllTests() {
   console.log('Starting unit tests for IntelliQA rules...');
   try {
@@ -1805,6 +2167,9 @@ function runAllTests() {
     testSqlMaxJoins();
     testAvoidDynamicSql();
     testSqlSetOptionDatfmt();
+    testFileOpenClose();
+    testBlockLength();
+    testNestingDepth();
     console.log('\n\x1b[32m✔ All tests passed successfully!\x1b[0m');
     process.exit(0);
   } catch (error) {

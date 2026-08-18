@@ -22,6 +22,7 @@ const RE_ENDIF_STMT = /\b(ENDIF|END-IF)\s*;/i;
 const RE_ENDDO_STMT = /\b(ENDDO|END-DO)\s*;/i;
 const RE_ENDFOR_STMT = /\b(ENDFOR|END-FOR)\s*;/i;
 const RE_BLOCK_WORD = /\b(IF|DOW|DOU|FOR)\b/i;
+const RE_SCOPE_BOUNDARY = /\b(BEGSR|ENDSR|DCL-PROC|END-PROC|END-DCL)\b/i;
 
 const LOOP_TYPES: Set<BlockType> = new Set(['DOW', 'DOU', 'FOR']);
 
@@ -48,6 +49,12 @@ export const nestingDepthRule: Rule = {
 
       // Skip SQL statements entirely
       if (RE_EXEC_SQL.test(text)) {
+        continue;
+      }
+
+      // Scope boundaries: Subroutine and Procedure boundaries isolate local nesting
+      if (RE_SCOPE_BOUNDARY.test(text)) {
+        stack.length = 0;
         continue;
       }
 
@@ -138,7 +145,7 @@ function checkAndReport(
       line,
       column: col,
       endColumn: stmt.startLineText.length,
-      message: `REGLA NES-001: Exceso de anidamiento de estructuras de control. Nivel actual: ${totalDepth} (Máximo permitido: ${maxNestingDepth}). Considere refactorizar usando cláusulas guarda, procedimientos auxiliares o simplificación de condiciones.`,
+      message: `REGLA NES-001: Exceso de anidamiento de estructuras de control. Nivel actual: ${totalDepth} (Máximo permitido: ${maxNestingDepth}). Considere refactorizar usando Subrutinas, procedimientos auxiliares o simplificación de condiciones.`,
       rule: 'NES-001',
       severity
     });

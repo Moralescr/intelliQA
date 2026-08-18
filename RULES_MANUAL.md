@@ -2,7 +2,7 @@
 
 **IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)** y **CLLE** en sistemas **IBM i**. 
 
-Este manual describe en detalle las **25 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
+Este manual describe en detalle las **26 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
 
 ---
 
@@ -20,6 +20,7 @@ Este manual describe en detalle las **25 reglas** implementadas en la extensión
 | [**SQL-002**](#sql-002---evitar-select-asterisco) | `selectAsterisk` | Advertencia | Prohíbe el uso de `SELECT *` en sentencias SQL embebidas. |
 | [**BIF-001**](#bif-001---asignación-de-funciones-incorporadas-bifs) | `bifAssignment` | Error | Prohíbe la asignación directa de `%FOUND`, `%EOF` y `%EQUAL` a variables. |
 | [**FIL-001**](#fil-001---validación-de-uso-de-archivos) | `fileUsage` | Advertencia | Comprueba privilegios y uso de archivos (`USAGE`) para evitar privilegios no usados. |
+| [**FIL-002**](#fil-002---archivos-con-usropn-requieren-open-y-close-explícitos) | `fileOpenClose` | Advertencia | Valida que archivos declarados con `USROPN` tengan `OPEN` y `CLOSE` explícitos. |
 | [**DEF-001**](#def-001---definiciones-sin-usar) | `unusedDefinitions` | Información | Detecta variables, constantes o prototipos declarados que no se utilizan. |
 | [**SUB-001**](#sub-001---subrutinas-sin-usar) | `unusedSubroutines` | Información | Detecta subrutinas (`BEGSR`) definidas que nunca son invocadas con `EXSR`. |
 | [**PRC-001**](#prc-001---procedimientos-sin-usar) | `unusedProcedures` | Información | Detecta procedimientos (`DCL-PROC`) definidos que nunca son invocados. |
@@ -62,11 +63,11 @@ Este manual describe en detalle las **25 reglas** implementadas en la extensión
 * **Severidad:** Error
 * **Justificación:** Estandarizar las directivas de compilación garantiza que todos los programas se ejecuten en el grupo de activación adecuado, manejen fechas bajo el formato estándar ISO, soporten el depurador con nombres de variables reales, y cumplan con las políticas de licenciamiento corporativo.
 * **Descripción:** Aplica a archivos RPG (excluyendo archivos `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf` y `.txt`). Valida que exista un bloque de directivas de control (`CTL-OPT`) y que contenga obligatoriamente los siguientes parámetros corporativos:
-  1. `DFTACTGRP(*NO)` - Desactiva el grupo de activación por defecto.
+  1. `DFTACTGRP(*NO)` - Desactiva el grupo de activación por defecto (Nota: Esta validación se omite automáticamente para módulos/programas que inician con `AM`, como `AM2600`).
   2. `ALWNULL(*USRCTL)` - Permite el control de nulos por parte del usuario.
   3. `OPTION(*NODEBUGIO:*SRCSTMT)` - Mejora el soporte de depuración.
   4. `DATFMT(*ISO)` - Establece el formato de fecha ISO estándar.
-  5. `ACTGRP(*CALLER)` o `ACTGRP(*NEW)` - Define el grupo de activación del programa (Nota: Esta validación se omite automáticamente para programas que inician con `AM`, como `AM2600`).
+  5. `ACTGRP(*CALLER)` o `ACTGRP(*NEW)` - Define el grupo de activación del programa (Nota: Esta validación se omite automáticamente para módulos/programas que inician con `AM`, como `AM2600`).
   6. `COPYRIGHT('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.')` - Leyenda de propiedad intelectual obligatoria (se permiten variantes para los productos: EVERYCARD, PAYTESTER, AZ7, RECONPRIME y CRYPTGRID).
 * **Ejemplo Incorrecto:**
   ```rpgle
@@ -254,6 +255,44 @@ Este manual describe en detalle las **25 reglas** implementadas en la extensión
   if %found(ADHCPL9);
     update RADHCP; // Actualiza sobre el formato físico base RADHCP correctamente reconocido
   endif;
+  ```
+
+---
+
+### FIL-002 - Archivos con USROPN requieren OPEN y CLOSE Explícitos
+* **Nombre de configuración:** `intelliQA.rules.fileOpenClose`
+* **Severidad:** Advertencia (Warning)
+* **Justificación:** Cuando un archivo se declara con la palabra clave `USROPN` (User Open), el sistema RPG **no** lo abre automáticamente al inicio del programa. Esto significa que el programador es responsable de abrir (`OPEN`) y cerrar (`CLOSE`) el archivo de manera explícita. Si se omite el `OPEN`, cualquier operación de lectura/escritura sobre el archivo fallará con un error de runtime. Si se omite el `CLOSE`, pueden quedar registros bloqueados y recursos del sistema sin liberar.
+* **Descripción:** Analiza las declaraciones de archivos (`DCL-F`) que contengan la palabra clave `USROPN` y valida que existan instrucciones `OPEN` y `CLOSE` para cada uno de esos archivos en la lógica del programa. Se excluyen archivos de tipo pantalla (`WORKSTN`) e impresora (`PRINTER`). Las instrucciones `OPEN` y `CLOSE` dentro de bloques condicionales (`IF`, `MONITOR`, etc.) se consideran válidas. La BIF `%OPEN` referenciando al archivo se reconoce como verificación válida previa al `OPEN`.
+* **Ejemplo Incorrecto (USROPN sin OPEN ni CLOSE):**
+  ```rpgle
+  dcl-f CLIENTES usage(*input) usropn;
+  // ...
+  chain idCliente CLIENTES;
+  // Fin del código sin OPEN ni CLOSE para CLIENTES
+  ```
+* **Ejemplo Incorrecto (USROPN sin CLOSE):**
+  ```rpgle
+  dcl-f CLIENTES usage(*input) usropn;
+  open CLIENTES;
+  chain idCliente CLIENTES;
+  // Fin del código sin CLOSE para CLIENTES
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
+  dcl-f CLIENTES usage(*input) usropn;
+  open CLIENTES;
+  chain idCliente CLIENTES;
+  close CLIENTES;
+  ```
+* **Ejemplo Correcto (OPEN/CLOSE condicionales con %OPEN):**
+  ```rpgle
+  dcl-f CLIENTES usage(*input) usropn;
+  if not %open(CLIENTES);
+    open CLIENTES;
+  endif;
+  chain idCliente CLIENTES;
+  close CLIENTES;
   ```
 
 ---
@@ -456,26 +495,25 @@ La extensión incluye un **Participante de Chat de VS Code** impulsado por model
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** El anidamiento excesivo de estructuras de control incrementa drásticamente la complejidad cognitiva del código, dificulta su revisión (según las guías de OWASP para código seguro) y aumenta la probabilidad de errores lógicos ocultos. Adicionalmente, el anidamiento excesivo de bucles genera problemas severos de rendimiento (complejidad O(N³) o superior).
 * **Descripción:** Esta regla aplica un **enfoque dual** de evaluación:
-  1. **Profundidad Total Combinada (`maxNestingDepth`)**: Cuenta el total de estructuras de control (`IF`, `DOW`, `DOU`, `FOR`) abiertas simultáneamente. Si supera el máximo configurado (por defecto **4**), se emite una advertencia.
+  1. **Profundidad Total Combinada (`maxNestingDepth`)**: Cuenta el total de estructuras de control (`IF`, `DOW`, `DOU`, `FOR`) abiertas simultáneamente. Si supera el máximo configurado (por defecto **4**), se emite una advertencia. *(Nota: Las estructuras `SELECT...ENDSL` y `MONITOR...ENDMON` no computan en este conteo).*
   2. **Profundidad de Bucles (`maxLoopNesting`)**: Cuenta únicamente la cantidad de bucles (`DOW`, `DOU`, `FOR`) anidados entre sí. Si supera el máximo configurado (por defecto **3**), se emite una advertencia específica de rendimiento.
 
 * **Parámetros Configurables:**
   | Parámetro | Tipo | Default | Descripción |
   |:---|:---:|:---:|:---|
-  | `intelliQA.maxNestingDepth` | Entero | **4** | Máximo nivel de anidamiento total combinado |
-  | `intelliQA.maxLoopNesting` | Entero | **3** | Máximo nivel de anidamiento de bucles entre sí |
+  | `intelliQA.maxNestingDepth` | Entero | **4** | Máximo nivel de anidamiento total combinado (`IF`, `DOW`, `DOU`, `FOR`) |
+  | `intelliQA.maxLoopNesting` | Entero | **3** | Máximo nivel de anidamiento de bucles entre sí (`DOW`, `DOU`, `FOR`) |
 
 * **Ejemplo Incorrecto (Profundidad Combinada - 5 niveles):**
   ```rpgle
   for i = 1 to 10;               // Nivel 1
     dow not %eof(ARCHIVO);       // Nivel 2
       if condicionA;             // Nivel 3
-        select;                  // Nivel 4
-          when tipoCliente = 'A';
-            if condicionB;       // ❌ Nivel 5 - Excede el máximo de 4
-              // Lógica...
-            endif;
-        endsl;
+        if condicionB;           // Nivel 4
+          if condicionC;         // ❌ Nivel 5 - Excede el máximo de 4
+            // Lógica...
+          endif;
+        endif;
       endif;
     enddo;
   endfor;

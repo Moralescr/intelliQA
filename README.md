@@ -16,6 +16,7 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 | `CTL-001`   | Required CTL-OPT compile parameters (DFTACTGRP, ALWNULL, option, datfmt, actgrp, copyright) | Error |
 | `DEF-001`   | Defined standalone variables, constants, prototypes, or data structures that are never used | Information |
 | `FIL-001`   | File usage validation (INPUT, OUTPUT, UPDATE, DELETE) against declaration, unused privileges, and record format resolution | Warning |
+| `FIL-002`   | Ensure files declared with `USROPN` have explicit `OPEN` and `CLOSE` operations in code | Warning |
 | `FMT-001`   | Missing `**FREE` directive at the beginning of the file | Warning |
 | `IND-002`   | Assignment of '0' or '1' literals to indicator variables instead of *OFF or *ON | Warning |
 | `NOM-001`   | Constant identifiers not declared in UPPERCASE | Information |

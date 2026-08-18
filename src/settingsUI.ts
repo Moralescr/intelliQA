@@ -12,6 +12,7 @@ const RULES = [
   { id: 'indicatorLiteral', label: 'Literales en indicadores' },
   { id: 'ctlOptAz', label: 'Parámetros CTL-OPT' },
   { id: 'fileUsage', label: 'Uso de archivos (USAGE)' },
+  { id: 'fileOpenClose', label: 'USROPN requiere OPEN y CLOSE explícitos' },
   { id: 'unusedDefinitions', label: 'Definiciones sin usar' },
   { id: 'selectAsterisk', label: 'Uso de SELECT *' },
   { id: 'bifAssignment', label: 'Asignación de %FOUND/%EOF/%EQUAL' },

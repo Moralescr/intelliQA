@@ -11,6 +11,7 @@ import { copyLibraryRule } from './rules/copyLibrary';
 import { sqlInjectionRule } from './rules/sqlInjection';
 import { ctlOptAzRule } from './rules/ctlOptAz';
 import { fileUsageRule } from './rules/fileUsage';
+import { fileOpenCloseRule } from './rules/fileOpenClose';
 import { unusedDefinitionsRule } from './rules/unusedDefinitions';
 import { selectAsteriskRule } from './rules/selectAsterisk';
 import { bifAssignmentRule } from './rules/bifAssignment';
@@ -47,6 +48,7 @@ export class IntelliQA {
     sqlInjectionRule,
     ctlOptAzRule,
     fileUsageRule,
+    fileOpenCloseRule,
     unusedDefinitionsRule,
     selectAsteriskRule,
     bifAssignmentRule,

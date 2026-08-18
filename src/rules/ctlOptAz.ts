@@ -45,7 +45,7 @@ export const ctlOptAzRule: Rule = {
       if (p.key === 'datfmt') {
         return isSqlRpgle;
       }
-      if (p.key === 'actgrp' && isAmProgram) {
+      if ((p.key === 'actgrp' || p.key === 'dftactgrp') && isAmProgram) {
         return false;
       }
       return true;

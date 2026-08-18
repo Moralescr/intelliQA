@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
 import { getSeverity, parseStatements, isCopybook } from '../helpers';
 
-type SectionType = 'IF' | 'ELSEIF' | 'ELSE' | 'DOW' | 'DOU' | 'FOR' | 'WHEN';
+type SectionType = 'IF' | 'ELSEIF' | 'ELSE' | 'DOW' | 'DOU' | 'FOR' | 'SELECT' | 'WHEN' | 'OTHER';
 
 interface BlockSection {
   type: SectionType;
@@ -19,14 +19,15 @@ const RE_ELSE_STMT = /\bELSE\s*;/i;
 const RE_DOW_STMT = /\bDOW\s+/i;
 const RE_DOU_STMT = /\bDOU\s+/i;
 const RE_FOR_STMT = /\bFOR\s+/i;
+const RE_SELECT_STMT = /\bSELECT\s*;/i;
 const RE_WHEN_STMT = /\bWHEN\s+/i;
+const RE_OTHER_STMT = /\bOTHER\s*;/i;
 
 const RE_ENDIF_STMT = /\b(ENDIF|END-IF)\s*;/i;
 const RE_ENDDO_STMT = /\b(ENDDO|END-DO)\s*;/i;
 const RE_ENDFOR_STMT = /\b(ENDFOR|END-FOR)\s*;/i;
 const RE_ENDSL_STMT = /\b(ENDSL|END-SL)\s*;/i;
-const RE_OTHER_STMT = /\bOTHER\s*;/i;
-const RE_SECTION_WORD = /\b(IF|ELSEIF|ELSE|DOW|DOU|FOR|WHEN)\b/i;
+const RE_SECTION_WORD = /\b(IF|ELSEIF|ELSE|DOW|DOU|FOR|WHEN|OTHER)\b/i;
 
 export const blockLengthRule: Rule = {
   name: 'BLK-001',
@@ -105,10 +106,29 @@ export const blockLengthRule: Rule = {
         continue;
       }
 
-      // WHEN (inside SELECT) - closes previous WHEN section if any, then opens/replaces WHEN
+      // SELECT (container for WHEN/OTHER branches)
+      if (RE_SELECT_STMT.test(text)) {
+        stack.push({ type: 'SELECT', startLine: stmt.startLine, startLineText: stmt.startLineText });
+        continue;
+      }
+
+      // WHEN (inside SELECT) - closes previous WHEN/OTHER section, opens new WHEN section
       if (RE_WHEN_STMT.test(text)) {
-        closeWhenSectionIfActive(stack, stmt.startLine, lines, maxBlockLines, severity, results, false);
+        if (stack.length > 0 && (stack[stack.length - 1].type === 'WHEN' || stack[stack.length - 1].type === 'OTHER')) {
+          const top = stack.pop()!;
+          checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+        }
         stack.push({ type: 'WHEN', startLine: stmt.startLine, startLineText: stmt.startLineText });
+        continue;
+      }
+
+      // OTHER (inside SELECT) - closes previous WHEN section, opens OTHER section
+      if (RE_OTHER_STMT.test(text)) {
+        if (stack.length > 0 && stack[stack.length - 1].type === 'WHEN') {
+          const top = stack.pop()!;
+          checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+        }
+        stack.push({ type: 'OTHER', startLine: stmt.startLine, startLineText: stmt.startLineText });
         continue;
       }
 
@@ -150,9 +170,15 @@ export const blockLengthRule: Rule = {
         continue;
       }
 
-      // ENDSL / END-SL or OTHER (closes active WHEN section inside SELECT)
-      if (RE_ENDSL_STMT.test(text) || RE_OTHER_STMT.test(text)) {
-        closeWhenSectionIfActive(stack, stmt.startLine, lines, maxBlockLines, severity, results, true);
+      // ENDSL / END-SL (closes active WHEN/OTHER section and pops SELECT container)
+      if (RE_ENDSL_STMT.test(text)) {
+        if (stack.length > 0 && (stack[stack.length - 1].type === 'WHEN' || stack[stack.length - 1].type === 'OTHER')) {
+          const top = stack.pop()!;
+          checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+        }
+        if (stack.length > 0 && stack[stack.length - 1].type === 'SELECT') {
+          stack.pop();
+        }
         continue;
       }
     }
@@ -160,27 +186,6 @@ export const blockLengthRule: Rule = {
     return results;
   }
 };
-
-/**
- * Closes an active WHEN section on the top of the stack if present.
- */
-function closeWhenSectionIfActive(
-  stack: BlockSection[],
-  endLine: number,
-  lines: LineMetadata[],
-  maxBlockLines: number,
-  severity: vscode.DiagnosticSeverity,
-  results: LintResult[],
-  popStack: boolean
-): void {
-  if (stack.length > 0 && stack[stack.length - 1].type === 'WHEN') {
-    const top = stack[stack.length - 1];
-    checkBlockLength(top, endLine, lines, maxBlockLines, severity, results);
-    if (popStack) {
-      stack.pop();
-    }
-  }
-}
 
 /**
  * Counts non-empty, non-comment lines between section.startLine and endLine (exclusive)
