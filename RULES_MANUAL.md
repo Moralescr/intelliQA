@@ -2,7 +2,7 @@
 
 **IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)** y **CLLE** en sistemas **IBM i**. 
 
-Este manual describe en detalle las **26 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
+Este manual describe en detalle las **27 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
 
 ---
 
@@ -36,6 +36,7 @@ Este manual describe en detalle las **26 reglas** implementadas en la extensión
 | [**SQL-003**](#sql-003---límite-de-joins-en-sentencias-sql) | `sqlMaxJoins` | Advertencia | Limita el número máximo de JOINs en sentencias SQL embebidas en programas `.sqlrpgle`. |
 | [**SQL-004**](#sql-004---evitar-sql-dinámico-desde-charvarchar) | `avoidDynamicSql` | Advertencia | Evita la ejecución de SQL dinámico (`PREPARE` / `EXECUTE IMMEDIATE`) desde variables `CHAR`/`VARCHAR`. |
 | [**SQL-005**](#sql-005---definir-set-option-datfmt--iso-con-fechas) | `sqlSetOptionDatfmt` | Advertencia | Exige `EXEC SQL SET OPTION DATFMT = *ISO;` en programas SQLRPGLE que utilicen fechas en SQL. |
+| [**TAG-001**](#tag-001---etiqueta-de-proyecto-obligatoria-en-líneas-modificadas) | `requireChangeTag` | Advertencia | Exige documentar la etiqueta de cambio (`CLxx`) en líneas modificadas en la sesión (o la del proyecto activo). |
 
 ---
 
@@ -780,16 +781,132 @@ La extensión incluye un **Participante de Chat de VS Code** impulsado por model
 
 ---
 
+### TAG-001 - Etiqueta de Proyecto Obligatoria en Líneas Modificadas
+* **Nombre de configuración:** `intelliQA.rules.requireChangeTag`
+* **Severidad:** Advertencia (Warning)
+* **Aplica a:** Todos los archivos de fuente RPGLE/SQLRPGLE.
+* **Justificación:** Garantiza el rastreo completo de modificaciones por proyecto/tarea en repositorios compartidos, asegurando que cada línea alterada o agregada durante una sesión de trabajo incluya una etiqueta de control de cambios (`CLxx`) correspondiente.
+* **Descripción:** Emite una advertencia cuando una línea de código es editada durante la sesión activa sin documentar su etiqueta de cambio:
+  * **Modo con Filtro Activo:** Si el desarrollador seleccionó un proyecto/tarea específico (`Qxxxx` / `CLxx`), la regla exige **específicamente la etiqueta del proyecto activo** (ej. `CL03`) y ofrece la Acción Rápida (QuickFix 💡) para insertarla automáticamente.
+  * **Modo Automático (Sin Filtro):** Si no hay filtro seleccionado, la regla vigila que toda línea editada contenga **alguna etiqueta de cambio (`CLxx`)**. Si la línea no tiene ningún tag, emite la advertencia para que el desarrollador documente a qué cambio pertenece (sin auto-completar automáticamente con QuickFix).
+* **Ejemplo Incorrecto:**
+  ```rpgle
+  // CL03  Adrian Morales      27-FEB-2026    Q003         //
+  **FREE
+  ctl-opt dftactgrp(*no);
+
+  CL03       x = 1;
+             y = 2;   // <-- Advertencia TAG-001: Modificada en sesión sin documentar etiqueta de cambio (CLxx)
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
+  // CL03  Adrian Morales      27-FEB-2026    Q003         //
+  **FREE
+  ctl-opt dftactgrp(*no);
+
+  CL03       x = 1;
+  CL03       y = 2;   // Correcto: Marcada con la etiqueta de cambio
+  ```
+
+
+
+---
+
 ## Análisis Masivo de Archivos Fuente y Exportación de Reportes
 
 ### 1. Análisis de Archivos Físicos de Fuente Remotos (IBM i)
-Desde el explorador de objetos de la extensión **Code for IBM i**, es posible dar clic derecho sobre cualquier archivo fuente (ejemplo: `QRPGLESRC` o `QTEST`) y seleccionar **`RPG: Analizar miembros del archivo fuente`**.
-* Examina todos los miembros remotos soportados (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`).
-* Consolida todos los hallazgos en el panel de Problemas de VS Code y emite un resumen al finalizar.
+Desde el explorador de objetos de la extensión **Code for IBM i**, es posible dar clic derecho sobre cualquier archivo físico de fuentes (ejemplo: `QRPGLESRC` o `QTEST`) y seleccionar **`RPG: Analizar miembros del archivo fuente`**.
+* Presenta un menú inicial para elegir si se desea analizar el archivo completo o **filtrar por un proyecto/tarea específico (`Qxxxx` / `CLxx`)**.
+* Examina todos los miembros remotos soportados (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`) en lotes paralelos.
+* Consolida todos los hallazgos en el panel de Problemas de VS Code y emite un resumen interactivo al finalizar.
 
 ### 2. Exportación a CSV (`.csv`)
-Mediante el comando **`RPG: Exportar problemas a CSV`** o desde el botón **`Exportar CSV`** del reporte webview:
-* Genera un archivo CSV con codificación UTF-8 BOM para compatibilidad con Excel.
-* Formateada con 14 columnas: `N°`, `Descripción`, `Tipo evento`, `Fuente`, `Fecha reporte`, `Categoría`, `Asignado a:`, `Fecha estimada de respuesta`, `Fecha Respuesta`, `Estado Evento:`, `Respuesta:`, `QA`, `Comentarios QA`, `Evidencia`.
-3. **Consulta sin Código Abierto:** Permite responder preguntas teóricas sobre RPGLE, IBM i y estándares corporativos sin requerir que tengas un archivo abierto en el editor.
-4. **Adjunción Dinámica de Referencias:** Inyecta automáticamente manuales técnicos y reglas de calidad en las consultas mediante directivas de referencia (ej: `references/files.md`).
+Mediante el comando **`RPG: Exportar problemas a CSV`** o desde el botón **`Exportar CSV`** del reporte interactivo:
+* Genera un archivo CSV con codificación UTF-8 BOM para compatibilidad directa con Microsoft Excel.
+* Estructurado con 14 columnas corporativas:
+  `N°`, `Descripción`, `Tipo evento`, `Fuente`, `Fecha reporte`, `Categoría`, `Asignado a:`, `Fecha estimada de respuesta`, `Fecha Respuesta`, `Estado Evento:`, `Respuesta:`, `QA`, `Comentarios QA`, `Evidencia`.
+
+---
+
+## Filtrado de Análisis por Proyecto / Tarea (`QXXXX` / `CLXX`)
+
+IntelliQA permite acotar el análisis estático a las líneas de código modificadas o creadas por un **proyecto o tarea específica**, evitando que el panel de problemas se llene de advertencias sobre código heredado no relacionado con el cambio actual.
+
+### 1. Detección Automática en Cabecera
+El sistema escanea las primeras 250 líneas del archivo buscando el historial de modificaciones:
+```rpgle
+//======================================================================
+// CL01  Juan Perez          10-ENE-2026    Q001         //
+// CL02  Maria Lopez         15-MAR-2026    Q002         //
+// CL03  Adrian Morales      27-FEB-2026    Q003         //
+//======================================================================
+```
+* Asocia automáticamente el código de proyecto (ej: `Q003`) con su etiqueta de cambio (ej: `CL03`), autor y fecha.
+
+### 2. Análisis por Proyecto en Archivo Individual
+Ejecutando **`RPG: Analizar por Proyecto / Tarea (Qxxxx / CLxx)`** o haciendo clic en el indicador de la **Barra de Estado** (`$(shield) IntelliQA: Todo` / `$(filter) IntelliQA: Q003 (CL03)`):
+* Muestra un menú de selección rápida con:
+  - 🌐 **Todo el archivo (Sin filtro)**
+  - 🔖 **Proyectos detectados en cabecera** (ordenados desde el más reciente)
+  - ⏳ **Rangos de cambios** (ej: *"Desde CL02 en adelante"*)
+  - ✏️ **Entrada manual** (permite ingresar un código `Qxxxx` o `CLxx` personalizado)
+
+### 3. Criterio de Filtrado en Líneas
+* **Líneas evaluadas:** Se muestran únicamente los problemas generados en líneas que inician con el prefijo `CLxx` seleccionado (ej: `CL03 *in50 = '0';`).
+* **Reglas globales de archivo:** Las reglas de alcance general (`CTL-001`, `FMT-001`, `CPY-002`, `SQL-005`) se conservan siempre visibles para garantizar que el archivo cumpla con los estándares obligatorios de compilación y licenciamiento.
+* **Persistencia:** El filtro se mantiene activo durante la edición del archivo y se limpia al cerrarlo.
+* **Visualización:** El reporte interactivo HTML muestra un distintivo visual (*badge*) con el proyecto activo.
+
+---
+
+## Mecanismos de Exclusión e Ignorado de Reglas
+
+Para situaciones donde una regla no deba aplicar a una línea o archivo específico, IntelliQA provee tres mecanismos de exclusión:
+
+### 1. Comentarios de Ignorado en Código
+* **A nivel de archivo:**
+  ```rpgle
+  // intelliqa-ignore: DEF-001, VAR-001
+  // intelliqa-ignore (ignora todas las reglas para el archivo)
+  ```
+* **En la línea siguiente:**
+  ```rpgle
+  // intelliqa-ignore-next-line: IND-002
+  *in50 = '0';
+  ```
+* **En la misma línea:**
+  ```rpgle
+  wValor = ''; // intelliqa-ignore-line: VAR-002
+  ```
+
+### 2. Acción Rápida de Corrección (QuickFix / Bombilla 💡)
+Al situar el cursor sobre cualquier advertencia o error en el editor y presionar `Ctrl+.` (o clic en el ícono de la bombilla 💡), se ofrece la opción **`Ignorar regla [REGLA] temporalmente para este archivo`**, silenciando la regla durante la sesión de trabajo sin necesidad de modificar el código fuente.
+
+### 3. Configuración Permanente (`settings.json`)
+Es posible definir exclusiones persistentes por archivo en la configuración de VS Code:
+```json
+"intelliQA.ignoreList": {
+  "src/AM2600.rpgle": ["DEF-001", "OPC-001"]
+}
+```
+
+---
+
+## Asistente de IA Integrado (`@intelliQA`)
+
+IntelliQA incluye un **Participante de Chat de VS Code** impulsado por Modelos de Lenguaje para asistir a los desarrolladores directamente dentro del IDE.
+
+### Habilidades y Comandos Disponibles
+| Comando | Habilidad | Descripción |
+|---|---|---|
+| `/assistant` | Asistente General | Enrutador principal para consultas generales sobre RPGLE, estándares corporativos, directivas y sintaxis. |
+| `/explicar` | Explicar Infracción | Analiza el código seleccionado, explica la justificación técnica de la regla violada y propone la solución en Full Free. |
+| `/refactorizar` | Modernizar a Full Free | Convierte código heredado (especificaciones fijas C/D, opcodes como `MOVE`, `MOVEL`, `GOTO`) a formato Full Free limpio y óptimo. |
+
+### Modos de Uso
+1. **Comandos de barra:** `@intelliQA /explicar`
+2. **Mención directa:** `@intelliQA refactorizar a full free`
+3. **Consultas abiertas:** `@intelliQA ¿Cuál es la sintaxis recomendada para DCL-DS de tipo template?`
+4. **Mención persistente:** Una vez mencionado `@intelliQA`, el chat mantiene el participante anclado para consultas de seguimiento.
+5. **Conciencia de contexto:** Si hay código seleccionado en el editor, el asistente lo utiliza como contexto; si no hay selección, analiza el archivo activo completo; si no hay archivos abiertos, responde consultas teóricas de forma autónoma.
+

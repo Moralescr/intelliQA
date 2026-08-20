@@ -154,3 +154,124 @@ export function isCopybook(filename: string): boolean {
     normalized.includes('copybook')
   );
 }
+
+/**
+ * List of file extensions supported for RPG/CL analysis.
+ */
+export const SUPPORTED_EXTENSIONS = [
+  'rpgle', 'sqlrpgle', 'clle', 'pf', 'lf', 'prtf', 'dspf', 'txt'
+] as const;
+
+/**
+ * Determines if a document, Uri, or file path is an RPG/CL file supported by IntelliQA.
+ */
+export function isRpgFile(target?: vscode.TextDocument | vscode.Uri | string): boolean {
+  if (!target) return false;
+
+  let fileName: string;
+  let languageId: string | undefined;
+
+  if (typeof target === 'string') {
+    fileName = target;
+  } else if ('fileName' in target) {
+    fileName = target.fileName;
+    languageId = target.languageId;
+  } else {
+    fileName = target.fsPath || target.path || '';
+  }
+
+  if (languageId === 'rpgle') {
+    return true;
+  }
+
+  const lowerName = fileName.toLowerCase();
+  return SUPPORTED_EXTENSIONS.some(ext => lowerName.endsWith(`.${ext}`));
+}
+
+/**
+ * Compares current document lines against original lines to accurately determine
+ * which lines were inserted, edited, or modified in the current editing session.
+ * 
+ * Uses fast common prefix/suffix matching and LCS (Longest Common Subsequence) diffing.
+ */
+export function computeModifiedLines(currentLines: string[], originalLines?: string[]): Set<number> {
+  const modified = new Set<number>();
+  if (!originalLines || originalLines.length === 0) {
+    return modified;
+  }
+
+  // Fast path: find common prefix
+  let start = 0;
+  while (start < originalLines.length && start < currentLines.length && originalLines[start] === currentLines[start]) {
+    start++;
+  }
+
+  // Fast path: find common suffix
+  let origEnd = originalLines.length - 1;
+  let currEnd = currentLines.length - 1;
+  while (origEnd >= start && currEnd >= start && originalLines[origEnd] === currentLines[currEnd]) {
+    origEnd--;
+    currEnd--;
+  }
+
+  if (start > currEnd) {
+    // Only deletions occurred, no new/modified lines in currentLines
+    return modified;
+  }
+
+  if (start > origEnd) {
+    // Only insertions occurred between start and currEnd
+    for (let i = start; i <= currEnd; i++) {
+      modified.add(i);
+    }
+    return modified;
+  }
+
+  // For the middle range [start .. currEnd] vs [start .. origEnd], compute LCS
+  const origSlice = originalLines.slice(start, origEnd + 1);
+  const currSlice = currentLines.slice(start, currEnd + 1);
+
+  if (origSlice.length * currSlice.length <= 250000) {
+    const dp: number[][] = Array.from({ length: origSlice.length + 1 }, () => new Array(currSlice.length + 1).fill(0));
+    for (let i = 1; i <= origSlice.length; i++) {
+      for (let j = 1; j <= currSlice.length; j++) {
+        if (origSlice[i - 1] === currSlice[j - 1]) {
+          dp[i][j] = dp[i - 1][j - 1] + 1;
+        } else {
+          dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+        }
+      }
+    }
+
+    // Backtrack to find unchanged indices in currSlice
+    const unchangedInCurr = new Set<number>();
+    let i = origSlice.length;
+    let j = currSlice.length;
+    while (i > 0 && j > 0) {
+      if (origSlice[i - 1] === currSlice[j - 1]) {
+        unchangedInCurr.add(start + j - 1);
+        i--;
+        j--;
+      } else if (dp[i - 1][j] >= dp[i][j - 1]) {
+        i--;
+      } else {
+        j--;
+      }
+    }
+
+    for (let k = start; k <= currEnd; k++) {
+      if (!unchangedInCurr.has(k)) {
+        modified.add(k);
+      }
+    }
+  } else {
+    // Fallback for huge slice
+    for (let k = start; k <= currEnd; k++) {
+      modified.add(k);
+    }
+  }
+
+  return modified;
+}
+
+

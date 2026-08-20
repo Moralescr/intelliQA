@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { DiagnosticItem, exportDiagnosticsToCSV, getAllDiagnostics } from './exporter';
+import { FilterScope } from './projectFilter';
 
 export class RpgReportProvider {
   private panel: vscode.WebviewPanel | undefined;
@@ -10,7 +11,8 @@ export class RpgReportProvider {
     document: vscode.TextDocument | undefined,
     diagnostics: vscode.Diagnostic[],
     extensionPath: string,
-    diagnosticCollection?: vscode.DiagnosticCollection
+    diagnosticCollection?: vscode.DiagnosticCollection,
+    activeFilter?: FilterScope
   ): Promise<void> {
     if (this.panel) {
       this.panel.dispose();
@@ -32,24 +34,47 @@ export class RpgReportProvider {
     );
 
     const itemsToReport: DiagnosticItem[] = document
-      ? diagnostics.map(d => ({
-        uri: document.uri,
-        fileName: path.basename(document.fileName),
-        line: d.range.start.line + 1,
-        column: d.range.start.character + 1,
-        severityText:
+      ? diagnostics.flatMap(d => {
+        const severityText =
           d.severity === vscode.DiagnosticSeverity.Error ? 'Error' :
             d.severity === vscode.DiagnosticSeverity.Warning ? 'Advertencia' :
-              d.severity === vscode.DiagnosticSeverity.Information ? 'Información' : 'Sugerencia',
-        severity: d.severity,
-        rule: String(d.code || 'REGLA'),
-        message: d.message
-      }))
+              d.severity === vscode.DiagnosticSeverity.Information ? 'Información' : 'Sugerencia';
+
+        const mainItem: DiagnosticItem = {
+          uri: document.uri,
+          fileName: path.basename(document.fileName),
+          line: d.range.start.line + 1,
+          column: d.range.start.character + 1,
+          severityText,
+          severity: d.severity,
+          rule: String(d.code || 'REGLA'),
+          message: d.message
+        };
+
+        const extraItems: DiagnosticItem[] = (d.relatedInformation || []).map(rel => {
+          const relUri = rel.location?.uri || document.uri;
+          const relLine = rel.location?.range ? rel.location.range.start.line + 1 : d.range.start.line + 1;
+          const relCol = rel.location?.range ? rel.location.range.start.character + 1 : d.range.start.character + 1;
+          const cleanMsg = rel.message.replace(/^Línea\s+\d+:\s*/i, '');
+          return {
+            uri: relUri,
+            fileName: path.basename(relUri.fsPath || relUri.path),
+            line: relLine,
+            column: relCol,
+            severityText,
+            severity: d.severity,
+            rule: String(d.code || 'REGLA'),
+            message: cleanMsg
+          };
+        });
+
+        return [mainItem, ...extraItems];
+      })
       : (diagnosticCollection ? getAllDiagnostics(diagnosticCollection) : []);
 
     const nonce = this.getNonce();
     try {
-      this.panel.webview.html = await this.generateHtml(document, itemsToReport, nonce, extensionPath);
+      this.panel.webview.html = await this.generateHtml(document, itemsToReport, nonce, extensionPath, activeFilter);
     } catch (err) {
       this.panel.webview.html = `<h3>Error al cargar el reporte: ${(err as Error).message}</h3>`;
     }
@@ -105,10 +130,16 @@ export class RpgReportProvider {
     document: vscode.TextDocument | undefined,
     items: DiagnosticItem[],
     nonce: string,
-    extensionPath: string
+    extensionPath: string,
+    activeFilter?: FilterScope
   ): Promise<string> {
     const htmlPath = path.join(extensionPath, 'resources', 'webviews', 'report.html');
     let htmlContent = await fs.promises.readFile(htmlPath, 'utf8');
+
+    let filterBadge = '';
+    if (activeFilter && activeFilter.type !== 'ALL') {
+      filterBadge = `<span style="display: inline-block; background: var(--accent); color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; margin-left: 8px; vertical-align: middle;">🏷️ Proyecto: ${this.escapeHtml(activeFilter.label)}</span>`;
+    }
 
     const fileName = document
       ? this.escapeHtml(path.basename(document.fileName))
@@ -184,6 +215,7 @@ export class RpgReportProvider {
     htmlContent = htmlContent
       .replace(/\{\{nonce\}\}/g, nonce)
       .replace(/\{\{fileName\}\}/g, fileName)
+      .replace(/\{\{filterBadge\}\}/g, filterBadge)
       .replace(/\{\{currentDate\}\}/g, new Date().toLocaleString('es-CR'))
       .replace(/\{\{scoreClass\}\}/g, scoreClass)
       .replace(/\{\{score\}\}/g, score.toString())

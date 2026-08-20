@@ -25,6 +25,7 @@ function isSqlRpgle(filename: string): boolean {
 export const sqlSetOptionDatfmtRule: Rule = {
   name: 'SQL-005',
   configKey: 'rules.sqlSetOptionDatfmt',
+  fileScope: true,
   checkDocument(
     lines: LineMetadata[],
     config: vscode.WorkspaceConfiguration,

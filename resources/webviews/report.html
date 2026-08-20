@@ -271,15 +271,14 @@
     .csv-btn:hover {
       border-color: var(--success);
     }
-
   </style>
 </head>
 
 <body>
   <div class="header-container">
     <div>
-      <h1>📋 Reporte de Estándares RPG</h1>
-      <p class="subtitle">Archivo: <strong>{{fileName}}</strong> · Generado: {{currentDate}}</p>
+      <h1>Reporte de Estándares RPG</h1>
+      <p class="subtitle">Archivo: <strong>{{fileName}}</strong> · Generado: {{currentDate}} {{filterBadge}}</p>
     </div>
     <div class="export-bar">
       <button class="action-btn csv-btn" id="btn-export-csv">Exportar CSV</button>
@@ -306,12 +305,12 @@
   </div>
 
   <div class="section">
-    <h2>📌 Reglas activadas</h2>
+    <h2>Reglas activadas</h2>
     <div class="rules-grid">{{rulesSummary}}</div>
   </div>
 
   <div class="section">
-    <h2>🔍 Detalle de problemas</h2>
+    <h2>Detalle de problemas</h2>
     {{problemsDetail}}
   </div>
 

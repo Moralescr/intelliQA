@@ -25,7 +25,16 @@ import { avoidDynamicSqlRule } from '../rules/avoidDynamicSql';
 import { sqlSetOptionDatfmtRule } from '../rules/sqlSetOptionDatfmt';
 import { blockLengthRule } from '../rules/blockLength';
 import { nestingDepthRule } from '../rules/nestingDepth';
-import { isComment } from '../helpers';
+import {
+  parseProjectChangeLog,
+  resolveUserFilterInput,
+  createForwardRangeFilter,
+  isLineMatchingFilter,
+  parseDateString,
+  findProjectInChangeLog
+} from '../projectFilter';
+import { IntelliQA } from '../intelliQA';
+import { isComment, isRpgFile, computeModifiedLines } from '../helpers';
 import { LineMetadata } from '../types';
 import { getAllDiagnostics } from '../exporter';
 import * as vscode from 'vscode';
@@ -1137,6 +1146,50 @@ function testExporter() {
   assert.strictEqual(items[0].fileName, 'AM2648.RPGLE');
   assert.strictEqual(items[0].severityText, 'Error');
   assert.strictEqual(items[0].rule, 'CTL-001');
+
+  // Test Case: Unpack relatedInformation when diagnostics are grouped by rule
+  const diagWithRelated = {
+    range: { start: { line: 10, character: 0 }, end: { line: 10, character: 10 } },
+    message: 'REGLA OPC-001: Código obsoleto SETON',
+    severity: 0,
+    code: 'OPC-001',
+    relatedInformation: [
+      {
+        location: {
+          uri: uri1,
+          range: { start: { line: 11, character: 0 }, end: { line: 11, character: 10 } }
+        },
+        message: 'Línea 12: REGLA OPC-001: Código obsoleto SETON'
+      },
+      {
+        location: {
+          uri: uri1,
+          range: { start: { line: 12, character: 0 }, end: { line: 12, character: 10 } }
+        },
+        message: 'Línea 13: REGLA OPC-001: Código obsoleto SETON'
+      },
+      {
+        location: {
+          uri: uri1,
+          range: { start: { line: 49, character: 0 }, end: { line: 49, character: 10 } }
+        },
+        message: 'Línea 50: REGLA OPC-001: Código obsoleto SETON'
+      }
+    ]
+  } as any;
+
+  const mockCollectionWithRelated = {
+    forEach: (cb: (uri: vscode.Uri, diags: vscode.Diagnostic[]) => void) => {
+      cb(uri1, [diagWithRelated]);
+    }
+  } as any;
+
+  const unpackedItems = getAllDiagnostics(mockCollectionWithRelated);
+  assert.strictEqual(unpackedItems.length, 4, 'Should unpack all 4 diagnostics (1 main + 3 related)');
+  assert.strictEqual(unpackedItems[0].line, 11);
+  assert.strictEqual(unpackedItems[1].line, 12);
+  assert.strictEqual(unpackedItems[2].line, 13);
+  assert.strictEqual(unpackedItems[3].line, 50);
 }
 
 function testIsComment() {
@@ -2140,6 +2193,480 @@ function testNestingDepth() {
   console.log('    \x1b[32m✔ All nestingDepth tests passed\x1b[0m');
 }
 
+function testProjectFilter() {
+  console.log('  Running projectFilter (Qxxxx / CLxx change filter) tests...');
+
+  // Test Case 1: Parse change log from header comments
+  {
+    const headerCode = `
+      //======================================================================
+      // MODIFICACIONES REALIZADAS:
+      // CL00  AZ7 2.0 - Creacion inicial    20-ENE-2020    Q000         //
+      // CL01  Juan Perez                    15-MAR-2021    Q350         //
+      // CL02  Maria Lopez                   10-NOV-2022    Q600         //
+      // CL03  Adrian Morales Guadamúz       27-FEB-2023    Q868         //
+      //======================================================================
+      **FREE
+      ctl-opt dftactgrp(*no) actgrp(*caller);
+    `;
+    const lines = headerCode.split('\n');
+    const changeLog = parseProjectChangeLog(lines);
+
+    assert.strictEqual(changeLog.length, 4, 'Should extract 4 change log entries from header');
+    assert.strictEqual(changeLog[0].clTag, 'CL00');
+    assert.strictEqual(changeLog[0].projectId, 'Q000');
+    assert.strictEqual(changeLog[3].clTag, 'CL03');
+    assert.strictEqual(changeLog[3].projectId, 'Q868');
+    assert.strictEqual(changeLog[3].author, 'Adrian Morales Guadamúz');
+    assert.strictEqual(changeLog[3].dateStr, '27-FEB-2023');
+    assert.ok(changeLog[3].date instanceof Date, 'Date should be properly parsed');
+  }
+
+  // Test Case 2: Resolve user filter input (Q868 -> CL03, CL03 -> CL03, ALL -> ALL)
+  {
+    const changeLog = [
+      { clTag: 'CL01', clNumber: 1, author: 'Juan', dateStr: '15-MAR-2021', projectId: 'Q350', rawLine: '' },
+      { clTag: 'CL02', clNumber: 2, author: 'Maria', dateStr: '10-NOV-2022', projectId: 'Q600', rawLine: '' },
+      { clTag: 'CL03', clNumber: 3, author: 'Adrian', dateStr: '27-FEB-2023', projectId: 'Q868', rawLine: '' }
+    ];
+
+    const scopeQ = resolveUserFilterInput('Q868', changeLog);
+    assert.strictEqual(scopeQ.type, 'SINGLE_PROJECT');
+    assert.ok(scopeQ.tags.has('CL03'), 'Q868 should resolve to CL03');
+
+    const scopeCl = resolveUserFilterInput('CL03', changeLog);
+    assert.strictEqual(scopeCl.type, 'SINGLE_PROJECT');
+    assert.ok(scopeCl.tags.has('CL03'), 'CL03 should resolve to CL03');
+
+    const scopeNum = resolveUserFilterInput('3', changeLog);
+    assert.strictEqual(scopeNum.type, 'SINGLE_PROJECT');
+    assert.ok(scopeNum.tags.has('CL03'), '3 should resolve to CL03');
+
+    const scopeAll = resolveUserFilterInput('ALL', changeLog);
+    assert.strictEqual(scopeAll.type, 'ALL');
+  }
+
+  // Test Case 3: Create forward-range filter (Desde CL02 en adelante)
+  {
+    const changeLog = [
+      { clTag: 'CL01', clNumber: 1, author: 'Juan', dateStr: '15-MAR-2021', projectId: 'Q350', rawLine: '' },
+      { clTag: 'CL02', clNumber: 2, author: 'Maria', dateStr: '10-NOV-2022', projectId: 'Q600', rawLine: '' },
+      { clTag: 'CL03', clNumber: 3, author: 'Adrian', dateStr: '27-FEB-2023', projectId: 'Q868', rawLine: '' }
+    ];
+
+    const forwardScope = createForwardRangeFilter(changeLog[1], changeLog);
+    assert.strictEqual(forwardScope.type, 'FROM_DATE_FORWARD');
+    assert.ok(forwardScope.tags.has('CL02'), 'Should include CL02');
+    assert.ok(forwardScope.tags.has('CL03'), 'Should include CL03');
+    assert.ok(!forwardScope.tags.has('CL01'), 'Should NOT include CL01');
+  }
+
+  // Test Case 4: Line matching filter
+  {
+    const filterCL03 = {
+      type: 'SINGLE_PROJECT' as const,
+      label: 'Q868',
+      tags: new Set(['CL03']),
+      projectId: 'Q868'
+    };
+
+    assert.ok(isLineMatchingFilter('CL03           clear hlpdsc;', filterCL03), 'Should match CL03 at start');
+    assert.ok(isLineMatchingFilter('  CL03       *in51 = *on;', filterCL03), 'Should match CL03 with leading spaces');
+    assert.ok(!isLineMatchingFilter('CL02           trace = *blanks;', filterCL03), 'Should NOT match CL02 for CL03 filter');
+    assert.ok(!isLineMatchingFilter('       myVar = \'\';', filterCL03), 'Should NOT match untagged line');
+  }
+
+  // Test Case 5: End-to-End Linter Integration with Project Filtering
+  {
+    const mockCollection = {
+      set: () => {},
+      delete: () => {},
+      get: () => []
+    } as any;
+
+    const linter = new IntelliQA(mockCollection);
+    const mockUri = { toString: () => 'test_project.rpgle', scheme: 'file', fsPath: 'test_project.rpgle' } as any;
+
+    const sourceCode = `
+      // CL01  Juan Perez    15-MAR-2021    Q350   //
+      // CL02  Adrian M.     27-FEB-2023    Q868   //
+      **FREE
+      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+      
+      // Untagged old error (VAR-002 blank literal)
+      oldVar = '';
+      
+      // CL01 error (OPC-002 noKds)
+      CL01       chain %kds(myKds) myFile;
+      
+      // CL02 error (IND-002 indicatorLiteral)
+      CL02       *in50 = '0';
+    `;
+
+    // 1. Analyze with NO filter (ALL) -> Should detect all errors
+    const allResults = linter.analyzeTextContent(mockUri, sourceCode, false, {
+      type: 'ALL',
+      label: 'Todo el archivo',
+      tags: new Set()
+    });
+    assert.ok(allResults.length >= 3, `Expected at least 3 total errors without filter, got ${allResults.length}`);
+
+    // 2. Analyze with filter Q868 (CL02) -> Should report the CL02 error (IND-002)
+    //    PLUS file-scope rules (CTL-001, FMT-001, CPY-002, SQL-005) that always pass through
+    const cl02Filter = resolveUserFilterInput('Q868', [
+      { clTag: 'CL01', clNumber: 1, author: 'Juan', dateStr: '15-MAR-2021', projectId: 'Q350', rawLine: '' },
+      { clTag: 'CL02', clNumber: 2, author: 'Adrian', dateStr: '27-FEB-2023', projectId: 'Q868', rawLine: '' }
+    ]);
+    const cl02Results = linter.analyzeTextContent(mockUri, sourceCode, false, cl02Filter);
+    const cl02RuleNames = cl02Results.map(r => r.rule);
+    assert.ok(cl02RuleNames.includes('IND-002'), 'CL02 filter should include IND-002');
+    assert.ok(!cl02RuleNames.includes('OPC-002'), 'CL02 filter should NOT include CL01 errors (OPC-002)');
+    // Untagged errors (like VAR-002 on line without CLxx) should be excluded
+    const nonFileScopeNonCL02 = cl02Results.filter(r => {
+      const FILE_SCOPE = new Set(['CTL-001', 'FMT-001', 'CPY-002', 'SQL-005']);
+      return !FILE_SCOPE.has(r.rule) && r.rule !== 'IND-002';
+    });
+    assert.strictEqual(nonFileScopeNonCL02.length, 0, `Only IND-002 and file-scope rules should appear for CL02, but got extra: ${nonFileScopeNonCL02.map(r => r.rule).join(', ')}`);
+
+    // 3. Analyze with filter Q350 (CL01) -> Should report the CL01 error (OPC-002)
+    const cl01Filter = resolveUserFilterInput('Q350', [
+      { clTag: 'CL01', clNumber: 1, author: 'Juan', dateStr: '15-MAR-2021', projectId: 'Q350', rawLine: '' },
+      { clTag: 'CL02', clNumber: 2, author: 'Adrian', dateStr: '27-FEB-2023', projectId: 'Q868', rawLine: '' }
+    ]);
+    const cl01Results = linter.analyzeTextContent(mockUri, sourceCode, false, cl01Filter);
+    const cl01RuleNames = cl01Results.map(r => r.rule);
+    assert.ok(cl01RuleNames.includes('OPC-002'), 'CL01 filter should include OPC-002');
+    assert.ok(!cl01RuleNames.includes('IND-002'), 'CL01 filter should NOT include CL02 errors (IND-002)');
+  }
+
+  // Test Case 6: parseDateString edge cases
+  {
+    // DD-MMM-YYYY (standard RPG format)
+    const d1 = parseDateString('27-FEB-2023');
+    assert.ok(d1 instanceof Date, 'DD-MMM-YYYY should parse');
+    assert.strictEqual(d1!.getFullYear(), 2023);
+    assert.strictEqual(d1!.getMonth(), 1); // Feb = 1
+    assert.strictEqual(d1!.getDate(), 27);
+
+    // ISO format
+    const d2 = parseDateString('2023-02-27');
+    assert.ok(d2 instanceof Date, 'ISO should parse');
+    assert.strictEqual(d2!.getFullYear(), 2023);
+
+    // DD/MM/YYYY numeric
+    const d3 = parseDateString('27/02/2023');
+    assert.ok(d3 instanceof Date, 'DD/MM/YYYY should parse');
+
+    // Short year (YY < 50 -> 2000s)
+    const d4 = parseDateString('15-MAR-23');
+    assert.ok(d4 instanceof Date, 'Short year should parse');
+    assert.strictEqual(d4!.getFullYear(), 2023);
+
+    // Spanish months
+    const d5 = parseDateString('10-ENE-2020');
+    assert.ok(d5 instanceof Date, 'ENE should parse as January');
+    assert.strictEqual(d5!.getMonth(), 0);
+
+    const d6 = parseDateString('05-AGO-2021');
+    assert.ok(d6 instanceof Date, 'AGO should parse as August');
+    assert.strictEqual(d6!.getMonth(), 7);
+
+    // Invalid inputs
+    assert.strictEqual(parseDateString(''), undefined, 'Empty string should return undefined');
+    assert.strictEqual(parseDateString('invalid'), undefined, 'Invalid string should return undefined');
+    assert.strictEqual(parseDateString('not-a-date'), undefined, 'Non-date should return undefined');
+  }
+
+  // Test Case 7: parseProjectChangeLog edge cases
+  {
+    // File without any change header
+    const noHeader = parseProjectChangeLog(['**FREE', 'ctl-opt dftactgrp(*no);', 'dcl-s x char(10);']);
+    assert.strictEqual(noHeader.length, 0, 'File without header should return empty changelog');
+
+    // Duplicate CL tags — only first should be kept
+    const dupLines = [
+      '// CL01  Juan Perez      10-ENE-2020    Q100   //',
+      '// CL01  Pedro Lopez     15-MAR-2021    Q200   //',
+    ];
+    const dupResult = parseProjectChangeLog(dupLines);
+    assert.strictEqual(dupResult.length, 1, 'Duplicate CL tags should be deduplicated');
+    assert.strictEqual(dupResult[0].projectId, 'Q100', 'First occurrence should be kept');
+  }
+
+  // Test Case 8: resolveUserFilterInput with empty changelog (IBM i batch flow)
+  {
+    // When no changelog exists, Q868 falls to CUSTOM_TAGS fallback
+    const scope = resolveUserFilterInput('Q868', []);
+    assert.strictEqual(scope.type, 'CUSTOM_TAGS', 'Unknown project with empty changelog should be CUSTOM_TAGS');
+    assert.ok(scope.tags.has('Q868'), 'Should have Q868 as tag');
+
+    // CL tag without changelog resolves to SINGLE_PROJECT
+    const clScope = resolveUserFilterInput('CL03', []);
+    assert.strictEqual(clScope.type, 'SINGLE_PROJECT', 'CL tag should resolve to SINGLE_PROJECT');
+    assert.ok(clScope.tags.has('CL03'), 'Should have CL03 as tag');
+
+    // Number without changelog creates formatted tag
+    const numScope = resolveUserFilterInput('5', []);
+    assert.strictEqual(numScope.type, 'SINGLE_PROJECT');
+    assert.ok(numScope.tags.has('CL05'), '5 should resolve to CL05');
+  }
+
+  // Test Case 9: isLineMatchingFilter edge cases
+  {
+    // ALL filter always returns true
+    const allFilter = { type: 'ALL' as const, label: 'Todo', tags: new Set<string>() };
+    assert.ok(isLineMatchingFilter('any content', allFilter), 'ALL filter should match everything');
+    assert.ok(isLineMatchingFilter('', allFilter), 'ALL filter should match empty line');
+
+    // undefined filter always returns true
+    assert.ok(isLineMatchingFilter('any content', undefined), 'undefined filter should match everything');
+
+    // Empty tags set returns true
+    const emptyTags = { type: 'SINGLE_PROJECT' as const, label: 'test', tags: new Set<string>() };
+    assert.ok(isLineMatchingFilter('any content', emptyTags), 'Empty tags should match everything');
+
+    // Blank line never matches an active filter
+    const activeFilt = { type: 'SINGLE_PROJECT' as const, label: 'Q868', tags: new Set(['CL03']) };
+    assert.ok(!isLineMatchingFilter('', activeFilt), 'Blank line should not match active filter');
+    assert.ok(!isLineMatchingFilter('   ', activeFilt), 'Whitespace-only line should not match');
+  }
+
+  // Test Case 10: findProjectInChangeLog validation
+  {
+    const changeLog = [
+      { clTag: 'CL01', clNumber: 1, author: 'Juan', dateStr: '10-ENE-2026', projectId: 'Q001', rawLine: '' },
+      { clTag: 'CL02', clNumber: 2, author: 'Maria', dateStr: '15-MAR-2026', projectId: 'Q002', rawLine: '' }
+    ];
+
+    assert.ok(findProjectInChangeLog('Q001', changeLog), 'Should find Q001');
+    assert.ok(findProjectInChangeLog('q001', changeLog), 'Should find q001 case-insensitively');
+    assert.ok(findProjectInChangeLog('CL02', changeLog), 'Should find CL02');
+    assert.strictEqual(findProjectInChangeLog('CL99', changeLog), undefined, 'Non-existent tag should return undefined');
+    assert.strictEqual(findProjectInChangeLog('', changeLog), undefined, 'Empty string should return undefined');
+  }
+  {
+    const filterCL03 = {
+      type: 'SINGLE_PROJECT' as const,
+      label: 'Q868',
+      tags: new Set(['CL03']),
+      projectId: 'Q868'
+    };
+
+    assert.ok(isLineMatchingFilter('       chain %kds(myKey) myFile;    CL03', filterCL03), 'Should match inline CL03 at end of line');
+    assert.ok(isLineMatchingFilter('       *in50 = *on; // CL03', filterCL03), 'Should match CL03 in inline comment');
+  }
+
+  // Test Case 12: Multi-CL resolution for same project ID (Mejora #4)
+  {
+    const multiLog = [
+      { clTag: 'CL02', clNumber: 2, author: 'Adrian', dateStr: '10-NOV-2022', projectId: 'Q868', rawLine: '' },
+      { clTag: 'CL05', clNumber: 5, author: 'Adrian', dateStr: '15-MAR-2023', projectId: 'Q868', rawLine: '' }
+    ];
+
+    const scope = resolveUserFilterInput('Q868', multiLog);
+    assert.strictEqual(scope.type, 'SINGLE_PROJECT');
+    assert.ok(scope.tags.has('CL02'), 'Should contain CL02');
+    assert.ok(scope.tags.has('CL05'), 'Should contain CL05');
+    assert.ok(scope.tags.has('Q868'), 'Should contain Q868');
+  }
+
+  // Test Case 13: TAG-001 untagged session line rule check (Mejora #6)
+  {
+    const mockCollection = { set: () => {}, delete: () => {}, get: () => [] } as any;
+    const linter = new IntelliQA(mockCollection);
+    const mockUri = { toString: () => 'test_tag001.rpgle', scheme: 'file', fsPath: 'test_tag001.rpgle' } as any;
+
+    const sourceCode = `
+      // CL03  Adrian M.   27-FEB-2023    Q868   //
+      **FREE
+      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+      
+      CL03       x = 1;
+                 y = 2;
+    `;
+
+    // Track line index 6 ('y = 2;') as modified in session
+    linter.trackModifiedLine(mockUri, 6);
+
+    const cl03Filter = resolveUserFilterInput('Q868', [
+      { clTag: 'CL03', clNumber: 3, author: 'Adrian', dateStr: '27-FEB-2023', projectId: 'Q868', rawLine: '' }
+    ]);
+
+    const results = linter.analyzeTextContent(mockUri, sourceCode, false, cl03Filter);
+    const tagRule = results.find(r => r.rule === 'TAG-001');
+    assert.ok(tagRule, 'Should flag TAG-001 for line 6 modified in session without CL03 tag');
+  }
+
+  // Test Case 14: TAG-001 automatic mode (no filter active) alerts generic undocumented modification
+  {
+    const mockCollection = { set: () => {}, delete: () => {}, get: () => [] } as any;
+    const linter = new IntelliQA(mockCollection);
+    const mockUri = { toString: () => 'test_autotag.rpgle', scheme: 'file', fsPath: 'test_autotag.rpgle' } as any;
+
+    const sourceCode = `
+      // CL01  Initial setup       10-ENE-2023    Q001   //
+      // CL02  Maria Lopez         15-MAR-2023    Q002   //
+      // CL03  Adrian Morales      27-FEB-2026    Q868   //
+      **FREE
+      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+      
+      CL02       x = 1;
+                 y = 2;
+    `;
+
+    // Line 7 ('CL02 x = 1;') has a tag -> should NOT be flagged in auto mode
+    // Line 8 ('y = 2;') has NO tag -> SHOULD be flagged in auto mode
+    linter.trackModifiedLine(mockUri, 7);
+    linter.trackModifiedLine(mockUri, 8);
+
+    // Analyze WITHOUT passing any filter
+    const results = linter.analyzeTextContent(mockUri, sourceCode, false);
+    const tagRules = results.filter(r => r.rule === 'TAG-001');
+    assert.strictEqual(tagRules.length, 1, 'Should flag exactly 1 untagged line in auto mode');
+    assert.strictEqual(tagRules[0].line, 8, 'Should flag line 8');
+    assert.ok(tagRules[0].message.includes('sin documentar la etiqueta de cambio (CLxx)'), `Message: ${tagRules[0].message}`);
+  }
+
+  // Test Case 15: Isolation of errors strictly to the filtered project (Qxxxx / CLxx)
+  {
+    const mockCollection = { set: () => {}, delete: () => {}, get: () => [] } as any;
+    const linter = new IntelliQA(mockCollection);
+    const mockUri = { toString: () => 'test_isolation.rpgle', scheme: 'file', fsPath: 'test_isolation.rpgle' } as any;
+
+    const sourceCode = `
+      // CL01  Setup           10-ENE-2023    Q001 //
+      // CL02  Maria Lopez     15-MAR-2023    Q002 //
+      // CL03  Adrian Morales  27-FEB-2026    Q868 //
+      **FREE
+      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+      
+      // Old violations from CL01 and CL02
+      CL01       *in50 = '0';
+      CL02       dcl-s unusedVarCL02 char(10) inz(*blanks);
+
+      // Violations belonging to Q868 (CL03)
+      CL03       *in60 = '1';
+      CL03       dcl-s unusedVarCL03 char(10) inz(*blanks);
+    `;
+
+    const changeLog = parseProjectChangeLog(sourceCode.split('\n'));
+    const q868Filter = resolveUserFilterInput('Q868', changeLog);
+
+    // Analyze with Q868 filter
+    const results = linter.analyzeTextContent(mockUri, sourceCode, false, q868Filter);
+
+    // Should only contain violations from CL03 lines (lines 11 and 12 in 0-based index)
+    const ind002Results = results.filter(r => r.rule === 'IND-002');
+    const def001Results = results.filter(r => r.rule === 'DEF-001');
+
+    assert.strictEqual(ind002Results.length, 1, 'Should find exactly 1 IND-002 error in CL03');
+    assert.strictEqual(ind002Results[0].line, 12, 'IND-002 must be on CL03 line');
+
+    assert.strictEqual(def001Results.length, 1, 'Should find exactly 1 DEF-001 error in CL03');
+    assert.strictEqual(def001Results[0].line, 13, 'DEF-001 must be on CL03 line');
+
+    assert.strictEqual(results.length, 2, 'Total errors should be exactly 2 for Q868 (CL03)');
+  }
+
+  console.log('    \x1b[32m✔ All projectFilter tests passed\x1b[0m');
+}
+
+function testHelpersAndEncapsulation() {
+  console.log('  Running helpers and encapsulation tests...');
+
+  // Test isRpgFile helper
+  assert.strictEqual(isRpgFile('source.rpgle'), true, '.rpgle should be true');
+  assert.strictEqual(isRpgFile('SOURCE.SQLRPGLE'), true, '.SQLRPGLE should be true');
+  assert.strictEqual(isRpgFile('member:/LIB/SRC/FILE.CLLE'), true, 'member with .CLLE should be true');
+  assert.strictEqual(isRpgFile('table.pf'), true, '.pf should be true');
+  assert.strictEqual(isRpgFile('screen.dspf'), true, '.dspf should be true');
+  assert.strictEqual(isRpgFile('notes.txt'), true, '.txt should be true');
+  assert.strictEqual(isRpgFile('script.js'), false, '.js should be false');
+  assert.strictEqual(isRpgFile(''), false, 'empty should be false');
+  assert.strictEqual(isRpgFile(undefined), false, 'undefined should be false');
+
+  // Test Session Ignores encapsulation in IntelliQA
+  const mockCollection = { set: () => {}, delete: () => {}, get: () => [] } as any;
+  const linter = new IntelliQA(mockCollection);
+  const testUri = { toString: () => 'my_program.rpgle', fsPath: 'my_program.rpgle' } as any;
+
+  assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'DEF-001'), false);
+  linter.addSessionIgnore('my_program.rpgle', 'DEF-001');
+  assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'DEF-001'), true);
+  assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'def-001'), true, 'Case insensitive check');
+  assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'VAR-001'), false);
+
+  linter.clearSessionIgnores('my_program.rpgle');
+  assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'DEF-001'), false);
+
+  // Test adjustModifiedLines (shifting line indices on Enter or delete)
+  linter.trackModifiedLine(testUri, 10);
+  linter.trackModifiedLine(testUri, 20);
+
+  // Insert a line at line 15 (line 20 shifts to 21, line 10 stays 10)
+  linter.adjustModifiedLines(testUri, 15, 1);
+  const shiftedSet = linter.sessionModifiedLines.get(testUri.toString())!;
+  assert.ok(shiftedSet.has(10), 'Line 10 should remain 10');
+  assert.ok(shiftedSet.has(21), 'Line 20 should shift to 21');
+  assert.ok(!shiftedSet.has(20), 'Line 20 should no longer exist in set');
+
+  // Test computeModifiedLines (baseline diffing)
+  const origLines = ['line0', 'line1', 'line2'];
+  
+  // Scenario 1: User pressed Enter between line1 and line2 (creating blank line2)
+  const afterEnterLines = ['line0', 'line1', '', 'line2'];
+  const diff1 = computeModifiedLines(afterEnterLines, origLines);
+  assert.strictEqual(diff1.size, 1, 'Only 1 line should be marked as modified');
+  assert.ok(diff1.has(2), 'New blank line 2 should be the only modified index');
+  assert.ok(!diff1.has(1), 'Previous line 1 must NOT be marked as modified');
+
+  // Scenario 2: User types code on the new line
+  const afterTypingLines = ['line0', 'line1', 'x = 1;', 'line2'];
+  const diff2 = computeModifiedLines(afterTypingLines, origLines);
+  assert.strictEqual(diff2.size, 1, 'Only 1 line should be marked as modified');
+  assert.ok(diff2.has(2), 'New line 2 should be marked as modified');
+  assert.ok(!diff2.has(1), 'Previous line 1 must NOT be marked as modified');
+
+  // Scenario 3: End-to-end IntelliQA analyze with baseline
+  const baselineDoc = [
+    '// CL01  Setup    10-ENE-2023   Q001 //',
+    '**FREE',
+    'ctl-opt dftactgrp(*no);',
+    '',
+    'wResultado = calcular();'
+  ];
+  linter.setOriginalLines(testUri, baselineDoc);
+
+  // User presses Enter after 'wResultado = calcular();'
+  const docAfterEnter = [
+    '// CL01  Setup    10-ENE-2023   Q001 //',
+    '**FREE',
+    'ctl-opt dftactgrp(*no);',
+    '',
+    'wResultado = calcular();',
+    '' // new empty line 5
+  ];
+  const resultsAfterEnter = linter.analyzeTextContent(testUri, docAfterEnter.join('\n'), false);
+  const tagRuleAfterEnter = resultsAfterEnter.filter(r => r.rule === 'TAG-001');
+  assert.strictEqual(tagRuleAfterEnter.length, 0, 'Zero TAG-001 errors should occur when pressing Enter to add a blank line');
+
+  // User now types untagged code on line 5
+  const docAfterTyping = [
+    '// CL01  Setup    10-ENE-2023   Q001 //',
+    '**FREE',
+    'ctl-opt dftactgrp(*no);',
+    '',
+    'wResultado = calcular();',
+    'y = 2;' // new code without tag
+  ];
+  const resultsAfterTyping = linter.analyzeTextContent(testUri, docAfterTyping.join('\n'), false);
+  const tagRuleAfterTyping = resultsAfterTyping.filter(r => r.rule === 'TAG-001');
+  assert.strictEqual(tagRuleAfterTyping.length, 1, 'Should flag exactly line 5');
+  assert.strictEqual(tagRuleAfterTyping[0].line, 5, 'Should flag line index 5, NOT line 4');
+
+  console.log('    \x1b[32m✔ All helpers and encapsulation tests passed\x1b[0m');
+}
+
 function runAllTests() {
   console.log('Starting unit tests for IntelliQA rules...');
   try {
@@ -2170,6 +2697,8 @@ function runAllTests() {
     testFileOpenClose();
     testBlockLength();
     testNestingDepth();
+    testProjectFilter();
+    testHelpersAndEncapsulation();
     console.log('\n\x1b[32m✔ All tests passed successfully!\x1b[0m');
     process.exit(0);
   } catch (error) {

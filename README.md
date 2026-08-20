@@ -36,6 +36,7 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 | `BLK-001`   | Control flow block length limit (maximum code lines inside blocks, default 15) | Warning |
 | `IF-001`    | Require final ELSE clause in all IF...ELSEIF conditional chains | Warning |
 | `ARI-001`   | Prevent numeric overflow in arithmetic expressions (`+`, `-`, `*`, `/`, `**`) | Warning |
+| `TAG-001`   | Require change control tag (e.g. `CLxx`) on modified lines (checks active project tag or warns generic un-tagged change) | Warning |
 
 ---
 
@@ -50,13 +51,47 @@ Activates automatically when:
 ### Available commands
 | Command | Description |
 |---------|-------------|
-| `RPG: Analyze standards of current file` | Run manual analysis of the open file |
-| `RPG: Analyze members of source physical file` | Analyze all remote members within an IBM i Source Physical File |
+| `RPG: Analyze standards of current file` | Run manual immediate analysis of the open file |
+| `RPG: Analyze by Project / Task (Qxxxx / CLxx)` | Filter diagnostics by project code or change tag (QuickPick selection) |
+| `RPG: Analyze members of source physical file` | Analyze remote members within an IBM i Source Physical File (with optional project filter) |
 | `RPG: Show analysis report` | View interactive HTML report for single file or entire source physical file |
 | `RPG: Export problems to CSV` | Export active problems to a formatted CSV file (`.csv`) with structured columns |
 | `RPG: Configure IntelliQA rules` | Open configuration UI to activate/deactivate rules and define severity levels |
 
-Access: `Ctrl+Shift+P` → search "RPG:" or right-click a Source Physical File in the IBM i Object Browser.
+Access: `Ctrl+Shift+P` → search "RPG:" or use the editor title bar buttons and context menus.
+
+---
+
+### Project & Task Filtering (`Qxxxx` / `CLxx`)
+
+IntelliQA allows filtering quality analysis and diagnostics to focus **only on changes introduced by a specific project or task**:
+
+1. **Header Parsing**: Automatically extracts modification history from comments in the top 250 lines (mapping `CLxx` tags to `Qxxxx` project codes, author, and date).
+2. **Single File Analysis**: Run `RPG: Analyze by Project / Task (Qxxxx / CLxx)` or click the Status Bar item (`$(shield) IntelliQA: Todo` / `$(filter) IntelliQA: Q001 (CL03)`). Select a detected project, change range, or enter a custom tag.
+3. **Line-level Filtering**: Only errors located on lines tagged with the selected `CLxx` prefix are reported in the Problems tab and HTML report (file-scope rules like `CTL-001` or `CPY-002` are always preserved).
+4. **IBM i Source Physical File Batch Analysis**: When analyzing a source file from IBM i, you can choose to analyze all lines or filter across all members by a project code (`Qxxxx` / `CLxx`).
+
+---
+
+### Ignoring Rules (Code Comments & QuickFix)
+
+You can exclude specific rules using in-code comments or VS Code QuickFix actions:
+
+* **File-level ignore:**
+  ```rpgle
+  // intelliqa-ignore: DEF-001, VAR-001
+  // intelliqa-ignore (ignores all rules for the file)
+  ```
+* **Next-line ignore:**
+  ```rpgle
+  // intelliqa-ignore-next-line: IND-002
+  *in50 = '0';
+  ```
+* **Current-line ignore:**
+  ```rpgle
+  oldVar = ''; // intelliqa-ignore-line: VAR-002
+  ```
+* **QuickFix Action:** Place your cursor on any highlighted diagnostic, click the Lightbulb 💡 (or press `Ctrl+.`), and select `Ignorar regla ... temporalmente para este archivo`.
 
 ---
 
@@ -64,6 +99,7 @@ Access: `Ctrl+Shift+P` → search "RPG:" or right-click a Source Physical File i
 
 1. **Remote Source Physical File Analysis**:
    - Right-click any Source Physical File (e.g. `QRPGLESRC`) in the **Code for IBM i** Object Browser and select **`RPG: Analyze members of source physical file`**.
+   - Prompts whether to analyze all members globally or filter by project (`Qxxxx` / `CLxx`).
    - Analyzes all RPGLE, SQLRPGLE, CLLE, PF, LF, PRTF, DSPF members in parallel.
 2. **Formatted CSV Export**:
    - Generates a CSV file (`.csv`) with UTF-8 BOM encoding for Excel compatibility.

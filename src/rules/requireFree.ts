@@ -5,6 +5,7 @@ import { getSeverity } from '../helpers';
 export const requireFreeRule: Rule = {
   name: 'FMT-001',
   configKey: 'rules.requireFree',
+  fileScope: true,
   checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
 

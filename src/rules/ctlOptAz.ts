@@ -15,7 +15,8 @@ const REQUIRED_PARAMS: { key: string; pattern: RegExp; label: string }[] = [
 export const ctlOptAzRule: Rule = {
   name: 'CTL-001',
   configKey: 'rules.ctlOptAz',
-  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename?: string): LintResult[] {
+  fileScope: true,
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
 
     // Applies to all programs except .clle, .pf, .lf, .prtf, .dspf, and .txt

@@ -10,6 +10,7 @@ function escapeRegExp(string: string) {
 export const unusedProceduresRule: Rule = {
   name: 'PRC-001',
   configKey: 'rules.unusedProcedures',
+  fileScope: true,
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
     if (filename.toLowerCase().endsWith('.txt')) {

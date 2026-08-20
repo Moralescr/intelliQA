@@ -64,13 +64,6 @@ async function loadSkills(skillsFolder: string): Promise<Skill[]> {
   return skills;
 }
 
-/**
- * Clears the skills cache, forcing a reload on next access.
- */
-export function invalidateSkillsCache(): void {
-  cachedSkills = null;
-}
-
 // Skill Matching
 
 /**

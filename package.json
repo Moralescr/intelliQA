@@ -78,6 +78,11 @@
         "command": "intelliQA.exportExcel",
         "title": "RPG: Exportar problemas a CSV",
         "icon": "$(file-binary)"
+      },
+      {
+        "command": "intelliQA.runAnalysisByProject",
+        "title": "RPG: Analizar por Proyecto / Tarea (Qxxxx / CLxx)",
+        "icon": "$(filter)"
       }
     ],
     "menus": {
@@ -88,21 +93,31 @@
           "group": "navigation@1"
         },
         {
-          "command": "intelliQA.showReport",
+          "command": "intelliQA.runAnalysisByProject",
           "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
           "group": "navigation@2"
         },
         {
-          "command": "intelliQA.showSettings",
+          "command": "intelliQA.showReport",
           "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
           "group": "navigation@3"
+        },
+        {
+          "command": "intelliQA.showSettings",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
+          "group": "navigation@4"
         }
       ],
       "editor/context": [
         {
           "command": "intelliQA.runAnalysis",
           "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
-          "group": "intelliQA"
+          "group": "intelliQA@1"
+        },
+        {
+          "command": "intelliQA.runAnalysisByProject",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
+          "group": "intelliQA@2"
         }
       ],
       "view/item/context": [
@@ -407,6 +422,17 @@
           "default": "warning",
           "description": "Severidad para programas SQLRPGLE que usan fechas en SQL pero no definen EXEC SQL SET OPTION DATFMT = *ISO;"
         },
+        "intelliQA.severity.requireChangeTag": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para líneas modificadas en la sesión activa sin la etiqueta del proyecto activo (Regla TAG-001)"
+        },
         "intelliQA.rules.requireFree": {
           "type": "boolean",
           "default": false,
@@ -557,6 +583,11 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar que los programas SQLRPGLE que usen fechas en consultas SQL definan EXEC SQL SET OPTION DATFMT = *ISO;"
+        },
+        "intelliQA.rules.requireChangeTag": {
+          "type": "boolean",
+          "default": true,
+          "description": "Exigir que las líneas modificadas en la sesión activa durante un filtro de proyecto lleven la etiqueta del proyecto activo (Regla TAG-001)"
         },
         "intelliQA.maxSqlJoins": {
           "type": "integer",

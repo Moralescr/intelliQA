@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { FilterScope } from './projectFilter';
 
 // Shared types between all linter rules
 
@@ -18,11 +19,28 @@ export interface LineMetadata {
   upperText: string;
 }
 
+export interface RuleContext {
+  lines: LineMetadata[];
+  config: vscode.WorkspaceConfiguration;
+  filename: string;
+  statements: Statement[];
+  activeFilter?: FilterScope;
+  sessionModifiedLines?: Set<number>;
+}
+
 export interface Rule {
   name: string;
   configKey: string;
+  fileScope?: boolean;
   checkLine?: (line: LineMetadata, config: vscode.WorkspaceConfiguration, filename?: string) => LintResult[];
-  checkDocument?: (lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename?: string, statements?: Statement[]) => LintResult[];
+  checkDocument?: (
+    lines: LineMetadata[],
+    config: vscode.WorkspaceConfiguration,
+    filename?: string,
+    statements?: Statement[],
+    activeFilter?: FilterScope,
+    sessionModifiedLines?: Set<number>
+  ) => LintResult[];
 }
 
 export interface Statement {
@@ -32,3 +50,4 @@ export interface Statement {
   rawText: string;
   startLineText: string;
 }
+

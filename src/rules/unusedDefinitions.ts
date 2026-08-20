@@ -9,6 +9,7 @@ function escapeRegExp(string: string) {
 export const unusedDefinitionsRule: Rule = {
   name: 'DEF-001',
   configKey: 'rules.unusedDefinitions',
+  fileScope: true,
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
     if (filename.toLowerCase().endsWith('.txt')) {

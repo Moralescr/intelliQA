@@ -5,6 +5,7 @@ import { getSeverity } from '../helpers';
 export const copyrightCommentRule: Rule = {
   name: 'CPY-002',
   configKey: 'rules.copyrightComment',
+  fileScope: true,
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename?: string): LintResult[] {
     const results: LintResult[] = [];
 

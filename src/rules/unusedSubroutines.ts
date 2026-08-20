@@ -5,6 +5,7 @@ import { getSeverity } from '../helpers';
 export const unusedSubroutinesRule: Rule = {
   name: 'SUB-001',
   configKey: 'rules.unusedSubroutines',
+  fileScope: true,
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.unusedSubroutines', 'information'));

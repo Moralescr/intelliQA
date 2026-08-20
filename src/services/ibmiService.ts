@@ -1,5 +1,11 @@
 import * as vscode from 'vscode';
 import { IntelliQA } from '../intelliQA';
+import {
+  parseProjectChangeLog,
+  resolveUserFilterInput,
+  FilterScope
+} from '../projectFilter';
+import { SUPPORTED_EXTENSIONS } from '../helpers';
 
 /**
  * Analyzes IBM i source physical files and members using the Code for IBM i extension API.
@@ -34,6 +40,38 @@ async function fetchMemberViaSQL(connection: any, library: string, sourceFile: s
     } catch (e) { }
   }
   return undefined;
+}
+
+function analyzeMemberWithFilter(
+  linter: IntelliQA,
+  uri: vscode.Uri,
+  lines: string[],
+  batchFilter?: FilterScope,
+  documentFallback?: vscode.TextDocument
+): boolean {
+  if (batchFilter && batchFilter.type !== 'ALL') {
+    const memberChangeLog = parseProjectChangeLog(lines);
+    const target = (batchFilter.projectId || [...batchFilter.tags][0] || '').toUpperCase();
+    const hasMatch = memberChangeLog.some(c => c.projectId.toUpperCase() === target || c.clTag.toUpperCase() === target);
+
+    if (hasMatch) {
+      const memberFilter = resolveUserFilterInput(target, memberChangeLog);
+      if (documentFallback) {
+        linter.analyze(documentFallback, true, false, memberFilter);
+      } else {
+        linter.analyzeTextContent(uri, lines.join('\n'), true, memberFilter);
+      }
+      return true;
+    }
+    return false;
+  } else {
+    if (documentFallback) {
+      linter.analyze(documentFallback, true);
+    } else {
+      linter.analyzeTextContent(uri, lines.join('\n'), true);
+    }
+    return true;
+  }
 }
 
 export async function runIBMiAnalysis(
@@ -125,7 +163,7 @@ export async function runIBMiAnalysis(
   }
 
   // Filter supported extensions
-  const supported = ['rpgle', 'sqlrpgle', 'clle', 'pf', 'lf', 'prtf', 'dspf', 'txt'];
+  const supported = SUPPORTED_EXTENSIONS as readonly string[];
   const membersFiltered = membersToAnalyze.filter(m => {
     const extRaw = m.extension || '';
     if (!extRaw) {
@@ -148,29 +186,11 @@ export async function runIBMiAnalysis(
 
     const detail = ` El archivo de fuentes '${library}/${sourceFile}' resolvió un total de ${membersToAnalyze.length} miembros.`;
 
-    // Debugging serialization
-    const nodeKeys = node ? Object.keys(node) : [];
-    const safeNode: any = {};
-    if (node) {
-      for (const key of nodeKeys) {
-        try {
-          const val = node[key];
-          if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean' || val === null || val === undefined) {
-            safeNode[key] = val;
-          } else if (Array.isArray(val) && val.every(v => typeof v === 'string')) {
-            safeNode[key] = val;
-          } else if (typeof val === 'object') {
-            safeNode[key] = `{keys: ${Object.keys(val).join(',')}}`;
-          }
-        } catch (e) { }
-      }
-    }
-    const debugInfo = `[resolvedLibrary: ${library}, resolvedSourceFile: ${sourceFile}, nodeKeys: ${nodeKeys.join(',')}, nodeValues: ${JSON.stringify(safeNode)}]`;
+    console.warn('IBM i node resolution debug info:', { library, sourceFile, node });
 
     vscode.window.showInformationMessage(
       `No se encontraron miembros con extensiones soportadas (.rpgle, .sqlrpgle, .clle, .pf, .lf, .prtf, .dspf, .txt) para analizar.${detail}` +
-      (sample ? ` Muestras encontradas: ${sample}` : ' No se encontró ningún miembro.') +
-      ` | Depuración: ${debugInfo}`
+      (sample ? ` Muestras encontradas: ${sample}` : ' No se encontró ningún miembro.')
     );
     return;
   }
@@ -186,8 +206,47 @@ export async function runIBMiAnalysis(
     diagnosticCollection.delete(uri);
   }
 
+  // Ask user if they want to filter by project
+  let batchFilter: FilterScope | undefined;
+
+  const filterChoice = await vscode.window.showQuickPick(
+    [
+      { label: '$(globe) Analizar todo (sin filtro de proyecto)', description: 'Aplicar todas las reglas a todas las líneas', action: 'ALL' },
+      { label: '$(filter) Filtrar por Proyecto / Tarea (QXXXX / CLXX)', description: 'Solo mostrar errores en líneas de un proyecto específico', action: 'FILTER' }
+    ],
+    {
+      placeHolder: `¿Desea filtrar el análisis de ${library}/${sourceFile} por proyecto?`,
+      title: `Modo de análisis: ${library}/${sourceFile}`
+    }
+  );
+
+  if (!filterChoice) {
+    return; // User cancelled
+  }
+
+  if (filterChoice.action === 'FILTER') {
+    const userInput = await vscode.window.showInputBox({
+      prompt: 'Ingrese el código de proyecto (ej. Q001) o tag de cambio (ej. CL02):',
+      placeHolder: 'Q001 / CL02',
+      validateInput: (val) => {
+        if (!val.trim()) return 'Debe ingresar un código de proyecto o tag de cambio.';
+        return null;
+      }
+    });
+
+    if (!userInput) return;
+    // Create a temporary filter with empty changelog — the tags will match by prefix in each member
+    batchFilter = resolveUserFilterInput(userInput, []);
+    if (batchFilter.type === 'ALL') {
+      batchFilter = undefined;
+    }
+  }
+
+  const filterLabel = batchFilter ? ` [Proyecto: ${batchFilter.label}]` : '';
+
   // Run analysis in block with progress notification
   let analyzedCount = 0;
+  let skippedCount = 0;
   let errorCount = 0;
   const total = membersFiltered.length;
 
@@ -196,7 +255,7 @@ export async function runIBMiAnalysis(
   try {
     await vscode.window.withProgress({
       location: vscode.ProgressLocation.Notification,
-      title: "Analizando miembros...",
+      title: `Analizando miembros${filterLabel}...`,
       cancellable: true
     }, async (progress, token) => {
       for (let i = 0; i < total; i += BATCH_SIZE) {
@@ -242,13 +301,27 @@ export async function runIBMiAnalysis(
             }
 
             if (typeof textContent === 'string') {
-              linter.analyzeTextContent(uri, textContent, true);
+              const memberLines = textContent.split(/\r?\n/);
+              const matched = analyzeMemberWithFilter(linter, uri, memberLines, batchFilter);
+              if (matched) {
+                analyzedCount++;
+              } else {
+                skippedCount++;
+              }
             } else {
               // Method 3: Fallback openTextDocument
               const doc = await vscode.workspace.openTextDocument(uri);
-              linter.analyze(doc, true);
+              const docLines: string[] = [];
+              for (let j = 0; j < Math.min(doc.lineCount, 250); j++) {
+                docLines.push(doc.lineAt(j).text);
+              }
+              const matched = analyzeMemberWithFilter(linter, uri, docLines, batchFilter, doc);
+              if (matched) {
+                analyzedCount++;
+              } else {
+                skippedCount++;
+              }
             }
-            analyzedCount++;
           } catch (err) {
             console.error(`Error al analizar miembro ${member.name}:`, err);
             errorCount++;
@@ -269,7 +342,12 @@ export async function runIBMiAnalysis(
     ? ` Se encontraron ${totalDiagnosticsCount} problema(s) en total.`
     : ` No se encontraron problemas.`;
 
-  const msg = `Análisis de ${library}/${sourceFile} finalizado: ${analyzedCount} miembro(s) analizado(s) con éxito.${errorCount > 0 ? ` ${errorCount} errores al cargar.` : ''}${detailMsg}`;
+  let msg = '';
+  if (batchFilter && batchFilter.type !== 'ALL') {
+    msg = `Análisis para proyecto ${batchFilter.label} en ${library}/${sourceFile} finalizado: ${analyzedCount} miembro(s) con cambios analizados (${skippedCount} omitidos sin cambios).${errorCount > 0 ? ` ${errorCount} errores al cargar.` : ''}${detailMsg}`;
+  } else {
+    msg = `Análisis de ${library}/${sourceFile} finalizado: ${analyzedCount} miembro(s) analizado(s) con éxito.${errorCount > 0 ? ` ${errorCount} errores al cargar.` : ''}${detailMsg}`;
+  }
 
   if (totalDiagnosticsCount > 0) {
     const selection = await vscode.window.showInformationMessage(msg, 'Ver Reporte Completo', 'Exportar a CSV');
