@@ -530,7 +530,7 @@
         },
         "intelliQA.rules.nestingDepth": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Verificar que las estructuras de control no excedan el nivel máximo de anidamiento"
         },
         "intelliQA.maxNestingDepth": {
@@ -571,12 +571,12 @@
         },
         "intelliQA.rules.sqlMaxJoins": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Verificar que las sentencias SQL en programas SQLRPGLE no excedan el número máximo de JOINs permitidos"
         },
         "intelliQA.rules.avoidDynamicSql": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Evitar la ejecución de SQL dinámico a partir de variables CHAR/VARCHAR o literales (PREPARE / EXECUTE IMMEDIATE) en SQLRPGLE"
         },
         "intelliQA.rules.sqlSetOptionDatfmt": {

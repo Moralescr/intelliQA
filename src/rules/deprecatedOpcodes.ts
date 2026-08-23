@@ -22,7 +22,6 @@ const DEPRECATED_OPCODES: Record<string, string> = {
   'AZ0393': 'No es permitido usar APIS antiguas',
   'AZ4505': 'No es permitido usar APIS antiguas',
   'AUTORIZA7': 'Se debe cambiar por la palabra "AZ7"',
-  'AZ4TST': 'No es permitido usar librerías quemadas',
   'AS400': 'Se debe usar IBM i',
   'AS/400': 'Se debe usar IBM i',
   'POWER I': 'Se debe usar IBM i',
