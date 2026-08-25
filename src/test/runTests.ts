@@ -2664,6 +2664,26 @@ function testHelpersAndEncapsulation() {
   assert.strictEqual(tagRuleAfterTyping.length, 1, 'Should flag exactly line 5');
   assert.strictEqual(tagRuleAfterTyping[0].line, 5, 'Should flag line index 5, NOT line 4');
 
+  // Scenario 4: User saves the document after typing untagged code (baseline must persist)
+  // Re-analyzing the saved text without resetting originalDocumentLines
+  const resultsAfterSave = linter.analyzeTextContent(testUri, docAfterTyping.join('\n'), false);
+  const tagRuleAfterSave = resultsAfterSave.filter(r => r.rule === 'TAG-001');
+  assert.strictEqual(tagRuleAfterSave.length, 1, 'TAG-001 warning must persist after saving document');
+  assert.strictEqual(tagRuleAfterSave[0].line, 5, 'Should still flag line index 5 after save');
+
+  // Scenario 5: User adds CLxx tag to the modified line and saves
+  const docWithTag = [
+    '// CL01  Setup    10-ENE-2023   Q001 //',
+    '**FREE',
+    'ctl-opt dftactgrp(*no);',
+    '',
+    'wResultado = calcular();',
+    'y = 2; // CL01'
+  ];
+  const resultsWithTag = linter.analyzeTextContent(testUri, docWithTag.join('\n'), false);
+  const tagRuleWithTag = resultsWithTag.filter(r => r.rule === 'TAG-001');
+  assert.strictEqual(tagRuleWithTag.length, 0, 'TAG-001 warning must resolve once CLxx tag is added');
+
   console.log('    \x1b[32m✔ All helpers and encapsulation tests passed\x1b[0m');
 }
 

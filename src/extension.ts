@@ -60,15 +60,10 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Analyze RPG file when it is saved and update baseline snapshot
+  // Analyze RPG file when it is saved
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (shouldAutoAnalyze(doc)) {
-        const lines: string[] = [];
-        for (let i = 0; i < doc.lineCount; i++) {
-          lines.push(doc.lineAt(i).text);
-        }
-        linter.updateOriginalLines(doc.uri, lines);
         linter.analyze(doc, false, true); // Always flat when saving
       }
     })
