@@ -43,7 +43,7 @@ export const sqlMaxJoinsRule: Rule = {
 
     const severity = getSeverity(config.get<string>('severity.sqlMaxJoins', 'warning'));
     const maxJoins = config.get<number>('maxSqlJoins', 3);
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     for (const stmt of statements) {
       // Only inspect EXEC SQL blocks

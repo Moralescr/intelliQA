@@ -72,8 +72,9 @@ export class IntelliQA {
   private diagnosticCollection: vscode.DiagnosticCollection;
   private config!: vscode.WorkspaceConfiguration;
   private allRules: Rule[];
-  private lastAnalyzedMap = new Map<string, { version: number; groupByRule: boolean }>();
+  private lastAnalyzedMap = new Map<string, { version: number }>();
   private activeFilters = new Map<string, FilterScope>();
+  public lastActiveFilter?: FilterScope;
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection, rules: Rule[] = DEFAULT_RULES) {
     this.diagnosticCollection = diagnosticCollection;
@@ -87,9 +88,7 @@ export class IntelliQA {
         vscode.window.visibleTextEditors.forEach(editor => {
           const doc = editor.document;
           if (isRpgFile(doc)) {
-            const existing = this.diagnosticCollection.get(doc.uri);
-            const shouldGroup = existing && existing.length > 0 && existing.some(d => d.relatedInformation && d.relatedInformation.length > 0);
-            this.analyze(doc, shouldGroup, true);
+            this.analyze(doc, true);
           }
         });
       }
@@ -144,13 +143,16 @@ export class IntelliQA {
   setActiveFilter(uri: vscode.Uri, filter?: FilterScope): void {
     if (filter && filter.type !== 'ALL') {
       this.activeFilters.set(uri.toString(), filter);
+      this.lastActiveFilter = filter;
     } else {
       this.activeFilters.delete(uri.toString());
+      this.lastActiveFilter = undefined;
     }
   }
 
   clearActiveFilter(uri: vscode.Uri): void {
     this.activeFilters.delete(uri.toString());
+    this.lastActiveFilter = undefined;
     this.sessionModifiedLines.delete(uri.toString());
     this.originalDocumentLines.delete(uri.toString());
     this.clearSessionIgnores(uri);
@@ -185,16 +187,16 @@ export class IntelliQA {
     this.sessionModifiedLines.set(key, newSet);
   }
 
-  analyze(document: vscode.TextDocument, groupByRule: boolean = false, force: boolean = false, filter?: FilterScope): LintResult[] {
+  analyze(document: vscode.TextDocument, force: boolean = false, filter?: FilterScope): LintResult[] {
     const uriStr = document.uri.toString();
     if (filter) {
       this.setActiveFilter(document.uri, filter);
     }
     const last = this.lastAnalyzedMap.get(uriStr);
-    if (!force && !filter && last && last.version === document.version && last.groupByRule === groupByRule) {
+    if (!force && !filter && last && last.version === document.version) {
       return [];
     }
-    this.lastAnalyzedMap.set(uriStr, { version: document.version, groupByRule });
+    this.lastAnalyzedMap.set(uriStr, { version: document.version });
 
     const rawLines: string[] = [];
     for (let i = 0; i < document.lineCount; i++) {
@@ -206,15 +208,15 @@ export class IntelliQA {
       this.originalDocumentLines.set(uriStr, [...rawLines]);
     }
 
-    return this.analyzeLines(document.uri, rawLines, groupByRule, filter);
+    return this.analyzeLines(document.uri, rawLines, filter);
   }
 
-  analyzeTextContent(uri: vscode.Uri, contentText: string, groupByRule: boolean = false, filter?: FilterScope): LintResult[] {
+  analyzeTextContent(uri: vscode.Uri, contentText: string, filter?: FilterScope): LintResult[] {
     const rawLines = contentText.split(/\r?\n/);
-    return this.analyzeLines(uri, rawLines, groupByRule, filter);
+    return this.analyzeLines(uri, rawLines, filter);
   }
 
-  private analyzeLines(uri: vscode.Uri, rawLines: string[], groupByRule: boolean = false, filter?: FilterScope): LintResult[] {
+  private analyzeLines(uri: vscode.Uri, rawLines: string[], filter?: FilterScope): LintResult[] {
     this.updateConfig();
 
     if (!this.config.get<boolean>('enable', true)) {
@@ -318,7 +320,7 @@ export class IntelliQA {
     }
 
     // Parse statements once and share across all document rules
-    const cachedStatements = parseStatements(linesMetadata, filename);
+    const cachedStatements = parseStatements(linesMetadata);
     const activeFilterForDoc = filter || this.activeFilters.get(uri.toString());
 
     // Determine modified lines using line diff against original document baseline
@@ -380,66 +382,25 @@ export class IntelliQA {
       return true;
     });
 
-    const diagnostics = this.formatDiagnostics(uri, filteredResults, groupByRule);
+    const diagnostics = this.formatDiagnostics(filteredResults);
     this.diagnosticCollection.set(uri, diagnostics);
     return filteredResults;
   }
 
-  private formatDiagnostics(uri: vscode.Uri, filteredResults: LintResult[], groupByRule: boolean): vscode.Diagnostic[] {
+  private formatDiagnostics(filteredResults: LintResult[]): vscode.Diagnostic[] {
     const diagnostics: vscode.Diagnostic[] = [];
 
-    if (groupByRule) {
-      // Group filteredResults by rule to avoid flooding the VS Code Problems panel
-      const groupedByRule: Record<string, LintResult[]> = {};
-      filteredResults.forEach(r => {
-        const rule = r.rule;
-        if (!groupedByRule[rule]) groupedByRule[rule] = [];
-        groupedByRule[rule].push(r);
-      });
-
-      Object.entries(groupedByRule).forEach(([_ruleCode, resultsList]) => {
-        if (resultsList.length === 0) return;
-
-        const first = resultsList[0];
-        const range = new vscode.Range(
-          new vscode.Position(first.line, first.column),
-          new vscode.Position(first.line, first.endColumn)
-        );
-        const diagnostic = new vscode.Diagnostic(range, first.message, first.severity);
-        diagnostic.source = 'IntelliQA';
-        diagnostic.code = first.rule;
-
-        if (resultsList.length > 1) {
-          const related: vscode.DiagnosticRelatedInformation[] = [];
-          for (let i = 1; i < resultsList.length; i++) {
-            const res = resultsList[i];
-            const resRange = new vscode.Range(
-              new vscode.Position(res.line, res.column),
-              new vscode.Position(res.line, res.endColumn)
-            );
-            related.push(new vscode.DiagnosticRelatedInformation(
-              new vscode.Location(uri, resRange),
-              `Línea ${res.line + 1}: ${res.message}`
-            ));
-          }
-          diagnostic.relatedInformation = related;
-        }
-
-        diagnostics.push(diagnostic);
-      });
-    } else {
-      // Flat list of diagnostics (default behavior for single files)
-      filteredResults.forEach(result => {
-        const range = new vscode.Range(
-          new vscode.Position(result.line, result.column),
-          new vscode.Position(result.line, result.endColumn)
-        );
-        const diagnostic = new vscode.Diagnostic(range, result.message, result.severity);
-        diagnostic.source = 'IntelliQA';
-        diagnostic.code = result.rule;
-        diagnostics.push(diagnostic);
-      });
-    }
+    // Flat list of diagnostics — each error gets its own individual diagnostic entry
+    filteredResults.forEach(result => {
+      const range = new vscode.Range(
+        new vscode.Position(result.line, result.column),
+        new vscode.Position(result.line, result.endColumn)
+      );
+      const diagnostic = new vscode.Diagnostic(range, result.message, result.severity);
+      diagnostic.source = 'IntelliQA';
+      diagnostic.code = result.rule;
+      diagnostics.push(diagnostic);
+    });
 
     return diagnostics;
   }

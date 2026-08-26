@@ -2,106 +2,103 @@
  * Project and Change Control (CLxx / Qxxxx) Filter Module
  * Extracts change history from RPG header comments and filters diagnostics
  * based on project tags (CLxx) or project codes (Qxxxx).
+ * 
+ * Criteria: ONLY CL tags (CL01, CL02...) and Project Codes (Q1190, Q000001190...).
+ * NO date parsing or date criteria is used.
  */
 
 export interface ProjectChangeEntry {
   clTag: string;       // e.g. "CL03"
   clNumber: number;    // e.g. 3
-  author: string;      // e.g. "Adrian Morales Guadamúz"
-  dateStr: string;     // e.g. "27-FEB-2026"
-  date?: Date;
-  projectId: string;   // e.g. "Q001"
+  description: string; // e.g. "John Doe"
+  projectId: string;   // e.g. "Q001" or "Q1190" or "Q000001190"
   rawLine: string;
 }
 
-export type FilterScopeType = 'ALL' | 'SINGLE_PROJECT' | 'FROM_DATE_FORWARD' | 'CUSTOM_TAGS';
+export type FilterScopeType = 'ALL' | 'SINGLE_PROJECT' | 'FROM_TAG_FORWARD' | 'CUSTOM_TAGS';
 
 export interface FilterScope {
   type: FilterScopeType;
   label: string;
-  tags: Set<string>;     // Set of CL tags in uppercase, e.g. Set(['CL03'])
+  tags: Set<string>;     // Set of CL tags & project codes in uppercase, e.g. Set(['CL03', 'Q1190'])
   projectId?: string;    // e.g. "Q001"
-  fromDateStr?: string;  // e.g. "18-AUG-2026"
 }
 
-const MONTH_MAP: Record<string, number> = {
-  ENE: 0, JAN: 0,
-  FEB: 1,
-  MAR: 2,
-  ABR: 3, APR: 3,
-  MAY: 4,
-  JUN: 5,
-  JUL: 6,
-  AGO: 7, AUG: 7,
-  SEP: 8, SET: 8,
-  OCT: 9,
-  NOV: 10,
-  DIC: 11, DEC: 11
-};
-
 /**
- * Parses a date string like "27-FEB-2026" or "27/02/2026" or "2026-02-27".
+ * Generates normalized forms/aliases of a project or task identifier.
+ * E.g. "Q1190" -> ["Q1190", "Q000001190", "1190", "Q001190"]
+ * "Q000001190" -> ["Q1190", "Q000001190", "1190", "Q001190"]
+ * "1190" -> ["Q1190", "1190", "Q000001190", "Q001190"]
  */
-export function parseDateString(dateStr: string): Date | undefined {
-  if (!dateStr) return undefined;
-  const trimmed = dateStr.trim();
+export function getProjectAliases(id: string): string[] {
+  const upper = id.trim().toUpperCase();
+  if (!upper) return [];
+  const aliases = new Set<string>([upper]);
 
-  // Format: DD-MMM-YYYY or DD-MMM-YY (e.g. 27-FEB-2023)
-  const dmyMatch = trimmed.match(/^(\d{1,2})[-/]([A-Za-z]{3,4})[-/](\d{2,4})$/);
-  if (dmyMatch) {
-    const day = parseInt(dmyMatch[1], 10);
-    const monthKey = dmyMatch[2].toUpperCase();
-    let year = parseInt(dmyMatch[3], 10);
-    if (year < 100) {
-      year += year > 50 ? 1900 : 2000;
-    }
-    const month = MONTH_MAP[monthKey];
-    if (month !== undefined) {
-      return new Date(year, month, day);
-    }
+  // Check if it's Q followed by digits (e.g. Q1190, Q000001190, Q001)
+  const qNumMatch = upper.match(/^Q0*(\d+)$/i);
+  if (qNumMatch) {
+    const rawNum = qNumMatch[1];
+    aliases.add(`Q${rawNum}`);
+    aliases.add(`Q${rawNum.padStart(3, '0')}`);
+    aliases.add(`Q${rawNum.padStart(4, '0')}`);
+    aliases.add(`Q${rawNum.padStart(9, '0')}`);
+    aliases.add(rawNum);
   }
 
-  // Format: YYYY-MM-DD
-  const isoMatch = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
-  if (isoMatch) {
-    return new Date(parseInt(isoMatch[1], 10), parseInt(isoMatch[2], 10) - 1, parseInt(isoMatch[3], 10));
+  // Check if it's purely digits (e.g. 1190, 000001190, 001)
+  const numOnlyMatch = upper.match(/^0*(\d+)$/);
+  if (numOnlyMatch) {
+    const rawNum = numOnlyMatch[1];
+    aliases.add(`Q${rawNum}`);
+    aliases.add(`Q${rawNum.padStart(3, '0')}`);
+    aliases.add(`Q${rawNum.padStart(4, '0')}`);
+    aliases.add(`Q${rawNum.padStart(9, '0')}`);
+    aliases.add(rawNum);
   }
 
-  // Format: DD/MM/YYYY
-  const numDmyMatch = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
-  if (numDmyMatch) {
-    let year = parseInt(numDmyMatch[3], 10);
-    if (year < 100) {
-      year += year > 50 ? 1900 : 2000;
-    }
-    return new Date(year, parseInt(numDmyMatch[2], 10) - 1, parseInt(numDmyMatch[1], 10));
-  }
-
-  return undefined;
+  return [...aliases];
 }
 
 /**
- * Extracts change history entries from the header comment block.
- * Supports lines like:
- * // CL03  Adrian Morales Guadamúz       27-FEB-2026    Q003         //
- * *  CL02  Juan Perez                    15-MAR-2026    Q002         *
- * // CL01  First change                  10-ENE-2026    Q001
+ * Checks whether two project codes match, handling leading zeros in Q codes.
+ * E.g. isProjectCodeMatch("Q000001190", "Q1190") -> true
+ *      isProjectCodeMatch("1190", "Q1190") -> true
+ */
+export function isProjectCodeMatch(input: string, target: string): boolean {
+  const inputUpper = input.trim().toUpperCase();
+  const targetUpper = target.trim().toUpperCase();
+  if (inputUpper === targetUpper) return true;
+
+  const inputAliases = getProjectAliases(inputUpper);
+  const targetAliases = new Set(getProjectAliases(targetUpper));
+
+  return inputAliases.some(alias => targetAliases.has(alias));
+}
+
+/**
+ * Extracts change history entries from header comment block.
+ * Only requires:
+ * 1. CL tag at the start (e.g. CL00, CL01, CL02...)
+ * 2. Project code at the end (e.g. Q1190, Q000001190, Q001, PROJ-1...)
+ * Everything in the middle is stored as description/author text.
  */
 export function parseProjectChangeLog(lines: string[]): ProjectChangeEntry[] {
   const entries: ProjectChangeEntry[] = [];
   const seenTags = new Set<string>();
 
-  // Only scan the first 250 lines (header comments)
+  // Scan up to the first 250 lines (header comments)
   const maxHeaderLines = Math.min(lines.length, 250);
 
-  // Regex matching:
-  // (CL\d+) ... (Date) ... (ProjectId like Q\w+ or alphanumeric project)
-  const entryRegex = /\b(CL\d{2,3})\b\s+(.+?)\s+(\d{1,2}[-/][A-Za-z0-9]{3,4}[-/]\d{2,4}|\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\s+(Q\w+|\b[A-Za-z0-9_#-]+)\b/i;
+  // Regex matching: CLxx ... [middle description] ... ProjectId
+  const entryRegex = /\b(CL\d{2,4})\b\s+(.+?)\s+([A-Za-z0-9_#-]+)$/i;
 
   for (let i = 0; i < maxHeaderLines; i++) {
-    const line = lines[i];
+    const rawLine = lines[i];
+    // Strip trailing line comment markers (*, /, #, spaces)
+    const cleanLine = rawLine.replace(/[*\/#\s]+$/, '');
 
-    const match = line.match(entryRegex);
+    const match = cleanLine.match(entryRegex);
     if (match) {
       const clTag = match[1].toUpperCase();
       if (seenTags.has(clTag)) {
@@ -110,19 +107,15 @@ export function parseProjectChangeLog(lines: string[]): ProjectChangeEntry[] {
       seenTags.add(clTag);
 
       const clNumber = parseInt(clTag.substring(2), 10);
-      const author = match[2].trim().replace(/^[-–—:\s]+|[-–—:\s]+$/g, '');
-      const dateStr = match[3].trim();
-      const date = parseDateString(dateStr);
-      const projectId = match[4].trim().toUpperCase();
+      const description = match[2].trim().replace(/^[-–—:\s*\/]+|[-–—:\s*\/]+$/g, '').replace(/\s+/g, ' ');
+      const projectId = match[3].trim().toUpperCase();
 
       entries.push({
         clTag,
         clNumber: isNaN(clNumber) ? 0 : clNumber,
-        author,
-        dateStr,
-        date,
+        description,
         projectId,
-        rawLine: line
+        rawLine
       });
     }
   }
@@ -133,7 +126,7 @@ export function parseProjectChangeLog(lines: string[]): ProjectChangeEntry[] {
 }
 
 /**
- * Resolves a user's input string (e.g. "Q001", "CL03", "3", "ALL")
+ * Resolves a user's input string (e.g. "Q1190", "Q000001190", "CL01", "CL00", "0", "3", "ALL")
  * into a structured FilterScope.
  */
 export function resolveUserFilterInput(input: string, changeLog: ProjectChangeEntry[]): FilterScope {
@@ -142,58 +135,66 @@ export function resolveUserFilterInput(input: string, changeLog: ProjectChangeEn
     return { type: 'ALL', label: 'Todo el archivo', tags: new Set() };
   }
 
-  // Check if matches a projectId in changeLog (e.g. Q001)
-  const byProject = changeLog.filter(c => c.projectId.toUpperCase() === trimmed);
+  // Check if matches a projectId in changeLog with zero-normalization (e.g. Q000001190 matches Q1190)
+  const byProject = changeLog.filter(c => isProjectCodeMatch(trimmed, c.projectId));
   if (byProject.length > 0) {
     const allTags = new Set<string>();
     byProject.forEach(c => {
       allTags.add(c.clTag.toUpperCase());
-      allTags.add(c.projectId.toUpperCase());
+      getProjectAliases(c.projectId).forEach(alias => allTags.add(alias));
     });
+    getProjectAliases(trimmed).forEach(alias => allTags.add(alias));
+
     const tagLabels = byProject.map(c => c.clTag).join(', ');
     return {
       type: 'SINGLE_PROJECT',
       label: `${byProject[0].projectId} (${tagLabels})`,
       tags: allTags,
-      projectId: byProject[0].projectId,
-      fromDateStr: byProject[byProject.length - 1].dateStr
+      projectId: byProject[0].projectId
     };
   }
 
-  // Check if matches a clTag directly in changeLog (e.g. CL03)
+  // Check if matches a clTag directly in changeLog (e.g. CL03 or CL00)
   const byClTag = changeLog.find(c => c.clTag.toUpperCase() === trimmed);
   if (byClTag) {
+    const allTags = new Set<string>([byClTag.clTag.toUpperCase()]);
+    getProjectAliases(byClTag.projectId).forEach(alias => allTags.add(alias));
+
     return {
       type: 'SINGLE_PROJECT',
       label: `${byClTag.projectId} (${byClTag.clTag})`,
-      tags: new Set([byClTag.clTag.toUpperCase(), byClTag.projectId.toUpperCase()]),
-      projectId: byClTag.projectId,
-      fromDateStr: byClTag.dateStr
+      tags: allTags,
+      projectId: byClTag.projectId
     };
   }
 
-  // Check if input is just a number (e.g. "3" -> CL03)
+  // Check if input is just a number (e.g. "3" -> CL03 or "0" -> CL00)
   if (/^\d+$/.test(trimmed)) {
     const num = parseInt(trimmed, 10);
     const byNum = changeLog.find(c => c.clNumber === num);
     if (byNum) {
+      const allTags = new Set<string>([byNum.clTag.toUpperCase()]);
+      getProjectAliases(byNum.projectId).forEach(alias => allTags.add(alias));
+
       return {
         type: 'SINGLE_PROJECT',
         label: `${byNum.projectId} (${byNum.clTag})`,
-        tags: new Set([byNum.clTag.toUpperCase(), byNum.projectId.toUpperCase()]),
-        projectId: byNum.projectId,
-        fromDateStr: byNum.dateStr
+        tags: allTags,
+        projectId: byNum.projectId
       };
     }
     const formattedTag = `CL${num.toString().padStart(2, '0')}`;
+    const allTags = new Set<string>([formattedTag]);
+    getProjectAliases(trimmed).forEach(alias => allTags.add(alias));
+
     return {
       type: 'SINGLE_PROJECT',
       label: formattedTag,
-      tags: new Set([formattedTag])
+      tags: allTags
     };
   }
 
-  // Custom tag / project code not in header
+  // Custom tag / project code not in header (e.g. user typed CL00, CL05)
   if (/^CL\d+$/i.test(trimmed)) {
     return {
       type: 'SINGLE_PROJECT',
@@ -202,46 +203,58 @@ export function resolveUserFilterInput(input: string, changeLog: ProjectChangeEn
     };
   }
 
-  // Fallback custom project code / tag
+  // Fallback custom project code / tag (add all its normalized aliases)
+  const fallbackTags = new Set<string>();
+  getProjectAliases(trimmed).forEach(alias => fallbackTags.add(alias));
+
   return {
     type: 'CUSTOM_TAGS',
     label: trimmed,
-    tags: new Set([trimmed]),
+    tags: fallbackTags,
     projectId: trimmed
   };
 }
 
 /**
- * Searches for a project code (e.g. "Q001") or CL tag (e.g. "CL03") within a change log.
+ * Searches for a project code (e.g. "Q000001190") or CL tag (e.g. "CL03") within a change log.
  */
 export function findProjectInChangeLog(input: string, changeLog: ProjectChangeEntry[]): ProjectChangeEntry | undefined {
   const trimmed = input.trim().toUpperCase();
   if (!trimmed) return undefined;
   return changeLog.find(
-    c => c.projectId.toUpperCase() === trimmed || c.clTag.toUpperCase() === trimmed
+    c => isProjectCodeMatch(trimmed, c.projectId) || c.clTag.toUpperCase() === trimmed
   );
 }
 
 /**
- * Creates a filter scope that includes changes from a specific CL entry forward.
+ * Creates a filter scope that includes changes from a specific CL entry forward (CL02 -> CL02, CL03, CL04...).
+ * If starting from CL00, it covers all changes (whole file).
  */
 export function createForwardRangeFilter(fromEntry: ProjectChangeEntry, changeLog: ProjectChangeEntry[]): FilterScope {
+  if (fromEntry.clTag.toUpperCase() === 'CL00' || fromEntry.clNumber === 0) {
+    return {
+      type: 'ALL',
+      label: `Desde CL00 (Creación inicial - Todo el archivo)`,
+      tags: new Set(),
+      projectId: fromEntry.projectId
+    };
+  }
+
   const tags = new Set<string>();
   for (const entry of changeLog) {
     if (entry.clNumber >= fromEntry.clNumber) {
       tags.add(entry.clTag.toUpperCase());
-      tags.add(entry.projectId.toUpperCase());
+      getProjectAliases(entry.projectId).forEach(alias => tags.add(alias));
     }
   }
   tags.add(fromEntry.clTag.toUpperCase());
-  tags.add(fromEntry.projectId.toUpperCase());
+  getProjectAliases(fromEntry.projectId).forEach(alias => tags.add(alias));
 
   return {
-    type: 'FROM_DATE_FORWARD',
-    label: `Desde ${fromEntry.clTag} (${fromEntry.dateStr || fromEntry.projectId}) en adelante`,
+    type: 'FROM_TAG_FORWARD',
+    label: `Desde ${fromEntry.clTag} (${fromEntry.projectId}) en adelante`,
     tags,
-    projectId: fromEntry.projectId,
-    fromDateStr: fromEntry.dateStr
+    projectId: fromEntry.projectId
   };
 }
 
@@ -264,6 +277,10 @@ function getFilterRegex(filter: FilterScope): RegExp {
 
 /**
  * Determines whether a line of code is marked with any of the tags in the filter.
+ * 
+ * SPECIAL RULE FOR CL00 (Initial creation):
+ * When filtering by CL00, all lines of the source file belong to the initial creation
+ * EXCEPT lines explicitly tagged with a subsequent change (CL01, CL02, CL03, etc.).
  */
 export function isLineMatchingFilter(lineText: string, filter?: FilterScope): boolean {
   if (!filter || filter.type === 'ALL' || filter.tags.size === 0) {
@@ -272,6 +289,13 @@ export function isLineMatchingFilter(lineText: string, filter?: FilterScope): bo
 
   if (!lineText.trim()) {
     return false;
+  }
+
+  // CL00 initial creation rule:
+  // Match untagged lines and CL00 lines; exclude any line tagged with CL01 or higher.
+  if (filter.tags.has('CL00')) {
+    const hasHigherClTag = /\bCL0*[1-9]\d*\b/i.test(lineText);
+    return !hasHigherClTag;
   }
 
   return getFilterRegex(filter).test(lineText);

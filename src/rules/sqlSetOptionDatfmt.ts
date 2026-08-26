@@ -45,7 +45,7 @@ export const sqlSetOptionDatfmtRule: Rule = {
     }
 
     const severity = getSeverity(config.get<string>('severity.sqlSetOptionDatfmt', 'warning'));
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     // 1. Check if EXEC SQL SET OPTION ... DATFMT = *ISO exists anywhere in the statements or code
     let hasSetOptionDatfmtIso = false;

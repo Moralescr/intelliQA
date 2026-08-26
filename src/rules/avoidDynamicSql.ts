@@ -36,7 +36,7 @@ export const avoidDynamicSqlRule: Rule = {
     }
 
     const severity = getSeverity(config.get<string>('severity.avoidDynamicSql', 'warning'));
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     for (const stmt of statements) {
       // Only inspect EXEC SQL blocks

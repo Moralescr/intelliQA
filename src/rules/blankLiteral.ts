@@ -13,7 +13,7 @@ export const blankLiteralRule: Rule = {
     }
 
     const severity = getSeverity(config.get<string>('severity.blankLiteral', 'information'));
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     for (const stmt of statements) {
       const text = stmt.text;

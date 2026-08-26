@@ -24,7 +24,7 @@ export const fileOpenCloseRule: Rule = {
     const usropnFiles = new Map<string, UsropnFile>();
 
     // Use cached statements if available, otherwise parse
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     // Identify DCL-F declarations with USROPN
     for (const stmt of statements) {

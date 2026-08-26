@@ -66,10 +66,18 @@ Access: `Ctrl+Shift+P` → search "RPG:" or use the editor title bar buttons and
 
 IntelliQA allows filtering quality analysis and diagnostics to focus **only on changes introduced by a specific project or task**:
 
-1. **Header Parsing**: Automatically extracts modification history from comments in the top 250 lines (mapping `CLxx` tags to `Qxxxx` project codes, author, and date).
-2. **Single File Analysis**: Run `RPG: Analyze by Project / Task (Qxxxx / CLxx)` or click the Status Bar item (`$(shield) IntelliQA: Todo` / `$(filter) IntelliQA: Q001 (CL03)`). Select a detected project, change range, or enter a custom tag.
-3. **Line-level Filtering**: Only errors located on lines tagged with the selected `CLxx` prefix are reported in the Problems tab and HTML report (file-scope rules like `CTL-001` or `CPY-002` are always preserved).
-4. **IBM i Source Physical File Batch Analysis**: When analyzing a source file from IBM i, you can choose to analyze all lines or filter across all members by a project code (`Qxxxx` / `CLxx`).
+1. **Header Parsing**: Automatically extracts modification history from comments in the top 250 lines (mapping `CLxx` change tags to `Qxxxx` project codes and descriptions).
+2. **Date-Independent & Zero-Normalized Matching**:
+   - Filtering is strictly based on project codes (`Qxxxx`) and change control tags (`CLxx`).
+   - Project codes with variable zero-padding are matched seamlessly (e.g. `Q1190`, `Q000001190`, `Q001190`, and `1190` are treated as equivalent).
+3. **Special Rule for `CL00` (Initial Creation)**:
+   - When filtering by `CL00` (or `0` or the project code associated with `CL00`), IntelliQA analyzes the entire base creation:
+     - **Included:** All untagged lines and lines tagged with `CL00`.
+     - **Excluded:** Any line tagged with a subsequent change (`CL01`, `CL02`, `CL03`, etc.).
+4. **Single File Analysis**: Run `RPG: Analyze by Project / Task (Qxxxx / CLxx)` or click the Status Bar item (`$(shield) IntelliQA: Todo` / `$(filter) IntelliQA: Q1190 (CL01)`). Select a detected project, change range, or enter a custom tag.
+5. **Direct Flat Diagnostics**: Diagnostics are reported directly line-by-line in the Problems tab, providing immediate code navigation, inline annotations, and instant QuickFix lightbulb actions.
+6. **IBM i Source Physical File Batch Analysis**: When analyzing a source file from IBM i, you can choose to analyze all members globally or filter across all members by a project code (`Qxxxx` / `CLxx`).
+7. **Interactive HTML Report with Project Banner**: When generating a report under an active filter, the report features a prominent project banner displaying the target project code and change tag.
 
 ---
 
@@ -101,7 +109,11 @@ You can exclude specific rules using in-code comments or VS Code QuickFix action
    - Right-click any Source Physical File (e.g. `QRPGLESRC`) in the **Code for IBM i** Object Browser and select **`RPG: Analyze members of source physical file`**.
    - Prompts whether to analyze all members globally or filter by project (`Qxxxx` / `CLxx`).
    - Analyzes all RPGLE, SQLRPGLE, CLLE, PF, LF, PRTF, DSPF members in parallel.
-2. **Formatted CSV Export**:
+2. **Interactive HTML Report**:
+   - Quality score calculated dynamically based on severity distribution.
+   - Project filter banner displaying active project scope.
+   - Severity toggle filters (Errors, Warnings, Suggestions) and direct click-to-line code navigation.
+3. **Formatted CSV Export**:
    - Generates a CSV file (`.csv`) with UTF-8 BOM encoding for Excel compatibility.
    - Includes 14 structured columns:
      - `N°`, `Descripción`, `Tipo evento`, `Fuente`, `Fecha reporte`, `Categoría`, `Asignado a:`, `Fecha estimada de respuesta`, `Fecha Respuesta`, `Estado Evento:`, `Respuesta:`, `QA`, `Comentarios QA`, `Evidencia`
@@ -129,4 +141,4 @@ IntelliQA includes a built-in **VS Code Chat Participant** powered by Language M
 > **Context Awareness:** If an editor is open with code selected, `@intelliQA` analyzes the selection. If no text is selected, it includes the entire open file. If no editor is open, `@intelliQA` processes your query as a general consultation without requiring open code.
 
 ---
-# Enjoy it the extension!
+# Enjoy the extension!

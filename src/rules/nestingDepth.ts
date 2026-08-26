@@ -39,7 +39,7 @@ export const nestingDepthRule: Rule = {
     const severity = getSeverity(config.get<string>('severity.nestingDepth', 'warning'));
     const maxNestingDepth = config.get<number>('maxNestingDepth', 4);
     const maxLoopNesting = config.get<number>('maxLoopNesting', 3);
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     const stack: NestingBlock[] = [];
     const reportedLines = new Set<number>();

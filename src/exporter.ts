@@ -35,26 +35,6 @@ export function getAllDiagnostics(diagnosticCollection: vscode.DiagnosticCollect
         rule: String(d.code || 'REGLA'),
         message: d.message
       });
-
-      if (d.relatedInformation && d.relatedInformation.length > 0) {
-        for (const rel of d.relatedInformation) {
-          const relUri = rel.location?.uri || uri;
-          const relLine = rel.location?.range ? rel.location.range.start.line + 1 : d.range.start.line + 1;
-          const relCol = rel.location?.range ? rel.location.range.start.character + 1 : d.range.start.character + 1;
-          const cleanMsg = rel.message.replace(/^Línea\s+\d+:\s*/i, '');
-
-          items.push({
-            uri: relUri,
-            fileName: path.basename(relUri.fsPath || relUri.path),
-            line: relLine,
-            column: relCol,
-            severityText,
-            severity: d.severity,
-            rule: String(d.code || 'REGLA'),
-            message: cleanMsg
-          });
-        }
-      }
     });
   });
 

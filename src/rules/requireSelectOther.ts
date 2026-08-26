@@ -20,7 +20,7 @@ export const requireSelectOtherRule: Rule = {
     }
 
     const severity = getSeverity(config.get<string>('severity.requireSelectOther', 'warning'));
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     const stack: SelectBlock[] = [];
 

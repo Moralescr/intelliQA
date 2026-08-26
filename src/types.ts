@@ -19,15 +19,6 @@ export interface LineMetadata {
   upperText: string;
 }
 
-export interface RuleContext {
-  lines: LineMetadata[];
-  config: vscode.WorkspaceConfiguration;
-  filename: string;
-  statements: Statement[];
-  activeFilter?: FilterScope;
-  sessionModifiedLines?: Set<number>;
-}
-
 export interface Rule {
   name: string;
   configKey: string;

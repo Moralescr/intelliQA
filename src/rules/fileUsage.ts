@@ -26,7 +26,7 @@ export const fileUsageRule: Rule = {
     const formatToFile = new Map<string, string>(); // Maps record formats to file names
 
     // Use cached statements if available, otherwise parse
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     // Identify DCL-F declarations
     for (const stmt of statements) {

@@ -15,7 +15,7 @@ export const requireInzRule: Rule = {
     const severity = getSeverity(config.get<string>('severity.requireInz', 'warning'));
 
     // Use cached statements if available, otherwise parse
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     let inPrOrPi = false;
 

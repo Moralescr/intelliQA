@@ -77,7 +77,7 @@ export function getSeverity(level: string | undefined): vscode.DiagnosticSeverit
 /**
  * Parses lines into free-format statements terminated by a semicolon.
  */
-export function parseStatements(lines: LineMetadata[], filename: string = ''): Statement[] {
+export function parseStatements(lines: LineMetadata[]): Statement[] {
   const statements: Statement[] = [];
   let currentStatementLines: LineMetadata[] = [];
   let accumulatedTextParts: string[] = [];

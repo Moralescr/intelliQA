@@ -41,7 +41,7 @@ export const blockLengthRule: Rule = {
 
     const severity = getSeverity(config.get<string>('severity.blockLength', 'warning'));
     const maxBlockLines = config.get<number>('maxBlockLines', 15);
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     const stack: BlockSection[] = [];
 

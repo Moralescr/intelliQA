@@ -271,6 +271,41 @@
     .csv-btn:hover {
       border-color: var(--success);
     }
+
+    .filter-banner {
+      background: linear-gradient(90deg, rgba(124, 106, 247, 0.2) 0%, rgba(49, 49, 69, 0.6) 100%);
+      border: 1px solid var(--accent);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 10px 16px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .filter-banner-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .filter-banner-tag {
+      background: var(--accent);
+      color: #ffffff;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      white-space: nowrap;
+    }
+
+    .filter-banner-text {
+      font-size: 0.9rem;
+      color: var(--text);
+    }
   </style>
 </head>
 
@@ -278,12 +313,14 @@
   <div class="header-container">
     <div>
       <h1>Reporte de Estándares RPG</h1>
-      <p class="subtitle">Archivo: <strong>{{fileName}}</strong> · Generado: {{currentDate}} {{filterBadge}}</p>
+      <p class="subtitle">Archivo: <strong>{{fileName}}</strong> · Generado: {{currentDate}}</p>
     </div>
     <div class="export-bar">
       <button class="action-btn csv-btn" id="btn-export-csv">Exportar CSV</button>
     </div>
   </div>
+
+  {{filterBanner}}
 
   <div class="stats-grid">
     <div class="stat-card">

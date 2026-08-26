@@ -836,26 +836,33 @@ IntelliQA permite acotar el análisis estático a las líneas de código modific
 El sistema escanea las primeras 250 líneas del archivo buscando el historial de modificaciones:
 ```rpgle
 //======================================================================
-// CL01  Juan Perez          10-ENE-2026    Q001         //
-// CL02  Maria Lopez         15-MAR-2026    Q002         //
-// CL03  Adrian Morales      27-FEB-2026    Q003         //
+// CL00  Juan Perez          Creación inicial            Q854         //
+// CL01  Maria Lopez         Ajuste de validación        Q1190        //
+// CL02  Adrian Morales      Módulo de pagos             Q000001190   //
 //======================================================================
 ```
-* Asocia automáticamente el código de proyecto (ej: `Q003`) con su etiqueta de cambio (ej: `CL03`), autor y fecha.
+* Asocia automáticamente el código de proyecto (ej: `Q1190`) con su etiqueta de cambio (ej: `CL01`), descripción y número de secuencia.
+* **Sin dependencia de formato de fechas:** El análisis se basa estrictamente en la etiqueta `CLxx` y el código de proyecto `Qxxxx`, admitiendo cualquier formato libre de descripción.
+* **Normalización de Ceros en Códigos Q:** Permite buscar y relacionar proyectos con diferente cantidad de ceros a la izquierda (ej: `Q1190`, `Q000001190`, `Q001190` y `1190` son tratados como el mismo proyecto).
 
 ### 2. Análisis por Proyecto en Archivo Individual
-Ejecutando **`RPG: Analizar por Proyecto / Tarea (Qxxxx / CLxx)`** o haciendo clic en el indicador de la **Barra de Estado** (`$(shield) IntelliQA: Todo` / `$(filter) IntelliQA: Q003 (CL03)`):
+Ejecutando **`RPG: Analizar por Proyecto / Tarea (Qxxxx / CLxx)`** o haciendo clic en el indicador de la **Barra de Estado** (`$(shield) IntelliQA: Todo` / `$(filter) IntelliQA: Q1190 (CL01)`):
 * Muestra un menú de selección rápida con:
   - 🌐 **Todo el archivo (Sin filtro)**
   - 🔖 **Proyectos detectados en cabecera** (ordenados desde el más reciente)
-  - ⏳ **Rangos de cambios** (ej: *"Desde CL02 en adelante"*)
+  - ⏳ **Rangos de cambios** (ej: *"Desde CL01 en adelante"*)
   - ✏️ **Entrada manual** (permite ingresar un código `Qxxxx` o `CLxx` personalizado)
 
 ### 3. Criterio de Filtrado en Líneas
-* **Líneas evaluadas:** Se muestran únicamente los problemas generados en líneas que inician con el prefijo `CLxx` seleccionado (ej: `CL03 *in50 = '0';`).
+* **Líneas evaluadas:** Se muestran únicamente los problemas generados en líneas asociadas al proyecto o etiqueta `CLxx` seleccionada (ej: `CL01 *in50 = '0';`).
+* **Regla Especial para `CL00` (Creación Inicial):**
+  - Al filtrar por `CL00` o por el proyecto de creación inicial:
+    - **Se incluyen:** Todas las líneas base sin etiqueta y las marcadas con `CL00`.
+    - **Se excluyen:** Todas las líneas marcadas con etiquetas de cambios posteriores (`CL01`, `CL02`, `CL03`, etc.).
 * **Reglas globales de archivo:** Las reglas de alcance general (`CTL-001`, `FMT-001`, `CPY-002`, `SQL-005`) se conservan siempre visibles para garantizar que el archivo cumpla con los estándares obligatorios de compilación y licenciamiento.
+* **Diagnósticos Directos (Modo Plano):** Todos los problemas se reportan directamente línea por línea en el panel de Problemas de VS Code, facilitando la navegación inmediata y las acciones de corrección rápida (QuickFix).
 * **Persistencia:** El filtro se mantiene activo durante la edición del archivo y se limpia al cerrarlo.
-* **Visualización:** El reporte interactivo HTML muestra un distintivo visual (*badge*) con el proyecto activo.
+* **Reporte HTML:** Si se genera el reporte interactivo con un filtro activo, incluye un **banner destacado** con el nombre y código del proyecto filtrado.
 
 ---
 

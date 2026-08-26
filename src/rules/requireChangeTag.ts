@@ -17,8 +17,8 @@ export const requireChangeTagRule: Rule = {
   checkDocument(
     lines: LineMetadata[],
     config: vscode.WorkspaceConfiguration,
-    filename: string = '',
-    statements?: any,
+    _filename?: string,
+    _statements?: any,
     activeFilter?: FilterScope,
     sessionModifiedLines?: Set<number>
   ): LintResult[] {

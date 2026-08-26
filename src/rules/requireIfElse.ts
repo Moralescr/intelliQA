@@ -33,7 +33,7 @@ export const requireIfElseRule: Rule = {
     }
 
     const severity = getSeverity(config.get<string>('severity.requireIfElse', 'warning'));
-    const statements = cachedStatements || parseStatements(lines, filename);
+    const statements = cachedStatements || parseStatements(lines);
 
     const stack: IfControlBlock[] = [];
 

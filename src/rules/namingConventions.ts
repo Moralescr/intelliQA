@@ -6,7 +6,7 @@ import { getSeverity } from '../helpers';
 export const namingConventionsRule: Rule = {
   name: 'NOM-001',
   configKey: 'rules.namingConvention',
-  checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
+  checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration): LintResult[] {
     const results: LintResult[] = [];
     if (line.isComment) return results;
 

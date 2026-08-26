@@ -3,6 +3,7 @@ import { IntelliQA } from '../intelliQA';
 import {
   parseProjectChangeLog,
   resolveUserFilterInput,
+  isProjectCodeMatch,
   FilterScope
 } from '../projectFilter';
 import { SUPPORTED_EXTENSIONS } from '../helpers';
@@ -52,23 +53,23 @@ function analyzeMemberWithFilter(
   if (batchFilter && batchFilter.type !== 'ALL') {
     const memberChangeLog = parseProjectChangeLog(lines);
     const target = (batchFilter.projectId || [...batchFilter.tags][0] || '').toUpperCase();
-    const hasMatch = memberChangeLog.some(c => c.projectId.toUpperCase() === target || c.clTag.toUpperCase() === target);
+    const hasMatch = target === 'CL00' || target === '0' || memberChangeLog.some(c => isProjectCodeMatch(target, c.projectId) || c.clTag.toUpperCase() === target);
 
     if (hasMatch) {
       const memberFilter = resolveUserFilterInput(target, memberChangeLog);
       if (documentFallback) {
-        linter.analyze(documentFallback, true, false, memberFilter);
+        linter.analyze(documentFallback, false, memberFilter);
       } else {
-        linter.analyzeTextContent(uri, lines.join('\n'), true, memberFilter);
+        linter.analyzeTextContent(uri, lines.join('\n'), memberFilter);
       }
       return true;
     }
     return false;
   } else {
     if (documentFallback) {
-      linter.analyze(documentFallback, true);
+      linter.analyze(documentFallback);
     } else {
-      linter.analyzeTextContent(uri, lines.join('\n'), true);
+      linter.analyzeTextContent(uri, lines.join('\n'));
     }
     return true;
   }
@@ -242,6 +243,7 @@ export async function runIBMiAnalysis(
     }
   }
 
+  linter.lastActiveFilter = batchFilter;
   const filterLabel = batchFilter ? ` [Proyecto: ${batchFilter.label}]` : '';
 
   // Run analysis in block with progress notification
@@ -278,12 +280,12 @@ export async function runIBMiAnalysis(
 
             let textContent: string | undefined;
 
-            // Method 1: Fast DB2 SQL ALIAS fetch
+            // Fast DB2 SQL ALIAS fetch
             try {
               textContent = await fetchMemberViaSQL(connection, member.library, member.file, member.name);
             } catch (eSql) { }
 
-            // Method 2: Code for IBM i downloadMemberContent API
+            // Code for IBM i downloadMemberContent API
             if (typeof textContent !== 'string' && typeof content.downloadMemberContent === 'function') {
               try {
                 const config = api.instance.getConfig ? api.instance.getConfig() : undefined;
@@ -309,7 +311,7 @@ export async function runIBMiAnalysis(
                 skippedCount++;
               }
             } else {
-              // Method 3: Fallback openTextDocument
+              // Fallback openTextDocument
               const doc = await vscode.workspace.openTextDocument(uri);
               const docLines: string[] = [];
               for (let j = 0; j < Math.min(doc.lineCount, 250); j++) {

@@ -51,24 +51,7 @@ export class RpgReportProvider {
           message: d.message
         };
 
-        const extraItems: DiagnosticItem[] = (d.relatedInformation || []).map(rel => {
-          const relUri = rel.location?.uri || document.uri;
-          const relLine = rel.location?.range ? rel.location.range.start.line + 1 : d.range.start.line + 1;
-          const relCol = rel.location?.range ? rel.location.range.start.character + 1 : d.range.start.character + 1;
-          const cleanMsg = rel.message.replace(/^Línea\s+\d+:\s*/i, '');
-          return {
-            uri: relUri,
-            fileName: path.basename(relUri.fsPath || relUri.path),
-            line: relLine,
-            column: relCol,
-            severityText,
-            severity: d.severity,
-            rule: String(d.code || 'REGLA'),
-            message: cleanMsg
-          };
-        });
-
-        return [mainItem, ...extraItems];
+        return [mainItem];
       })
       : (diagnosticCollection ? getAllDiagnostics(diagnosticCollection) : []);
 
@@ -104,8 +87,12 @@ export class RpgReportProvider {
     });
   }
 
-  async showGlobalReport(diagnosticCollection: vscode.DiagnosticCollection, extensionPath: string): Promise<void> {
-    await this.showReport(undefined, [], extensionPath, diagnosticCollection);
+  async showGlobalReport(
+    diagnosticCollection: vscode.DiagnosticCollection,
+    extensionPath: string,
+    activeFilter?: FilterScope
+  ): Promise<void> {
+    await this.showReport(undefined, [], extensionPath, diagnosticCollection, activeFilter);
   }
 
   private escapeHtml(str: string): string {
@@ -136,9 +123,22 @@ export class RpgReportProvider {
     const htmlPath = path.join(extensionPath, 'resources', 'webviews', 'report.html');
     let htmlContent = await fs.promises.readFile(htmlPath, 'utf8');
 
-    let filterBadge = '';
+    let filterBanner = '';
+
     if (activeFilter && activeFilter.type !== 'ALL') {
-      filterBadge = `<span style="display: inline-block; background: var(--accent); color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; margin-left: 8px; vertical-align: middle;">🏷️ Proyecto: ${this.escapeHtml(activeFilter.label)}</span>`;
+      const projectLabel = activeFilter.label || activeFilter.projectId || [...activeFilter.tags].join(', ');
+      const tagDisplay = activeFilter.projectId || [...activeFilter.tags][0] || projectLabel;
+
+      filterBanner = `
+        <div class="filter-banner">
+          <div class="filter-banner-info">
+            <div>
+              <div style="font-size: 0.75rem; color: var(--text-dim); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Filtro de Proyecto Aplicado</div>
+              <div class="filter-banner-text">Mostrando únicamente problemas asociados a: <strong style="color: #fff;">${this.escapeHtml(projectLabel)}</strong></div>
+            </div>
+          </div>
+          <div class="filter-banner-tag">${this.escapeHtml(tagDisplay)}</div>
+        </div>`;
     }
 
     const fileName = document
@@ -215,7 +215,7 @@ export class RpgReportProvider {
     htmlContent = htmlContent
       .replace(/\{\{nonce\}\}/g, nonce)
       .replace(/\{\{fileName\}\}/g, fileName)
-      .replace(/\{\{filterBadge\}\}/g, filterBadge)
+      .replace(/\{\{filterBanner\}\}/g, filterBanner)
       .replace(/\{\{currentDate\}\}/g, new Date().toLocaleString('es-CR'))
       .replace(/\{\{scoreClass\}\}/g, scoreClass)
       .replace(/\{\{score\}\}/g, score.toString())

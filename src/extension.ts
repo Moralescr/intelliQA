@@ -12,6 +12,7 @@ import {
   parseProjectChangeLog,
   resolveUserFilterInput,
   createForwardRangeFilter,
+  isProjectCodeMatch,
   FilterScope
 } from './projectFilter';
 
@@ -55,7 +56,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.workspace.onDidOpenTextDocument((doc) => {
       if (shouldAutoAnalyze(doc)) {
-        linter.analyze(doc, false);
+        linter.analyze(doc);
       }
     })
   );
@@ -64,7 +65,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (shouldAutoAnalyze(doc)) {
-        linter.analyze(doc, false, true); // Always flat when saving
+        linter.analyze(doc, true);
       }
     })
   );
@@ -76,30 +77,28 @@ export function activate(context: vscode.ExtensionContext) {
       if (shouldAutoAnalyze(event.document)) {
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
-          linter.analyze(event.document, false); // Always flat when actively editing
+          linter.analyze(event.document);
         }, 800);
       }
     })
   );
 
   // Analyze when the active text editor changes (e.g., when a file is newly opened/focused)
-  // Always use flat mode so individual errors are visible when the user opens a file
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor && shouldAutoAnalyze(editor.document)) {
-        linter.analyze(editor.document, false);
+        linter.analyze(editor.document);
       }
       updateStatusBar(editor?.document);
     })
   );
 
   // Analyze when visible text editors change (e.g., side-by-side or layout updates)
-  // Always use flat mode so individual errors are visible
   context.subscriptions.push(
     vscode.window.onDidChangeVisibleTextEditors((editors) => {
       editors.forEach(editor => {
         if (shouldAutoAnalyze(editor.document)) {
-          linter.analyze(editor.document, false);
+          linter.analyze(editor.document);
         }
       });
       const current = vscode.window.activeTextEditor;
@@ -112,7 +111,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('intelliQA.runAnalysis', () => {
       const editor = vscode.window.activeTextEditor;
       if (editor && isRpgFile(editor.document)) {
-        linter.analyze(editor.document, false, true);
+        linter.analyze(editor.document, true);
         updateStatusBar(editor.document);
         vscode.window.showInformationMessage('Análisis RPG completado. Revisa los problemas en el panel inferior.');
       } else {
@@ -168,14 +167,13 @@ export function activate(context: vscode.ExtensionContext) {
           const isSelected = activeFilter && activeFilter.type === 'SINGLE_PROJECT' && activeFilter.tags.has(entry.clTag.toUpperCase());
           items.push({
             label: `$(git-commit) ${entry.projectId} (${entry.clTag})`,
-            description: `${entry.author} · ${entry.dateStr}`,
+            description: entry.description,
             detail: isSelected ? '✓ Actualmente seleccionado' : undefined,
             filterScope: {
               type: 'SINGLE_PROJECT',
               label: `${entry.projectId} (${entry.clTag})`,
               tags: new Set([entry.clTag.toUpperCase(), entry.projectId.toUpperCase()]),
-              projectId: entry.projectId,
-              fromDateStr: entry.dateStr
+              projectId: entry.projectId
             }
           });
         }
@@ -189,7 +187,7 @@ export function activate(context: vscode.ExtensionContext) {
 
           for (const entry of changeLog.slice(1)) {
             items.push({
-              label: `$(history) Desde ${entry.clTag} (${entry.dateStr || entry.projectId}) en adelante...`,
+              label: `$(history) Desde ${entry.clTag} (${entry.projectId}) en adelante...`,
               description: `Incluye cambios de ${entry.clTag} hasta el más reciente`,
               filterScope: createForwardRangeFilter(entry, changeLog)
             });
@@ -197,7 +195,7 @@ export function activate(context: vscode.ExtensionContext) {
         }
       }
 
-      // 3. Custom entry option
+      // Custom entry option
       items.push({
         label: 'Opciones avanzadas',
         kind: vscode.QuickPickItemKind.Separator
@@ -233,7 +231,7 @@ export function activate(context: vscode.ExtensionContext) {
         if (!userInput) return;
         const trimmed = userInput.trim().toUpperCase();
         if (trimmed !== 'ALL' && trimmed !== '*' && trimmed !== 'TODO' && trimmed.startsWith('Q')) {
-          const exists = changeLog.some(c => c.projectId.toUpperCase() === trimmed);
+          const exists = changeLog.some(c => isProjectCodeMatch(trimmed, c.projectId));
           if (!exists) {
             vscode.window.showWarningMessage(
               `El proyecto '${userInput.trim()}' no se encontró en la cabecera de ${path.basename(doc.fileName)}.`
@@ -248,7 +246,7 @@ export function activate(context: vscode.ExtensionContext) {
 
       if (chosenFilter) {
         linter.setActiveFilter(doc.uri, chosenFilter);
-        const results = linter.analyze(doc, false, true, chosenFilter);
+        const results = linter.analyze(doc, true, chosenFilter);
         updateStatusBar(doc);
 
         const diagCount = results.length;
@@ -276,12 +274,12 @@ export function activate(context: vscode.ExtensionContext) {
 
       const fileCount = new Set(allItems.map(i => i.uri.toString())).size;
       const editor = vscode.window.activeTextEditor;
+      const activeFilter = (editor ? linter.getActiveFilter(editor.document.uri) : undefined) || linter.lastActiveFilter;
 
       if (fileCount > 1 || !editor || !isRpgFile(editor.document)) {
-        reportProvider.showGlobalReport(diagnosticCollection, context.extensionPath);
+        reportProvider.showGlobalReport(diagnosticCollection, context.extensionPath, activeFilter);
       } else {
         const diagnostics = diagnosticCollection.get(editor.document.uri) || [];
-        const activeFilter = linter.getActiveFilter(editor.document.uri);
         reportProvider.showReport(editor.document, Array.from(diagnostics), context.extensionPath, undefined, activeFilter);
       }
     })
