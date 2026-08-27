@@ -977,109 +977,72 @@ function testCopyrightComment() {
 
   const currentYear = new Date().getFullYear().toString();
 
-  // Test Case 1: Valid copyright comment and matching current year (only has CL00) -> should pass (with various comment prefixes)
+  // Test Case 1: Valid copyright comment with any year -> should pass (with various comment prefixes)
   {
     // 1a. Double slash prefix
     const codeDoubleSlash = `
-      // SEQ.  ENGINEER                   DATE           DRAFT    
-      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
     `;
     const results1 = copyrightCommentRule.checkDocument!(createLineMetadata(codeDoubleSlash), config, 'test.rpgle');
     assert.strictEqual(results1.length, 0, 'Should pass with // prefix');
 
     // 1b. Asterisk prefix
     const codeAsterisk = `
-      * SEQ.  ENGINEER                   DATE           DRAFT    
-      * CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
-      * AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
+      * AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.
     `;
     const results2 = copyrightCommentRule.checkDocument!(createLineMetadata(codeAsterisk), config, 'test.rpgle');
     assert.strictEqual(results2.length, 0, 'Should pass with * prefix');
 
     // 1c. Block comment prefix
     const codeBlockComment = `
-      /* SEQ.  ENGINEER                   DATE           DRAFT     */
-      /* CL00  Nombre del ingeniero       23-JUL-2019    QXXXX     */
-      /* AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.*/
+      /* AZ7 - Copyright CLAI Payments Technologies.(C) since 2024.*/
     `;
     const results3 = copyrightCommentRule.checkDocument!(createLineMetadata(codeBlockComment), config, 'test.rpgle');
     assert.strictEqual(results3.length, 0, 'Should pass with /* prefix');
 
     // 1d. Line number + Asterisk prefix
     const codeLineNoAsterisk = `
-000100* SEQ.  ENGINEER                   DATE           DRAFT    
-000200* CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
-000300* AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
+000100* AZ7 - Copyright CLAI Payments Technologies.(C) since 2000.
     `;
     const results4 = copyrightCommentRule.checkDocument!(createLineMetadata(codeLineNoAsterisk), config, 'test.rpgle');
     assert.strictEqual(results4.length, 0, 'Should pass with line numbers and * prefix');
 
     // 1e. Arbitrary characters on the left (e.g. **, // **, etc.)
     const codeArbitraryLeft = `
-      // ** SEQ.  ENGINEER                      DATE           DRAFT    
-      // ** CL00  Nombre del ingeniero          23-JUL-2019    QXXXX
-      // ** AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
+      // ** AZ7 - Copyright CLAI Payments Technologies.(C) since 2015.
     `;
     const results5 = copyrightCommentRule.checkDocument!(createLineMetadata(codeArbitraryLeft), config, 'test.rpgle');
     assert.strictEqual(results5.length, 0, 'Should pass with arbitrary prefix characters like **');
-
-    // 1f. Valid copyright comment and matching year 1993 (has CL01) -> should pass
-    const codeWithCl01 = `
-      // SEQ.  ENGINEER                   DATE           DRAFT    
-      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
-      // CL01  Otro ingeniero             25-AUG-2020    QYYYY
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.
-    `;
-    const results6 = copyrightCommentRule.checkDocument!(createLineMetadata(codeWithCl01), config, 'test.rpgle');
-    assert.strictEqual(results6.length, 0, 'Should pass with CL01 and copyright year 1993');
   }
 
-  // Test Case 2: Missing CL00 history line -> should fail
+  // Test Case 2: Missing copyright comment line -> should fail
   {
     const code = `
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+      // DCL-S myVar CHAR(10);
     `;
     const lines = createLineMetadata(code);
     const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 1, 'Should fail when CL00 line is missing');
+    assert.strictEqual(results.length, 1, 'Should fail when copyright comment is missing');
     assert.strictEqual(results[0].rule, 'CPY-002');
-    assert.ok(results[0].message.includes('No se encontró la línea histórica "CL00"'), 'Should explain missing CL00');
+    assert.ok(results[0].message.includes('El programa debe incluir un bloque de comentarios de copyright'), 'Should explain missing copyright');
   }
 
-  // Test Case 3: Year mismatch between copyright and current year (only has CL00) -> should fail
+  // Test Case 3: Invalid product name -> should fail
   {
-    const wrongYear = (new Date().getFullYear() - 1).toString();
     const code = `
-      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since ${wrongYear}.
+      // UNKNOWNPROD - Copyright CLAI Payments Technologies.(C) since 2020.
     `;
     const lines = createLineMetadata(code);
     const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 1, 'Should fail when year mismatch is detected');
+    assert.strictEqual(results.length, 1, 'Should fail when product name is invalid');
     assert.strictEqual(results[0].rule, 'CPY-002');
-    assert.ok(results[0].message.includes('debe ser'), 'Should complain about year mismatch');
-  }
-
-  // Test Case 3b: Year mismatch when CL01 is present (should expect 1993, but has current year) -> should fail
-  {
-    const code = `
-      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
-      // CL01  Otro ingeniero             25-AUG-2020    QYYYY
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
-    `;
-    const lines = createLineMetadata(code);
-    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 1, 'Should fail when year is not 1993 and CL01 is present');
-    assert.strictEqual(results[0].rule, 'CPY-002');
-    assert.ok(results[0].message.includes('1993'), 'Should complain that year must be 1993');
+    assert.ok(results[0].message.includes('producto válido'), 'Should complain about invalid product name');
   }
 
   // Test Case 4: Incorrect company name -> should fail
   {
     const code = `
-      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
-      // AZ7 - Copyright CLAI Payments.(C) since ${currentYear}.
+      // AZ7 - Copyright CLAI Payments.(C) since 2020.
     `;
     const lines = createLineMetadata(code);
     const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
@@ -1090,8 +1053,7 @@ function testCopyrightComment() {
   // Test Case 5: Another incorrect company name -> should fail
   {
     const code = `
-      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
-      // AZ7 - Copyright CLAI Ltda.(C) since ${currentYear}.
+      // AZ7 - Copyright CLAI Ltda.(C) since 2020.
     `;
     const lines = createLineMetadata(code);
     const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
@@ -1102,8 +1064,7 @@ function testCopyrightComment() {
   // Test Case 6: Verify .clle, .pf, .lf, .prtf are processed
   {
     const code = `
-      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since ${currentYear}.
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
     `;
     const lines = createLineMetadata(code);
 
@@ -1117,8 +1078,7 @@ function testCopyrightComment() {
 
     // Invalid .lf should fail
     const invalidCode = `
-      // CL00  Nombre del ingeniero       23-JUL-2019    QXXXX
-      // AZ7 - Copyright CLAI incorrect company name.(C) since ${currentYear}.
+      // AZ7 - Copyright CLAI incorrect company name.(C) since 2019.
     `;
     const invalidLines = createLineMetadata(invalidCode);
     const resultsLf = copyrightCommentRule.checkDocument!(invalidLines, config, 'test.lf');
@@ -2773,6 +2733,40 @@ function testHelpersAndEncapsulation() {
   const resultsWithTag = linter.analyzeTextContent(testUri, docWithTag.join('\n'));
   const tagRuleWithTag = resultsWithTag.filter(r => r.rule === 'TAG-001');
   assert.strictEqual(tagRuleWithTag.length, 0, 'TAG-001 warning must resolve once CLxx tag is added');
+
+  // Scenario 6: Copy-paste of a consecutive identical line
+  const origCopyPaste = [
+    'dcl-s num1 packed(5);',
+    'dcl-s num2 packed(5);',
+    'dcl-s num3 packed(5);'
+  ];
+  // User copies line 1 ("dcl-s num2 packed(5);") and pastes it right below (line 2)
+  const afterCopyPaste = [
+    'dcl-s num1 packed(5);',
+    'dcl-s num2 packed(5);',
+    'dcl-s num2 packed(5);', // new pasted copy at index 2
+    'dcl-s num3 packed(5);'
+  ];
+  const copyPasteDiff = computeModifiedLines(afterCopyPaste, origCopyPaste);
+  assert.strictEqual(copyPasteDiff.size, 1, 'Only 1 line should be marked modified when copying and pasting');
+  assert.ok(copyPasteDiff.has(2), 'The pasted line at index 2 must be marked modified');
+  assert.ok(!copyPasteDiff.has(1), 'The original line at index 1 must NOT be marked modified');
+
+  // Scenario 7: User edits the pasted line with CL03 (active filter is CL03)
+  const testUriFilter = { toString: () => 'test_filter_copy.rpgle', scheme: 'file', fsPath: 'test_filter_copy.rpgle' } as any;
+  const filterScope = { type: 'SINGLE_PROJECT', label: 'CL03', tags: new Set(['CL03']) } as any;
+  linter.setOriginalLines(testUriFilter, origCopyPaste);
+  linter.setActiveFilter(testUriFilter, filterScope);
+
+  const afterCopyPasteTagged = [
+    'dcl-s num1 packed(5);',
+    'dcl-s num2 packed(5);',        // original (untagged or older tag)
+    'dcl-s num2 packed(5); // CL03', // newly pasted & tagged with active project
+    'dcl-s num3 packed(5);'
+  ];
+  const filterResults = linter.analyzeTextContent(testUriFilter, afterCopyPasteTagged.join('\n'), filterScope);
+  const filterTagErrors = filterResults.filter(r => r.rule === 'TAG-001');
+  assert.strictEqual(filterTagErrors.length, 0, 'Original line at index 1 must not trigger TAG-001 when line 2 was pasted and tagged');
 
   console.log('    \x1b[32m✔ All helpers and encapsulation tests passed\x1b[0m');
 }

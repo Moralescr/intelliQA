@@ -12,7 +12,7 @@ VS Code extension for automatic code standards review of **RPGLE** for IBM i.
 |-------------|-------------|----------------------|
 | `BIF-001`   | Assigning `%found`, `%eof`, `%equal` built-in functions (and negated forms like `not %eof`, `NOT %FOUND`) to variables or indicators | Error |
 | `CPY-001`   | Use of libraries other than `*LIBL` or `LIBFTP` in `/copy` and `/include` directives | Error |
-| `CPY-002`   | Copyright notice format, company name, and year validation against historical CL00 comment line | Error |
+| `CPY-002`   | Copyright notice format, valid product name, and company name validation | Error |
 | `CTL-001`   | Required CTL-OPT compile parameters (DFTACTGRP, ALWNULL, option, datfmt, actgrp, copyright) | Error |
 | `DEF-001`   | Defined standalone variables, constants, prototypes, or data structures that are never used | Information |
 | `FIL-001`   | File usage validation (INPUT, OUTPUT, UPDATE, DELETE) against declaration, unused privileges, and record format resolution | Warning |

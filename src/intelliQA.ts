@@ -158,6 +158,12 @@ export class IntelliQA {
     this.clearSessionIgnores(uri);
   }
 
+  updateBaseline(uri: vscode.Uri, lines: string[]): void {
+    const key = uri.toString();
+    this.originalDocumentLines.set(key, [...lines]);
+    this.sessionModifiedLines.delete(key);
+  }
+
   trackModifiedLine(uri: vscode.Uri, lineIndex: number): void {
     const key = uri.toString();
     let set = this.sessionModifiedLines.get(key);

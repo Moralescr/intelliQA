@@ -65,6 +65,11 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (shouldAutoAnalyze(doc)) {
+        const rawLines: string[] = [];
+        for (let i = 0; i < doc.lineCount; i++) {
+          rawLines.push(doc.lineAt(i).text);
+        }
+        linter.updateBaseline(doc.uri, rawLines);
         linter.analyze(doc, true);
       }
     })

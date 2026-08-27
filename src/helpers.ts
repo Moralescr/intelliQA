@@ -232,9 +232,11 @@ export function computeModifiedLines(currentLines: string[], originalLines?: str
   const currSlice = currentLines.slice(start, currEnd + 1);
 
   if (origSlice.length * currSlice.length <= 250000) {
-    const dp: number[][] = Array.from({ length: origSlice.length + 1 }, () => new Array(currSlice.length + 1).fill(0));
-    for (let i = 1; i <= origSlice.length; i++) {
-      for (let j = 1; j <= currSlice.length; j++) {
+    const n = origSlice.length;
+    const m = currSlice.length;
+    const dp: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = 1; i <= n; i++) {
+      for (let j = 1; j <= m; j++) {
         if (origSlice[i - 1] === currSlice[j - 1]) {
           dp[i][j] = dp[i - 1][j - 1] + 1;
         } else {
@@ -243,19 +245,19 @@ export function computeModifiedLines(currentLines: string[], originalLines?: str
       }
     }
 
-    // Backtrack to find unchanged indices in currSlice
+    // Forward traverse from (0, 0) to preserve top-down original line positions
     const unchangedInCurr = new Set<number>();
-    let i = origSlice.length;
-    let j = currSlice.length;
-    while (i > 0 && j > 0) {
-      if (origSlice[i - 1] === currSlice[j - 1]) {
-        unchangedInCurr.add(start + j - 1);
-        i--;
-        j--;
-      } else if (dp[i - 1][j] >= dp[i][j - 1]) {
-        i--;
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (origSlice[i] === currSlice[j] && dp[i + 1][j + 1] === dp[i][j] + 1) {
+        unchangedInCurr.add(start + j);
+        i++;
+        j++;
+      } else if (dp[i][j + 1] >= dp[i + 1][j]) {
+        j++;
       } else {
-        j--;
+        i++;
       }
     }
 

@@ -15,7 +15,7 @@ Este manual describe en detalle las **27 reglas** implementadas en la extensión
 | [**NOM-001**](#nom-001---convención-de-nombres-para-constantes) | `namingConvention` | Información | Exige que las constantes (`DCL-C`) se definan en mayúsculas. |
 | [**IND-002**](#ind-002---literales-en-indicadores) | `indicatorLiteral` | Advertencia | Evita la asignación de `'0'` y `'1'` a indicadores booleanos. |
 | [**CPY-001**](#cpy-001---librerías-en-directivas-de-copia) | `copyLibrary` | Error | Prohíbe quemar librerías específicas distintas a `*LIBL` o `LIBFTP` en `/COPY`. |
-| [**CPY-002**](#cpy-002---aviso-de-copyright-en-comentarios) | `copyrightComment` | Error | Valida nombre de empresa y coincidencia de año con la línea histórica CL00. |
+| [**CPY-002**](#cpy-002---aviso-de-copyright-en-comentarios) | `copyrightComment` | Error | Valida producto, razón social oficial y formato corporativo del copyright. |
 | [**SQL-001**](#sql-001---inyección-sql) | `sqlInjection` | Advertencia | Detecta concatenaciones o `EXECUTE IMMEDIATE` propensos a inyección SQL. |
 | [**SQL-002**](#sql-002---evitar-select-asterisco) | `selectAsterisk` | Advertencia | Prohíbe el uso de `SELECT *` en sentencias SQL embebidas. |
 | [**BIF-001**](#bif-001---asignación-de-funciones-incorporadas-bifs) | `bifAssignment` | Error | Prohíbe la asignación directa de `%FOUND`, `%EOF` y `%EQUAL` a variables. |
@@ -140,33 +140,18 @@ Este manual describe en detalle las **27 reglas** implementadas en la extensión
 ### CPY-002 - Aviso de Copyright en Comentarios
 * **Nombre de configuración:** `intelliQA.rules.copyrightComment`
 * **Severidad:** Error
-* **Justificación:** Asegurar que los comentarios de copyright cumplan con los estándares corporativos legales, contengan la razón social oficial y reflejen el año de copyright correcto según el historial del programa.
+* **Justificación:** Asegurar que los comentarios de copyright cumplan con los estándares corporativos legales, contengan un producto oficial válido y la razón social exacta de la compañía.
 * **Descripción:** Comprueba que en los comentarios del programa:
-  1. Exista la línea histórica `CL00` de creación.
-  2. Exista un comentario de copyright estructurado como: `[PRODUCTO] - Copyright CLAI Payments Technologies.(C) since [AÑO].` (donde el producto sea EVERYCARD, PAYTESTER, AZ7, RECONPRIME o CRYPTGRID).
+  1. Exista un comentario de copyright estructurado como: `[PRODUCTO] - Copyright CLAI Payments Technologies.(C) since [AÑO].`
+  2. El producto sea uno de los permitidos: `EVERYCARD`, `PAYTESTER`, `AZ7`, `RECONPRIME` o `CRYPTGRID`.
   3. El nombre de la empresa sea exactamente `CLAI Payments Technologies`.
-  4. El año indicado en el aviso de copyright siga las siguientes reglas:
-     - Si el fuente tiene **SOLO CL00** (es un programa nuevo), el año debe ser el **año actual**.
-     - Si el fuente tiene **CL00 y además CL01 o superior** (CL02, CL03, etc.), el año debe ser estrictamente **1993**.
-* **Ejemplo Incorrecto (Tiene CL01 pero tiene año actual en lugar de 1993, o tiene solo CL00 y no tiene el año actual):**
+* **Ejemplo Incorrecto (Razón social incorrecta o producto no válido):**
   ```rpgle
-  // SEQ.  ENGINEER                      DATE           DRAFT    
-  // CL00  Ferney Buitrago - Oudeco      23-JUL-2019    Q711
-  // CL01  William Vega Córdoba          12-Aug-2021    Q1041
+  // AZ7 - Copyright CLAI Payments.(C) since 2019.
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
   // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
-  ```
-* **Ejemplo Correcto (Caso con solo CL00, asumiendo año actual 2026):**
-  ```rpgle
-  // SEQ.  ENGINEER                      DATE           DRAFT    
-  // CL00  Ferney Buitrago - Oudeco      02-JAN-2021    Q802
-  // AZ7 - Copyright CLAI Payments Technologies.(C) since 2026.
-  ```
-* **Ejemplo Correcto (Caso con CL01 o superior):**
-  ```rpgle
-  // SEQ.  ENGINEER                      DATE           DRAFT    
-  // CL00  Ferney Buitrago - Oudeco      02-JAN-2021    Q802
-  // CL01  William Vega Córdoba          12-Aug-2021    Q1041
-  // AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.
   ```
 
 ---

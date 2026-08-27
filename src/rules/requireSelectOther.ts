@@ -76,7 +76,7 @@ export const requireSelectOtherRule: Rule = {
               line: top.otherLine >= 0 ? top.otherLine : stmt.startLine,
               column: col,
               endColumn: stmt.startLineText.length,
-              message: 'REGLA SEL-001: La cláusula OTHER en la estructura SELECT debe contener lógica o instrucciones de control.',
+              message: 'REGLA SEL-001: La cláusula OTHER en la estructura SELECT debe contener lógica, instrucciones de control o al menos un SND-MSG',
               rule: 'SEL-001',
               severity
             });

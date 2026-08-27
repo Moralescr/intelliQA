@@ -196,16 +196,8 @@ export async function runIBMiAnalysis(
     return;
   }
 
-  // Clear previous remote diagnostics to avoid cluttering the Problems panel
-  const memberUris: vscode.Uri[] = [];
-  diagnosticCollection.forEach((uri) => {
-    if (uri.scheme === 'member') {
-      memberUris.push(uri);
-    }
-  });
-  for (const uri of memberUris) {
-    diagnosticCollection.delete(uri);
-  }
+  // Clear all previous diagnostics to ensure the batch analysis starts strictly from 0
+  diagnosticCollection.clear();
 
   // Ask user if they want to filter by project
   let batchFilter: FilterScope | undefined;
