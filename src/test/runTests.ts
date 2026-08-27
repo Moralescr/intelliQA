@@ -2800,6 +2800,41 @@ async function testReportProvider() {
   assert.ok(htmlWithFilter.includes('Filtro de Proyecto Aplicado'), 'Report with filter must have filter banner');
   assert.ok(htmlWithFilter.includes('Q1190 (CL01)'), 'Report with filter must include project label');
 
+  // 3. Report with diagnostic items -> should render review checkboxes, progress card, and status
+  const mockDiagnostics: any[] = [
+    {
+      uri: mockDoc.uri,
+      fileName: 'ADRKL.PF',
+      line: 10,
+      column: 1,
+      severityText: 'Error',
+      severity: vscode.DiagnosticSeverity.Error,
+      rule: 'SQL-003',
+      message: 'Evitar SELECT *',
+      status: 'ACTIVE',
+      key: 'key1'
+    },
+    {
+      uri: mockDoc.uri,
+      fileName: 'ADRKL.PF',
+      line: 25,
+      column: 1,
+      severityText: 'Advertencia',
+      severity: vscode.DiagnosticSeverity.Warning,
+      rule: 'NOM-001',
+      message: 'Constante en mayúsculas',
+      status: 'RESOLVED',
+      key: 'key2'
+    }
+  ];
+
+  const htmlWithItems = await generateHtml(mockDoc, mockDiagnostics, 'nonce123', rootDir, undefined);
+  assert.ok(htmlWithItems.includes('class="review-chk"'), 'Report must render review checkboxes');
+  assert.ok(htmlWithItems.includes('Progreso de Sesión:'), 'Report must render review progress bar');
+  assert.ok(htmlWithItems.includes('Corregido'), 'Report must render resolved status badge');
+  assert.ok(htmlWithItems.includes('pill-resolved'), 'Report must render pill-resolved class');
+  assert.ok(htmlWithItems.includes('Estado:'), 'Report must render review filter buttons');
+
   console.log('    \x1b[32m✔ All reportProvider tests passed\x1b[0m');
 }
 

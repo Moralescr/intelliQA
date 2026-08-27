@@ -10,6 +10,7 @@ export interface DiagnosticItem {
   severity: vscode.DiagnosticSeverity;
   rule: string;
   message: string;
+  statusText?: string;
 }
 
 /**
@@ -128,7 +129,7 @@ export async function exportDiagnosticsToCSV(items: DiagnosticItem[]): Promise<b
       '""',                          // Asignado a: (vacío)
       '""',                          // Fecha estimada de respuesta (vacío)
       '""',                          // Fecha Respuesta (vacío)
-      csvCell('Sin iniciar'),        // Estado Evento:
+      csvCell(item.statusText || 'Sin iniciar'),        // Estado Evento:
       '""',                          // Respuesta: (vacío)
       '""',                          // QA (vacío)
       '""',                          // Comentarios QA (vacío)
