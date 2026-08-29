@@ -509,7 +509,9 @@
         const uri = row.getAttribute('data-uri');
         const line = parseInt(row.getAttribute('data-line') || '0', 10);
         const col = parseInt(row.getAttribute('data-col') || '0', 10);
-        vscode.postMessage({ command: 'goToLine', uri, line, col });
+        const message = row.getAttribute('data-message') || '';
+        const rule = row.getAttribute('data-rule') || '';
+        vscode.postMessage({ command: 'goToLine', uri, line, col, message, rule });
       });
     });
 

@@ -131,13 +131,67 @@ export class RpgReportProvider {
         const line = Number(msg.line);
         const col = Number(msg.col || 0);
         const uriStr = msg.uri;
+        const diagMessage = msg.message || '';
+        const diagRule = msg.rule || '';
         if (!isNaN(line) && line >= 0 && !isNaN(col) && col >= 0) {
           try {
             const targetUri = uriStr ? vscode.Uri.parse(uriStr) : document?.uri;
             if (targetUri && ['file', 'member', 'untitled'].includes(targetUri.scheme)) {
-              const doc = await vscode.workspace.openTextDocument(targetUri);
-              const editor = await vscode.window.showTextDocument(doc);
-              const pos = new vscode.Position(line, col);
+              // Reuse an already-visible editor if available
+              let editor = vscode.window.visibleTextEditors.find(
+                e => e.document.uri.toString() === targetUri.toString()
+              );
+              if (!editor) {
+                const doc = await vscode.workspace.openTextDocument(targetUri);
+                editor = await vscode.window.showTextDocument(doc, {
+                  viewColumn: vscode.ViewColumn.One,
+                  preserveFocus: false,
+                  preview: false
+                });
+              } else {
+                // Bring the existing editor into focus
+                await vscode.window.showTextDocument(editor.document, {
+                  viewColumn: editor.viewColumn,
+                  preserveFocus: false,
+                  preview: false
+                });
+              }
+
+              // Smart position validation: verify the diagnostic still exists at the reported line
+              let targetLine = line;
+              if (diagMessage && editor.document.lineCount > 0) {
+                const currentLineText = targetLine < editor.document.lineCount
+                  ? editor.document.lineAt(targetLine).text
+                  : '';
+
+                // Check if the current diagnostics still have a match at the original position
+                const currentDiags = vscode.languages.getDiagnostics(targetUri);
+                const exactMatch = currentDiags.find(d =>
+                  d.range.start.line === targetLine &&
+                  d.message === diagMessage &&
+                  String(d.code || '') === diagRule
+                );
+
+                if (!exactMatch) {
+                  // Search in nearby lines (±20) for the same diagnostic
+                  const searchRadius = 20;
+                  const startSearch = Math.max(0, targetLine - searchRadius);
+                  const endSearch = Math.min(editor.document.lineCount - 1, targetLine + searchRadius);
+
+                  const nearbyMatch = currentDiags.find(d =>
+                    d.range.start.line >= startSearch &&
+                    d.range.start.line <= endSearch &&
+                    d.message === diagMessage &&
+                    String(d.code || '') === diagRule
+                  );
+
+                  if (nearbyMatch) {
+                    targetLine = nearbyMatch.range.start.line;
+                  }
+                }
+              }
+
+              const pos = new vscode.Position(targetLine, col);
               editor.selection = new vscode.Selection(pos, pos);
               editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
             }
@@ -273,7 +327,7 @@ export class RpgReportProvider {
       const key = d.key || this.getDiagnosticKey(d);
 
       return `
-        <tr class="diag-row ${isResolved ? 'is-resolved' : ''} ${isChecked ? 'is-reviewed' : ''}" data-severity="${d.severityText.toLowerCase()}" data-status="${d.status.toLowerCase()}" data-reviewed="${isChecked ? 'true' : 'false'}" data-uri="${this.escapeHtml(d.uri.toString())}" data-line="${line - 1}" data-col="${col - 1}">
+        <tr class="diag-row ${isResolved ? 'is-resolved' : ''} ${isChecked ? 'is-reviewed' : ''}" data-severity="${d.severityText.toLowerCase()}" data-status="${d.status.toLowerCase()}" data-reviewed="${isChecked ? 'true' : 'false'}" data-uri="${this.escapeHtml(d.uri.toString())}" data-line="${line - 1}" data-col="${col - 1}" data-message="${this.escapeHtml(d.message)}" data-rule="${this.escapeHtml(d.rule)}">
           <td class="chk-cell"><input type="checkbox" class="review-chk" data-key="${this.escapeHtml(key)}" ${isChecked ? 'checked' : ''} ${isResolved ? 'disabled' : ''} title="${isResolved ? 'Corregido en el código fuente' : 'Marcar como revisado'}" /></td>
           <td>${icon} <span class="sev-${d.severityText.toLowerCase()}">${d.severityText}</span></td>
           <td>${statusBadge}</td>
