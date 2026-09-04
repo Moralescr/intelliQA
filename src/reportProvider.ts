@@ -160,10 +160,6 @@ export class RpgReportProvider {
               // Smart position validation: verify the diagnostic still exists at the reported line
               let targetLine = line;
               if (diagMessage && editor.document.lineCount > 0) {
-                const currentLineText = targetLine < editor.document.lineCount
-                  ? editor.document.lineAt(targetLine).text
-                  : '';
-
                 // Check if the current diagnostics still have a match at the original position
                 const currentDiags = vscode.languages.getDiagnostics(targetUri);
                 const exactMatch = currentDiags.find(d =>

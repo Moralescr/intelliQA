@@ -58,7 +58,7 @@ Module.prototype.require = function (id: string) {
       },
       workspace: {
         getConfiguration: () => ({
-          get: (key: string, defaultVal: any) => defaultVal ?? true
+          get: (_key: string, defaultVal: any) => defaultVal ?? true
         }),
         onDidChangeConfiguration: () => ({ dispose: () => {} }),
         asRelativePath: (uri: any) => uri?.fsPath || uri?.toString() || 'test.rpgle'

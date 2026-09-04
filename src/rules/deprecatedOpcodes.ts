@@ -30,8 +30,17 @@ const DEPRECATED_OPCODES: Record<string, string> = {
   'DEBUG(*YES)': 'No esta permitido usar DEBUG(*YES)',
 };
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 const pattern = new RegExp(
-  `\\b(${Object.keys(DEPRECATED_OPCODES).join('|')})\\b`,
+  `(${Object.keys(DEPRECATED_OPCODES).map(k => {
+    const esc = escapeRegExp(k);
+    const prefix = /^\\w/.test(k) ? '\\b' : '(?<!\\w)';
+    const suffix = /\\w$/.test(k) ? '\\b' : '(?!\\w)';
+    return `${prefix}${esc}${suffix}`;
+  }).join('|')})`,
   'gi'
 );
 

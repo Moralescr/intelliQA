@@ -947,6 +947,24 @@ function testDeprecatedOpcodes() {
     assert.strictEqual(results.length, 1, 'OVERLAY keyword should fail in RPGLE files');
     assert.strictEqual(results[0].rule, 'OPC-001');
   }
+
+  // Test Case 11: DEBUG(*YES) keyword in RPGLE file -> should fail
+  {
+    const code = `ctl-opt DEBUG(*YES);`;
+    const lines = createLineMetadata(code, 'MYPROG.RPGLE');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'MYPROG.RPGLE'));
+    assert.strictEqual(results.length, 1, 'DEBUG(*YES) keyword should fail in RPGLE files');
+    assert.strictEqual(results[0].rule, 'OPC-001');
+  }
+
+  // Test Case 12: DUMP opcode in RPGLE file -> should fail
+  {
+    const code = `dump;`;
+    const lines = createLineMetadata(code, 'MYPROG.RPGLE');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'MYPROG.RPGLE'));
+    assert.strictEqual(results.length, 1, 'DUMP opcode should fail in RPGLE files');
+    assert.strictEqual(results[0].rule, 'OPC-001');
+  }
 }
 
 function testNoKds() {
@@ -974,8 +992,6 @@ function testNoKds() {
 function testCopyrightComment() {
   console.log('  Running copyrightComment (CPY-002) tests...');
   const config = createMockConfig();
-
-  const currentYear = new Date().getFullYear().toString();
 
   // Test Case 1: Valid copyright comment with any year -> should pass (with various comment prefixes)
   {
@@ -2784,11 +2800,11 @@ async function testReportProvider() {
     uri: { toString: () => 'ADRKL.PF', scheme: 'file', fsPath: 'ADRKL.PF' }
   } as any;
 
-  // 1. Report without filter -> should NOT contain filter banner
+  // Report without filter -> should NOT contain filter banner
   const htmlNoFilter = await generateHtml(mockDoc, [], 'nonce123', rootDir, undefined);
   assert.ok(!htmlNoFilter.includes('Filtro de Proyecto Aplicado'), 'Report without filter should not have filter banner');
 
-  // 2. Report with filter Q1190 -> should contain project badge and banner with Q1190
+  // Report with filter Q1190 -> should contain project badge and banner with Q1190
   const filterQ1190 = {
     type: 'SINGLE_PROJECT' as const,
     label: 'Q1190 (CL01)',
@@ -2800,7 +2816,7 @@ async function testReportProvider() {
   assert.ok(htmlWithFilter.includes('Filtro de Proyecto Aplicado'), 'Report with filter must have filter banner');
   assert.ok(htmlWithFilter.includes('Q1190 (CL01)'), 'Report with filter must include project label');
 
-  // 3. Report with diagnostic items -> should render review checkboxes, progress card, and status
+  // Report with diagnostic items -> should render review checkboxes, progress card, and status
   const mockDiagnostics: any[] = [
     {
       uri: mockDoc.uri,
