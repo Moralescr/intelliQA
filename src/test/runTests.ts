@@ -993,6 +993,8 @@ function testCopyrightComment() {
   console.log('  Running copyrightComment (CPY-002) tests...');
   const config = createMockConfig();
 
+  const currentYear = new Date().getFullYear().toString();
+
   // Test Case 1: Valid copyright comment with any year -> should pass (with various comment prefixes)
   {
     // 1a. Double slash prefix

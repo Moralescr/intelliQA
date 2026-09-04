@@ -10,6 +10,7 @@ export const fileOpenCloseRule: Rule = {
   name: 'FIL-002',
   configKey: 'rules.fileOpenClose',
   fileScope: true,
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = '', cachedStatements?: Statement[]): LintResult[] {
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, _filename: string = '', cachedStatements?: Statement[]): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.fileOpenClose', 'warning'));

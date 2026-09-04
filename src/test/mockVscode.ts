@@ -58,6 +58,7 @@ Module.prototype.require = function (id: string) {
       },
       workspace: {
         getConfiguration: () => ({
+          get: (key: string, defaultVal: any) => defaultVal ?? true
           get: (_key: string, defaultVal: any) => defaultVal ?? true
         }),
         onDidChangeConfiguration: () => ({ dispose: () => {} }),
