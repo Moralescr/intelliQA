@@ -25,12 +25,15 @@ import { avoidDynamicSqlRule } from '../rules/avoidDynamicSql';
 import { sqlSetOptionDatfmtRule } from '../rules/sqlSetOptionDatfmt';
 import { blockLengthRule } from '../rules/blockLength';
 import { nestingDepthRule } from '../rules/nestingDepth';
+import { requireIfElseRule } from '../rules/requireIfElse';
+import { requireChangeTagRule } from '../rules/requireChangeTag';
 import {
   parseProjectChangeLog,
   resolveUserFilterInput,
   createForwardRangeFilter,
   isLineMatchingFilter,
-  findProjectInChangeLog
+  findProjectInChangeLog,
+  FilterScope
 } from '../projectFilter';
 import { IntelliQA } from '../intelliQA';
 import { RpgReportProvider } from '../reportProvider';
@@ -2854,6 +2857,167 @@ async function testReportProvider() {
   console.log('    \x1b[32m✔ All reportProvider tests passed\x1b[0m');
 }
 
+function testRequireIfElse() {
+  console.log('  Running requireIfElse (IF-001) tests...');
+  const config = createMockConfig();
+
+  // Test Case 1: IF ... ELSEIF without ELSE -> should fail with IF-001
+  {
+    const code = `
+      if (a = 1);
+        b = 10;
+      elseif (a = 2);
+        b = 20;
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireIfElseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should report missing ELSE in IF...ELSEIF block');
+    assert.strictEqual(results[0].rule, 'IF-001');
+    assert.strictEqual(results[0].line, 1);
+  }
+
+  // Test Case 2: IF ... ELSEIF with final ELSE -> should pass
+  {
+    const code = `
+      if (a = 1);
+        b = 10;
+      elseif (a = 2);
+        b = 20;
+      else;
+        b = 30;
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireIfElseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should pass when IF...ELSEIF has final ELSE');
+  }
+
+  // Test Case 3: Simple IF ... ENDIF (no ELSEIF) -> should pass
+  {
+    const code = `
+      if (a = 1);
+        b = 10;
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireIfElseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should pass for simple IF without ELSEIF');
+  }
+
+  // Test Case 4: Nested IF blocks where inner IF is missing ELSE
+  {
+    const code = `
+      if (x = 1);
+        if (y = 1);
+          z = 10;
+        elseif (y = 2);
+          z = 20;
+        endif;
+      else;
+        z = 0;
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireIfElseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should flag nested IF missing ELSE');
+    assert.strictEqual(results[0].line, 2);
+  }
+
+  // Test Case 5: Copybook files -> skipped
+  {
+    const code = `
+      if (a = 1);
+      elseif (a = 2);
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireIfElseRule.checkDocument!(lines, config, 'test.rpgleinc');
+    assert.strictEqual(results.length, 0, 'Should skip copybooks');
+  }
+
+  console.log('    \x1b[32m✔ All requireIfElse tests passed\x1b[0m');
+}
+
+function testRequireChangeTag() {
+  console.log('  Running requireChangeTag (TAG-001) tests...');
+  const config = createMockConfig();
+
+  // Test Case 1: No modified lines in session -> should pass
+  {
+    const code = `dcl-s myVar char(10);`;
+    const lines = createLineMetadata(code);
+    const results = requireChangeTagRule.checkDocument!(lines, config, 'test.rpgle', undefined, undefined, new Set());
+    assert.strictEqual(results.length, 0, 'Should not report anything when no lines were modified');
+  }
+
+  // Test Case 2: Modified line in automatic mode without tag -> should report TAG-001
+  {
+    const code = `
+      dcl-s myVar char(10);
+      myVar = 'HELLO';
+    `;
+    const lines = createLineMetadata(code);
+    const modifiedLines = new Set([2]);
+    const results = requireChangeTagRule.checkDocument!(lines, config, 'test.rpgle', undefined, undefined, modifiedLines);
+    assert.strictEqual(results.length, 1, 'Should report modified line without tag in automatic mode');
+    assert.strictEqual(results[0].rule, 'TAG-001');
+    assert.strictEqual(results[0].line, 2);
+  }
+
+  // Test Case 3: Modified line in automatic mode with CLxx tag -> should pass
+  {
+    const code = `
+      dcl-s myVar char(10);
+      myVar = 'HELLO'; // CL01
+    `;
+    const lines = createLineMetadata(code);
+    const modifiedLines = new Set([2]);
+    const results = requireChangeTagRule.checkDocument!(lines, config, 'test.rpgle', undefined, undefined, modifiedLines);
+    assert.strictEqual(results.length, 0, 'Should pass when line has CLxx tag in automatic mode');
+  }
+
+  // Test Case 4: Modified line under active project filter with matching tag -> should pass
+  {
+    const code = `
+      dcl-s myVar char(10);
+      myVar = 'HELLO'; // CL03
+    `;
+    const lines = createLineMetadata(code);
+    const modifiedLines = new Set([2]);
+    const filterScope: FilterScope = {
+      type: 'SINGLE_PROJECT',
+      label: 'Q1190 (CL03)',
+      tags: new Set(['CL03']),
+      projectId: 'Q1190'
+    };
+    const results = requireChangeTagRule.checkDocument!(lines, config, 'test.rpgle', undefined, filterScope, modifiedLines);
+    assert.strictEqual(results.length, 0, 'Should pass when modified line has active project tag');
+  }
+
+  // Test Case 5: Modified line under active project filter with non-matching tag -> should fail
+  {
+    const code = `
+      dcl-s myVar char(10);
+      myVar = 'HELLO'; // CL01
+    `;
+    const lines = createLineMetadata(code);
+    const modifiedLines = new Set([2]);
+    const filterScope: FilterScope = {
+      type: 'SINGLE_PROJECT',
+      label: 'Q1190 (CL03)',
+      tags: new Set(['CL03']),
+      projectId: 'Q1190'
+    };
+    const results = requireChangeTagRule.checkDocument!(lines, config, 'test.rpgle', undefined, filterScope, modifiedLines);
+    assert.strictEqual(results.length, 1, 'Should fail when line has different project tag');
+    assert.strictEqual(results[0].rule, 'TAG-001');
+    assert.ok(results[0].message.includes('CL03'));
+  }
+
+  console.log('    \x1b[32m✔ All requireChangeTag tests passed\x1b[0m');
+}
+
 async function runAllTests() {
   console.log('Starting unit tests for IntelliQA rules...');
   try {
@@ -2884,6 +3048,8 @@ async function runAllTests() {
     testFileOpenClose();
     testBlockLength();
     testNestingDepth();
+    testRequireIfElse();
+    testRequireChangeTag();
     testProjectFilter();
     testHelpersAndEncapsulation();
     await testReportProvider();

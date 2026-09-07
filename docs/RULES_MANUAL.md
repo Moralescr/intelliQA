@@ -451,31 +451,6 @@ Este manual describe en detalle las **27 reglas** implementadas en la extensión
 
 ---
 
-## Panel de Configuración y Control
-
-Es posible habilitar, deshabilitar o cambiar los niveles de severidad de cada una de las reglas listadas anteriormente a través del archivo de configuración `settings.json` de VS Code o ejecutando el comando **"RPG: Configurar reglas de IntelliQA"**.
-
-### Ejemplo de Configuración Personalizada (`settings.json`):
-```json
-{
-  "intelliQA.enable": true,
-  "intelliQA.severity.indicatorLiteral": "error",
-  "intelliQA.severity.namingConvention": "warning"
-}
-```
-
----
-
-## Asistente Virtual de IA y Referencias Corporativas (`@intelliQA`)
-
-La extensión incluye un **Participante de Chat de VS Code** impulsado por modelos de IA que analiza el código y resuelve consultas alineado a los estándares de desarrollo.
-
-### Características Principales
-1. **Fijación Persistente (`isSticky`):** Una vez iniciada la conversación con `@intelliQA`, VS Code mantiene fijada la etiqueta del asistente en la caja de chat para que no tengas que escribirla manualmente en cada pregunta.
-2. **Habilidad por Defecto y Enrutamiento Inteligente (`/assistant`):** Analiza automáticamente las preguntas abiertas del desarrollador e incorpora el contexto adecuado (explicar violaciones o refactorizar a Full Free).
-
----
-
 ### NES-001 - Profundidad Máxima de Anidamiento de Estructuras de Control
 * **Nombre de configuración:** `intelliQA.rules.nestingDepth`
 * **Severidad:** Advertencia (Warning)
@@ -879,6 +854,23 @@ Es posible definir exclusiones persistentes por archivo en la configuración de 
 ```json
 "intelliQA.ignoreList": {
   "src/AM2600.rpgle": ["DEF-001", "OPC-001"]
+}
+```
+
+---
+
+## Panel de Configuración y Severidades
+
+Es posible habilitar, deshabilitar o ajustar los niveles de severidad de cada una de las 27 reglas a través del archivo de configuración `settings.json` de VS Code o mediante el comando interactivo **`RPG: Configurar reglas de IntelliQA`**.
+
+### Ejemplo de Configuración Personalizada (`settings.json`):
+```json
+{
+  "intelliQA.enable": true,
+  "intelliQA.severity.indicatorLiteral": "error",
+  "intelliQA.severity.namingConvention": "warning",
+  "intelliQA.maxNestingDepth": 4,
+  "intelliQA.maxBlockLines": 15
 }
 ```
 
