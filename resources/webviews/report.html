@@ -9,17 +9,17 @@
   <title>Reporte RPG Linter</title>
   <style>
     :root {
-      --bg: #1e1e2e;
-      --surface: #2a2a3e;
-      --surface2: #313145;
-      --accent: #7c6af7;
-      --text: #cdd6f4;
-      --text-dim: #6c7086;
-      --error: #f38ba8;
-      --warning: #fab387;
-      --info: #89b4fa;
-      --success: #a6e3a1;
-      --border: #45475a;
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface2: #334155;
+      --accent: #14b8a6;
+      --text: #f8fafc;
+      --text-dim: #94a3b8;
+      --error: #f43f5e;
+      --warning: #f59e0b;
+      --info: #38bdf8;
+      --success: #10b981;
+      --border: #334155;
     }
 
     * {
@@ -79,15 +79,15 @@
     }
 
     .score-good {
-      color: #00c48c;
+      color: var(--success);
     }
 
     .score-warn {
-      color: #f5a623;
+      color: var(--warning);
     }
 
     .score-bad {
-      color: #f44336;
+      color: var(--error);
     }
 
     .section {
@@ -181,7 +181,7 @@
 
     .badge {
       background: var(--accent);
-      color: white;
+      color: #0f172a;
       padding: 1px 7px;
       border-radius: 999px;
       font-size: 0.75rem;
@@ -220,13 +220,13 @@
 
     .filter-btn {
       background: transparent;
-      border: none;
+      border: 1px solid transparent;
       color: var(--text-dim);
       padding: 6px 12px;
       font-size: 0.8rem;
       font-weight: 500;
       cursor: pointer;
-      border-radius: 4px;
+      border-radius: 6px;
       transition: all 0.2s;
       outline: none;
     }
@@ -234,6 +234,14 @@
     .filter-btn:hover {
       color: var(--text);
       background: var(--surface2);
+    }
+
+    .filter-btn.active,
+    .review-btn.active {
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--accent) !important;
+      font-weight: 600;
     }
 
     .header-container {
@@ -273,8 +281,8 @@
     }
 
     .filter-banner {
-      background: linear-gradient(90deg, rgba(124, 106, 247, 0.2) 0%, rgba(49, 49, 69, 0.6) 100%);
-      border: 1px solid var(--accent);
+      background: rgba(20, 184, 166, 0.08);
+      border: 1px solid var(--border);
       border-left: 4px solid var(--accent);
       border-radius: 8px;
       padding: 10px 16px;
@@ -293,7 +301,7 @@
 
     .filter-banner-tag {
       background: var(--accent);
-      color: #ffffff;
+      color: #0f172a;
       padding: 4px 10px;
       border-radius: 6px;
       font-size: 0.85rem;
@@ -355,11 +363,11 @@
       height: 8px;
       border-radius: 999px;
       overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
     }
 
     .progress-bar-fill {
-      background: linear-gradient(90deg, #7c6af7, #00c48c);
+      background: var(--accent);
       height: 100%;
       border-radius: 999px;
       transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -391,13 +399,13 @@
       width: 16px;
       height: 16px;
       cursor: pointer;
-      accent-color: var(--success);
+      accent-color: var(--accent);
       vertical-align: middle;
     }
 
     .diag-row.is-reviewed {
       opacity: 0.65;
-      background: rgba(166, 227, 161, 0.04);
+      background: rgba(16, 185, 129, 0.05);
     }
 
     .diag-row.is-reviewed .msg-cell {
@@ -406,12 +414,12 @@
     }
 
     .diag-row.is-resolved {
-      background: rgba(166, 227, 161, 0.08) !important;
+      background: rgba(16, 185, 129, 0.08) !important;
       opacity: 0.8 !important;
     }
 
     .diag-row.is-resolved:hover {
-      background: rgba(166, 227, 161, 0.12) !important;
+      background: rgba(16, 185, 129, 0.12) !important;
     }
 
     .status-pill {
@@ -425,21 +433,21 @@
     }
 
     .pill-resolved {
-      background: rgba(166, 227, 161, 0.2);
+      background: rgba(16, 185, 129, 0.15);
       color: var(--success);
-      border: 1px solid rgba(166, 227, 161, 0.4);
+      border: 1px solid rgba(16, 185, 129, 0.35);
     }
 
     .pill-reviewed {
-      background: rgba(124, 106, 247, 0.2);
+      background: rgba(20, 184, 166, 0.15);
       color: var(--accent);
-      border: 1px solid rgba(124, 106, 247, 0.4);
+      border: 1px solid rgba(20, 184, 166, 0.35);
     }
 
     .pill-pending {
-      background: rgba(243, 139, 168, 0.15);
+      background: rgba(244, 63, 94, 0.15);
       color: var(--error);
-      border: 1px solid rgba(243, 139, 168, 0.3);
+      border: 1px solid rgba(244, 63, 94, 0.35);
     }
 
     .progress-details {
@@ -451,6 +459,43 @@
     .progress-actions {
       display: flex;
       gap: 6px;
+    }
+
+    .report-footer {
+      margin-top: 36px;
+      padding: 20px 0 12px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 0.8rem;
+    }
+
+    .report-footer p {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .report-footer strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .footer-dot {
+      opacity: 0.4;
+    }
+
+    .heart {
+      color: var(--error);
+      display: inline-block;
+      font-size: 0.95rem;
+      transition: transform 0.2s ease;
+    }
+
+    .report-footer:hover .heart {
+      transform: scale(1.15);
     }
   </style>
 </head>
@@ -497,6 +542,14 @@
     {{problemsDetail}}
   </div>
 
+  <footer class="report-footer">
+    <p>
+      <span>© 2026 <strong>IntelliQA</strong>. All rights reserved.</span>
+      <span class="footer-dot">•</span>
+      <span>Made with <span class="heart">♥</span></span>
+    </p>
+  </footer>
+
   <script nonce="{{nonce}}">
     const vscode = acquireVsCodeApi();
 
@@ -536,7 +589,7 @@
           if (statusPill && !row.classList.contains('is-resolved')) {
             if (isChecked) {
               statusPill.className = 'status-pill pill-reviewed';
-              statusPill.textContent = '☑️ Revisado';
+              statusPill.textContent = '✅ Revisado';
             } else {
               statusPill.className = 'status-pill pill-pending';
               statusPill.textContent = '🔴 Pendiente';

@@ -2,10 +2,96 @@ import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
 import { getSeverity, parseStatements } from '../helpers';
 
-/**
+/*
  * Rule FIL-001: Validates that files declared with USAGE(*INPUT/*UPDATE/*OUTPUT/*DELETE)
  * are actually used for those operations in the code.
+*/
+
+// Pre-compiled static regexes
+const RE_DCL_F = /\bDCL-F\s+([\w$#@]+)/i;
+const RE_SKIP_FILE = /\b(?:PRINTER|WORKSTN|TEMPLATE)\b/i;
+const RE_USAGE = /USAGE\s*\(\s*([^)]+)\s*\)/i;
+const RE_QUALIFIED = /\bQUALIFIED\b/i;
+const RE_RENAME = /RENAME\s*\(\s*([\w$#@]+)\s*:\s*([\w$#@]+)\s*\)/gi;
+const RE_DCL_SKIP = /^\s*DCL-/i;
+const RE_EXEC_SQL = /\bEXEC\s+SQL\b/i;
+
+// Opcode extenders in RPG IV Free-Form: e.g. (N) No Lock, (E) Error, (EN), (NE), (A), (D), etc.
+const EXTENDER = `(?:\\s*\\([a-zA-Z]{1,3}\\))?`;
+
+// Positional opcodes: the file/format is an operand (e.g. "READ myFile;")
+const POSITIONAL_OPS = new Set(['READ', 'READE', 'READP', 'READPE', 'CHAIN', 'SETLL', 'SETGT', 'WRITE', 'UPDATE', 'DELETE', 'EXFMT']);
+
+// Keyed opcodes that can take an optional search argument before the file/format
+// (e.g. "CHAIN (k1:k2) file", "CHAIN key file", "SETLL *loval file", "CHAIN %kds(ds) file")
+const KEYED_OPS = new Set(['CHAIN', 'SETLL', 'SETGT', 'READE', 'READPE', 'DELETE']);
+
+// BIF opcodes: the file/format is the argument inside parentheses (e.g. "%found(myFile)")
+const BIF_OPS = new Set(['%EQUAL', '%FOUND', '%EOF', '%OPEN']);
+
+/**
+ * Escapes special characters ($, #, @, .) that are valid in RPG identifiers
+ * or qualified format names (file.format) but have special meaning in regex.
  */
+function escapeRpgName(name: string): string {
+  return name.replace(/[\$#@.]/g, '\\$&');
+}
+
+/**
+ * For positional opcodes, checks whether the format/file name is the direct operand
+ * or the target file following an optional search argument.
+ *
+ * Supports:
+ *   - Direct: READ myFile;, UPDATE RADHCP;
+ *   - Opcode extenders: READ(N) myFile;, CHAIN(E) idCliente myFile;, UPDATE(E) RADHCP;
+ *   - Parenthesized key: CHAIN (key1:key2) myFile;
+ *   - Quoted literal key with spaces: CHAIN 'SAN JOSE' myFile;
+ *   - BIF key: CHAIN %kds(ds) myFile;
+ *   - Single identifier/literal key: CHAIN idCliente myFile;, SETLL *loval myFile;
+ */
+function buildPositionalRegex(op: string, format: string): RegExp {
+  const escaped = escapeRpgName(format);
+  if (KEYED_OPS.has(op)) {
+    return new RegExp(
+      `\\b${op}\\b${EXTENDER}(?:\\s+(?:\\([^)]*\\)|'[^']*'|%[a-zA-Z]+\\([^)]*\\)|(?!${escaped}\\b)[^\\s;()]+))?\\s+${escaped}\\b`,
+      'i'
+    );
+  }
+  return new RegExp(
+    `\\b${op}\\b${EXTENDER}\\s+${escaped}\\b`,
+    'i'
+  );
+}
+
+/**
+ * For BIF opcodes (%FOUND, %EOF, %EQUAL, %OPEN),
+ * checks whether the format/file name is the argument inside parentheses.
+ *
+ * Matches patterns like:
+ *   %found(myFile)
+ *   %eof( myFile )
+ */
+function buildBifRegex(op: string, format: string): RegExp {
+  const bifName = op.slice(1); // Remove leading %
+  const escaped = escapeRpgName(format);
+  return new RegExp(
+    `%${bifName}\\s*\\(\\s*${escaped}\\s*\\)`,
+    'i'
+  );
+}
+
+/**
+ * For BIF opcodes without explicit argument (%FOUND, %EOF, %EQUAL),
+ * detects bare usage like: if %found;
+ */
+function buildBareBifRegex(op: string): RegExp {
+  const bifName = op.slice(1);
+  return new RegExp(
+    `%${bifName}\\s*(?:[;)]|$)`,
+    'i'
+  );
+}
+
 export const fileUsageRule: Rule = {
   name: 'FIL-001',
   configKey: 'rules.fileUsage',
@@ -18,6 +104,7 @@ export const fileUsageRule: Rule = {
       name: string;
       recordFormats: Set<string>;
       declaredUsages: Set<string>;
+      isQualified: boolean;
       line: number;
       actualUsages: Set<string>;
     }
@@ -30,19 +117,20 @@ export const fileUsageRule: Rule = {
 
     // Identify DCL-F declarations
     for (const stmt of statements) {
-      const dclfMatch = stmt.text.match(/\bDCL-F\s+(\w+)/i);
+      const dclfMatch = stmt.text.match(RE_DCL_F);
       if (dclfMatch) {
-        // Skip PRTF (Printer) and DSPF (Workstation) definitions
-        if (/\b(?:PRINTER|WORKSTN)\b/i.test(stmt.text)) {
+        // Skip PRTF (Printer), DSPF (Workstation), and TEMPLATE (type definitions)
+        if (RE_SKIP_FILE.test(stmt.text)) {
           continue;
         }
 
         const fileName = dclfMatch[1].toUpperCase();
         const declaredUsages = new Set<string>();
         const recordFormats = new Set<string>();
+        const isQualified = RE_QUALIFIED.test(stmt.text);
 
         // Extract USAGE (e.g.: USAGE(*INPUT:*UPDATE))
-        const usageMatch = stmt.text.match(/USAGE\s*\(\s*([^)]+)\s*\)/i);
+        const usageMatch = stmt.text.match(RE_USAGE);
         if (usageMatch) {
           const parts = usageMatch[1].split(':');
           parts.forEach(p => {
@@ -54,7 +142,7 @@ export const fileUsageRule: Rule = {
         }
 
         // Extract RENAME (if any) to track record formats
-        const renameMatches = stmt.text.matchAll(/RENAME\s*\(\s*(\w+)\s*:\s*(\w+)\s*\)/gi);
+        const renameMatches = stmt.text.matchAll(RE_RENAME);
         let hasRename = false;
         for (const rMatch of renameMatches) {
           hasRename = true;
@@ -87,12 +175,23 @@ export const fileUsageRule: Rule = {
             recordFormats.add(baseFile);
             formatToFile.set(baseFile, fileName);
           }
+
+          // For QUALIFIED files, also register dot-notation formats (e.g. CLIENTES.RCLIENTES)
+          if (isQualified) {
+            const qualifiedFormat = `${fileName}.${conventionalFormat}`;
+            recordFormats.add(qualifiedFormat);
+            formatToFile.set(qualifiedFormat, fileName);
+            const qualifiedSelf = `${fileName}.${fileName}`;
+            recordFormats.add(qualifiedSelf);
+            formatToFile.set(qualifiedSelf, fileName);
+          }
         }
 
         files.set(fileName, {
           name: fileName,
           recordFormats,
           declaredUsages,
+          isQualified,
           line: stmt.startLine,
           actualUsages: new Set<string>()
         });
@@ -101,13 +200,16 @@ export const fileUsageRule: Rule = {
 
     if (files.size === 0) return results;
 
-    // Scan for usage in the code based on the statements
-    const opcodes = [
-      { ops: ['READ', 'READE', 'READP', 'READPE', 'CHAIN', 'SETLL', 'SETGT', 'EXFMT', '%EQUAL', '%FOUND', '%EOF', '%OPEN'], justifies: 'INPUT' },
-      { ops: ['WRITE', 'EXFMT'], justifies: 'OUTPUT' },
-      { ops: ['UPDATE'], justifies: 'UPDATE' },
-      { ops: ['DELETE'], justifies: 'DELETE' }
-    ];
+    // Opcode -> usage justification mapping
+    const opcodeJustifies: Record<string, string[]> = {
+      'READ': ['INPUT'], 'READE': ['INPUT'], 'READP': ['INPUT'], 'READPE': ['INPUT'],
+      'CHAIN': ['INPUT'], 'SETLL': ['INPUT'], 'SETGT': ['INPUT'],
+      'EXFMT': ['INPUT', 'OUTPUT'],
+      '%EQUAL': ['INPUT'], '%FOUND': ['INPUT'], '%EOF': ['INPUT'],
+      'WRITE': ['OUTPUT'],
+      'UPDATE': ['UPDATE'],
+      'DELETE': ['DELETE']
+    };
 
     const allowedUsagesByOp: Record<string, string[]> = {
       'READ': ['INPUT', 'UPDATE', 'DELETE'],
@@ -127,58 +229,116 @@ export const fileUsageRule: Rule = {
       '%OPEN': ['INPUT', 'OUTPUT', 'UPDATE', 'DELETE']
     };
 
-    // Pre-compile opcode regex (built once, not per-statement)
-    const opRegexMap = new Map<string, RegExp>();
-    for (const { ops } of opcodes) {
-      for (const op of ops) {
-        if (!opRegexMap.has(op)) {
-          const isBif = op.startsWith('%');
-          opRegexMap.set(op, isBif
-            ? new RegExp(`%${op.slice(1)}\\b`, 'i')
-            : new RegExp(`(?:^\\s*|;\\s*)\\b${op}\\b`, 'i'));
+    // All ops to scan
+    const allOps = [...POSITIONAL_OPS, ...BIF_OPS];
+
+    // Pre-compile opcode detection regex (fast first-pass to check if opcode exists in stmt)
+    const opDetectMap = new Map<string, RegExp>();
+    for (const op of allOps) {
+      const isBif = op.startsWith('%');
+      opDetectMap.set(op, isBif
+        ? new RegExp(`%${op.slice(1)}\\b`, 'i')
+        : new RegExp(`\\b${op}\\b`, 'i'));
+    }
+
+    // Pre-compile precise matching regex per (op, format) pair
+    const preciseRegexCache = new Map<string, RegExp>();
+    function getPreciseRegex(op: string, format: string): RegExp {
+      const key = `${op}::${format}`;
+      let regex = preciseRegexCache.get(key);
+      if (!regex) {
+        if (BIF_OPS.has(op)) {
+          regex = buildBifRegex(op, format);
+        } else {
+          regex = buildPositionalRegex(op, format);
         }
+        preciseRegexCache.set(key, regex);
+      }
+      return regex;
+    }
+
+    // Pre-compile bare BIF regex for implicit argument detection
+    const bareBifRegexMap = new Map<string, RegExp>();
+    for (const op of BIF_OPS) {
+      if (op !== '%OPEN') { // %OPEN always requires explicit argument
+        bareBifRegexMap.set(op, buildBareBifRegex(op));
       }
     }
 
-    // Pre-compile format/file word regex (built once, not per-statement)
-    const formatRegexMap = new Map<string, RegExp>();
-    for (const [format] of formatToFile) {
-      formatRegexMap.set(format, new RegExp(`\\b${format}\\b`));
-    }
-
-    const dclSkipRegex = /\bDCL-/;
+    // Track the last file/format used by a positional opcode (for bare BIF resolution)
+    let lastOperatedFile: string | undefined;
 
     for (const stmt of statements) {
       const text = stmt.text;
 
       // Skip declaration statements
-      if (dclSkipRegex.test(text)) continue;
+      if (RE_DCL_SKIP.test(text)) continue;
 
-      for (const { ops, justifies } of opcodes) {
-        for (const op of ops) {
-          if (opRegexMap.get(op)!.test(text)) {
-            // Check if the associated format or file is in the same statement
-            for (const [format, fileName] of formatToFile) {
-              if (formatRegexMap.get(format)!.test(text)) {
-                const info = files.get(fileName);
-                if (info) {
-                  // 1. Mark that we found an operation that justifies this usage
-                  info.actualUsages.add(justifies);
+      // Skip embedded SQL statements (FP-2 fix)
+      if (RE_EXEC_SQL.test(text)) continue;
 
-                  // 2. Check if the operation is ILLEGAL according to declared usages
-                  const allowedUsages = allowedUsagesByOp[op] || [];
-                  const isAllowed = Array.from(info.declaredUsages).some(decl => allowedUsages.includes(decl));
+      for (const op of allOps) {
+        if (!opDetectMap.get(op)!.test(text)) continue;
 
-                  if (!isAllowed) {
-                    results.push({
-                      line: stmt.startLine,
-                      column: 0,
-                      endColumn: stmt.startLineText.length,
-                      message: `REGLA FIL-001: Operación inválida. La instrucción "${op}" no está permitida para el archivo "${fileName}" con USAGE(${Array.from(info.declaredUsages).map(u => '*' + u).join(':')}).`,
-                      rule: 'FIL-001',
-                      severity
-                    });
-                  }
+        const justifiesList = opcodeJustifies[op] || [];
+
+        if (BIF_OPS.has(op)) {
+          // BIF: check for explicit argument %FOUND(file) first
+          let matched = false;
+          for (const [format, fileName] of formatToFile) {
+            if (getPreciseRegex(op, format).test(text)) {
+              const info = files.get(fileName);
+              if (info) {
+                for (const j of justifiesList) info.actualUsages.add(j);
+
+                const allowedUsages = allowedUsagesByOp[op] || [];
+                const isAllowed = Array.from(info.declaredUsages).some(decl => allowedUsages.includes(decl));
+                if (!isAllowed) {
+                  results.push({
+                    line: stmt.startLine,
+                    column: 0,
+                    endColumn: stmt.startLineText.length,
+                    message: `REGLA FIL-001: Operación inválida. La instrucción "${op}" no está permitida para el archivo "${fileName}" con USAGE(${Array.from(info.declaredUsages).map(u => '*' + u).join(':')}).`,
+                    rule: 'FIL-001',
+                    severity
+                  });
+                }
+                matched = true;
+              }
+            }
+          }
+
+          // If no explicit argument matched, check for bare BIF (e.g. %found without parentheses)
+          // and resolve to lastOperatedFile (FP-4 fix)
+          if (!matched && op !== '%OPEN' && lastOperatedFile) {
+            const bareRegex = bareBifRegexMap.get(op);
+            if (bareRegex && bareRegex.test(text)) {
+              const info = files.get(lastOperatedFile);
+              if (info) {
+                for (const j of justifiesList) info.actualUsages.add(j);
+              }
+            }
+          }
+        } else {
+          // Positional opcode: check for direct operand association
+          for (const [format, fileName] of formatToFile) {
+            if (getPreciseRegex(op, format).test(text)) {
+              const info = files.get(fileName);
+              if (info) {
+                for (const j of justifiesList) info.actualUsages.add(j);
+                lastOperatedFile = fileName; // Track for bare BIF resolution
+
+                const allowedUsages = allowedUsagesByOp[op] || [];
+                const isAllowed = Array.from(info.declaredUsages).some(decl => allowedUsages.includes(decl));
+                if (!isAllowed) {
+                  results.push({
+                    line: stmt.startLine,
+                    column: 0,
+                    endColumn: stmt.startLineText.length,
+                    message: `REGLA FIL-001: Operación inválida. La instrucción "${op}" no está permitida para el archivo "${fileName}" con USAGE(${Array.from(info.declaredUsages).map(u => '*' + u).join(':')}).`,
+                    rule: 'FIL-001',
+                    severity
+                  });
                 }
               }
             }

@@ -24,7 +24,7 @@ export const bifAssignmentRule: Rule = {
         line: line.index,
         column: column,
         endColumn: column + match[0].length,
-        message: `REGLA BIF-001: Evite asignar ${prefix}${bif} a un indicador o variable. Úselo directamente en la sentencia de control (ej. if ${prefix}${bif};).`,
+        message: `REGLA BIF-001: Evite asignar ${prefix}${bif} a un indicador o variable. Úselo directamente en la sentencia de control (ej. if ${prefix}${bif}).`,
         rule: 'BIF-001',
         severity
       });

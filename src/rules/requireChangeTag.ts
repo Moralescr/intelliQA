@@ -34,7 +34,37 @@ export const requireChangeTagRule: Rule = {
     for (const lineIdx of sessionModifiedLines) {
       if (lineIdx >= 0 && lineIdx < lines.length) {
         const line = lines[lineIdx];
-        if (!line.text.trim() || line.isComment) continue;
+        if (!line.text.trim()) continue;
+
+        // Check if the line is a comment (user may have commented out code)
+        if (line.isComment) {
+          if (hasActiveFilter) {
+            if (!isLineMatchingFilter(line.text, activeFilter)) {
+              const targetTag = [...activeFilter!.tags][0] || activeFilter!.label;
+              results.push({
+                line: line.index,
+                column: 0,
+                endColumn: line.text.length,
+                message: `REGLA TAG-001: La línea ${line.index + 1} fue comentada en esta sesión pero no contiene la etiqueta '${targetTag}' del proyecto activo.`,
+                rule: 'TAG-001',
+                severity
+              });
+            }
+          } else {
+            const hasAnyClTag = /\bCL\d{2,3}\b/i.test(line.text);
+            if (!hasAnyClTag) {
+              results.push({
+                line: line.index,
+                column: 0,
+                endColumn: line.text.length,
+                message: `REGLA TAG-001: La línea ${line.index + 1} fue comentada en esta sesión sin documentar la etiqueta de cambio (CLxx).`,
+                rule: 'TAG-001',
+                severity
+              });
+            }
+          }
+          continue;
+        }
 
         if (hasActiveFilter) {
           // Filter mode alerts only if the line does not match the active project tag

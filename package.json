@@ -469,7 +469,7 @@
         },
         "intelliQA.rules.copyrightComment": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Verificar nombre de la empresa y año en el aviso de copyright"
         },
         "intelliQA.rules.fileUsage": {
@@ -548,7 +548,7 @@
         },
         "intelliQA.rules.blockLength": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Verificar que los bloques de control no excedan el máximo de líneas de código permitidas"
         },
         "intelliQA.maxBlockLines": {
@@ -565,7 +565,7 @@
         },
         "intelliQA.rules.arithmeticOverflow": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Verificar posible desbordamiento numérico en operaciones aritméticas (+, -, *, /, **)"
         },
         "intelliQA.rules.sqlMaxJoins": {

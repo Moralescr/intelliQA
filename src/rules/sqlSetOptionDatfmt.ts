@@ -128,7 +128,7 @@ export const sqlSetOptionDatfmtRule: Rule = {
           column: col,
           endColumn: endCol,
           message:
-            'REGLA SQL-005: El programa SQLRPGLE utiliza operaciones o variables de fecha/hora en sentencias SQL, pero no define "EXEC SQL SET OPTION DATFMT = *ISO;". ' +
+            'REGLA SQL-005: El programa SQLRPGLE utiliza operaciones o variables de fecha/hora en sentencias SQL, pero no define "EXEC SQL SET OPTION DATFMT = *ISO". ' +
             'Agregue esta directiva al inicio del programa para evitar errores de conversión en tiempo de ejecución (SQLCODE -181).',
           rule: 'SQL-005',
           severity

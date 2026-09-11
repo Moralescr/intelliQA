@@ -325,6 +325,203 @@ function testFileUsage() {
     const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Should consider usage(*input) justified when %equal(myFile) is used');
   }
+
+  // --- New tests for v1.0.0 improvements ---
+
+  // Test Case 10 (FP-2): EXEC SQL DELETE FROM should NOT be treated as RPG DELETE opcode
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input);
+      read CLIENTES;
+      exec sql
+        delete from CLIENTES where estado = 'INACTIVO';
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'FP-2: EXEC SQL DELETE FROM must not be treated as RPG DELETE opcode');
+  }
+
+  // Test Case 11 (FP-2): EXEC SQL UPDATE should NOT be treated as RPG UPDATE opcode
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input);
+      read CLIENTES;
+      exec sql
+        update CLIENTES set nombre = 'TEST' where id = 1;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'FP-2: EXEC SQL UPDATE must not be treated as RPG UPDATE opcode');
+  }
+
+  // Test Case 12 (FP-1): Variable with same name as file used as search argument for ANOTHER file
+  // must NOT falsely justify usage on the first file
+  {
+    const code = `
+      dcl-f ESTADO usage(*input);
+      dcl-f CLIENTES usage(*input);
+      dcl-s ESTADO char(10);
+      chain (ESTADO) CLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    // CLIENTES was read via CHAIN (pass), but file ESTADO was never read (only variable ESTADO was used as key)
+    assert.strictEqual(results.length, 1, 'FP-1: File ESTADO must report unused privilege even though variable ESTADO was in CHAIN statement');
+    assert.ok(results[0].message.includes('ESTADO'), 'Error must refer to file ESTADO');
+  }
+
+  // Test Case 13 (FP-4): %found without explicit argument after READ should justify INPUT
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) keyed;
+      read CLIENTES;
+      if %found;
+        // do something
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'FP-4: Bare %found after READ should justify INPUT usage');
+  }
+
+  // Test Case 14 (FP-5): QUALIFIED file with dot-notation should be recognized
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) qualified;
+      read CLIENTES.RCLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'FP-5: QUALIFIED file with dot-notation (READ CLIENTES.RCLIENTES) must be recognized');
+  }
+
+  // Test Case 15: CHAIN with keyed access using parenthesized key list -> should pass
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input:*update) keyed;
+      chain (key1:key2) CLIENTES;
+      update CLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'CHAIN with parenthesized key list must correctly identify the file operand');
+  }
+
+  // Test Case 16: %OPEN alone does NOT justify USAGE(*INPUT) without an actual read operation
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) usropn;
+      if not %open(CLIENTES);
+        open CLIENTES;
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, '%OPEN alone must not justify USAGE(*INPUT)');
+    assert.ok(results[0].message.includes('pero no se encontró ninguna instrucción'), 'Message should indicate unused privilege');
+  }
+
+  // Test Case 17: CHAIN with single identifier key without parentheses (e.g. chain idCliente CLIENTES)
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) keyed;
+      chain idCliente CLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'CHAIN with simple key without parentheses must correctly identify the file operand');
+  }
+
+  // Test Case 18: SETLL with figurative constant key (e.g. setll *loval CLIENTES)
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) keyed;
+      setll *loval CLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'SETLL with *loval must correctly identify the file operand');
+  }
+
+  // Test Case 19: CHAIN with %KDS BIF (e.g. chain %kds(dsKey) CLIENTES)
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) keyed;
+      chain %kds(dsKey) CLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'CHAIN with %KDS must correctly identify the file operand');
+  }
+
+  // Test Case 20: Opcode extender (N) No-Lock on READ (e.g. read(n) CLIENTES)
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input);
+      read(n) CLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'READ(N) must be recognized as valid INPUT usage');
+  }
+
+  // Test Case 21: Opcode extender (E) Error-handling on CHAIN (e.g. chain(e) idCliente CLIENTES)
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) keyed;
+      chain(e) idCliente CLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'CHAIN(E) with simple key must be recognized as valid INPUT usage');
+  }
+
+  // Test Case 22: Opcode extender (E) on UPDATE (e.g. update(e) RCLIENTES)
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input:*update);
+      read CLIENTES;
+      update(e) RCLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'UPDATE(E) must be recognized as valid UPDATE usage');
+  }
+
+  // Test Case 23: TEMPLATE file should be completely ignored (never flagged as unused)
+  {
+    const code = `
+      dcl-f CLIENTES_T usage(*input) template;
+      dcl-ds dsCliente likerec(CLIENTES_T.RCLIENTES);
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'TEMPLATE files must be ignored without reporting unused privileges');
+  }
+
+  // Test Case 24: File name with IBM i special character # (e.g. F#CLIE)
+  {
+    const code = `
+      dcl-f F#CLIE usage(*input);
+      read(n) F#CLIE;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'File names with # must be recognized correctly in DCL-F and opcodes');
+  }
+
+  // Test Case 25: String literal key with spaces and containing 'DCL-' substring
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) keyed;
+      chain 'DCL-01 SAN JOSE' CLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Literal keys with spaces and DCL- substring must be recognized correctly');
+  }
+
+  console.log('    \x1b[32m✔ All fileUsage tests passed\x1b[0m');
 }
 
 function testCtlOptAz() {

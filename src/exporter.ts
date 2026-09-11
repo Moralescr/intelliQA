@@ -52,9 +52,12 @@ export function getAllDiagnostics(diagnosticCollection: vscode.DiagnosticCollect
 
 /**
  * Wraps a value in double quotes and escapes any inner double quotes (RFC 4180).
+ * Also replaces any semicolon with a comma to prevent regional Excel configurations
+ * from splitting cell contents into separate columns.
  */
 function csvCell(val: string): string {
-  return `"${val.replace(/"/g, '""')}"`;
+  const safeVal = val.replace(/;/g, ',');
+  return `"${safeVal.replace(/"/g, '""')}"`;
 }
 
 /**

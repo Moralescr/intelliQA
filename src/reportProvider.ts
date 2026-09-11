@@ -310,7 +310,7 @@ export class RpgReportProvider {
       if (isResolved) {
         statusBadge = '<span class="status-pill pill-resolved">✅ Corregido</span>';
       } else if (isReviewed) {
-        statusBadge = '<span class="status-pill pill-reviewed">☑️ Revisado</span>';
+        statusBadge = '<span class="status-pill pill-reviewed">✅ Revisado</span>';
       } else {
         statusBadge = '<span class="status-pill pill-pending">🔴 Pendiente</span>';
       }
