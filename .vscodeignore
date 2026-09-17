@@ -15,5 +15,4 @@ package-lock.json
 .git/**
 .gitignore
 
-# Documentation (keep README.md, LICENSE, and CHANGELOG.md)
-docs/**
+

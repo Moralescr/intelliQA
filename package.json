@@ -5,6 +5,11 @@
   "version": "1.0.0",
   "publisher": "moralescrDev",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moralescrDev/intelliQA"
+  },
+  "homepage": "https://github.com/moralescrDev/intelliQA#readme",
   "engines": {
     "vscode": "^1.90.0"
   },
