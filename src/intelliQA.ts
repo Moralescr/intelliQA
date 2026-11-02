@@ -14,6 +14,7 @@ import { ctlOptAzRule } from './rules/ctlOptAz';
 import { fileUsageRule } from './rules/fileUsage';
 import { fileOpenCloseRule } from './rules/fileOpenClose';
 import { unusedDefinitionsRule } from './rules/unusedDefinitions';
+import { unusedSubfieldsRule } from './rules/unusedSubfields';
 import { selectAsteriskRule } from './rules/selectAsterisk';
 import { bifAssignmentRule } from './rules/bifAssignment';
 import { unusedSubroutinesRule } from './rules/unusedSubroutines';
@@ -45,6 +46,7 @@ export const DEFAULT_RULES: Rule[] = [
   fileUsageRule,
   fileOpenCloseRule,
   unusedDefinitionsRule,
+  unusedSubfieldsRule,
   selectAsteriskRule,
   bifAssignmentRule,
   unusedSubroutinesRule,
@@ -341,8 +343,20 @@ export class IntelliQA {
       }
     }
 
+    // TAG-001 optimization: check if the BASELINE (original document at session start)
+    // had any CL tags. If it didn't, the file is new/has no change control history,
+    // and TAG-001 should not be enforced — even if the user adds CL00 during this session.
+    const baselineLines = this.originalDocumentLines.get(uri.toString());
+    const baselineHasClTags = baselineLines
+      ? baselineLines.some(l => /\bCL\d{2,3}\b/i.test(l))
+      : false;
+
     for (const rule of documentRules) {
       if (rule.checkDocument) {
+        // Skip TAG-001 for documents whose baseline had no CL tags
+        if (rule.name === 'TAG-001' && !baselineHasClTags) {
+          continue;
+        }
         results.push(...rule.checkDocument(linesMetadata, this.config, filename, cachedStatements, activeFilterForDoc, modifiedLinesForDoc));
       }
     }

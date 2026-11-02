@@ -261,6 +261,17 @@
           "default": "information",
           "description": "Severidad para variables, constantes o prototipos definidos que no se utilizan"
         },
+        "intelliQA.severity.unusedSubfields": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "information",
+          "description": "Severidad para subcampos de estructuras de datos (DS) que no se utilizan"
+        },
         "intelliQA.severity.selectAsterisk": {
           "type": "string",
           "enum": [
@@ -491,6 +502,11 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar que los variables, constantes o prototipos definidos se usen en el programa"
+        },
+        "intelliQA.rules.unusedSubfields": {
+          "type": "boolean",
+          "default": true,
+          "description": "Verificar que los subcampos de las estructuras de datos (DS) se usen en el programa"
         },
         "intelliQA.rules.selectAsterisk": {
           "type": "boolean",

@@ -14,6 +14,7 @@ const RULES = [
   { id: 'fileUsage', label: 'Uso de archivos (USAGE)' },
   { id: 'fileOpenClose', label: 'USROPN requiere OPEN y CLOSE explícitos' },
   { id: 'unusedDefinitions', label: 'Definiciones sin usar' },
+  { id: 'unusedSubfields', label: 'Subcampos de DS sin usar' },
   { id: 'selectAsterisk', label: 'Uso de SELECT *' },
   { id: 'bifAssignment', label: 'Asignación de %FOUND/%EOF/%EQUAL' },
   { id: 'unusedSubroutines', label: 'Subrutinas sin usar' },
@@ -28,7 +29,8 @@ const RULES = [
   { id: 'arithmeticOverflow', label: 'Desbordamiento en operaciones aritméticas (+, -, *, /, **)' },
   { id: 'sqlMaxJoins', label: 'Límite de JOINs en sentencias SQL' },
   { id: 'avoidDynamicSql', label: 'Evitar SQL dinámico (PREPARE / EXECUTE IMMEDIATE)' },
-  { id: 'sqlSetOptionDatfmt', label: 'Definir SET OPTION DATFMT = *ISO en SQLRPGLE con fechas' }
+  { id: 'sqlSetOptionDatfmt', label: 'Definir SET OPTION DATFMT = *ISO en SQLRPGLE con fechas' },
+  { id: 'requireChangeTag', label: 'Etiqueta de cambio (CLxx / Proyecto) en líneas modificadas' }
 ];
 
 export async function showSettingsUI(context: vscode.ExtensionContext) {

@@ -1,16 +1,13 @@
 import * as vscode from 'vscode';
-import { LintResult, Rule, LineMetadata } from '../types';
+import { LintResult, Rule, LineMetadata, Statement } from '../types';
 import { getSeverity } from '../helpers';
-
-function escapeRegExp(string: string) {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+import { parseDataStructures, DsInfo, identRegex, escapeRegExp } from '../dsParser';
 
 export const unusedDefinitionsRule: Rule = {
   name: 'DEF-001',
   configKey: 'rules.unusedDefinitions',
   fileScope: true,
-  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = '', cachedStatements?: Statement[]): LintResult[] {
     const results: LintResult[] = [];
     if (filename.toLowerCase().endsWith('.txt')) {
       return results;
@@ -53,13 +50,37 @@ export const unusedDefinitionsRule: Rule = {
 
     if (definitions.size === 0) return results;
 
+    // Data structures: subfields, QUALIFIED and external information
+    const dsMap = new Map<string, DsInfo>();
+    if ([...definitions.values()].some(d => d.type === 'DS')) {
+      for (const ds of parseDataStructures(lines, cachedStatements)) {
+        if (ds.upperName && !dsMap.has(ds.upperName)) {
+          dsMap.set(ds.upperName, ds);
+        }
+      }
+    }
+
     // Pre-compile regex for each definition (once, not per-line)
-    const defRegexMap = new Map<string, { usage: RegExp, decl: RegExp }>();
+    const defRegexMap = new Map<string, { usage: RegExp, decl: RegExp, subfields: RegExp[], ds?: DsInfo }>();
     for (const [name, info] of definitions) {
       const escapedName = escapeRegExp(name);
+      const ds = info.type === 'DS' ? dsMap.get(name) : undefined;
+
+      // External DS (EXTNAME / LIKEREC / EXT): subfields come from the file, always treated as used
+      if (ds?.isExternal) {
+        info.isUsed = true;
+      }
+
+      // Non-qualified DS: subfields are referenced directly by name
+      const subfields = ds && !ds.isQualified
+        ? ds.subfields.map(sf => identRegex(sf.upperName))
+        : [];
+
       defRegexMap.set(name, {
-        usage: new RegExp(`(?:^|[^a-zA-Z0-9_@#$])${escapedName}(?:[^a-zA-Z0-9_@#$]|$)`),
-        decl: new RegExp(`DCL-${info.type}\\s+${escapedName}`)
+        usage: identRegex(name),
+        decl: new RegExp(`DCL-${info.type}\\s+${escapedName}`),
+        subfields,
+        ds
       });
     }
 
@@ -73,7 +94,18 @@ export const unusedDefinitionsRule: Rule = {
       for (const [name, info] of definitions) {
         if (info.isUsed) continue;
 
-        const { usage: regex, decl: declRegex } = defRegexMap.get(name)!;
+        const { usage: regex, decl: declRegex, subfields, ds } = defRegexMap.get(name)!;
+
+        if (ds) {
+          // Lines of the DS's own declaration block do not count as usage of the DS
+          if (line.index >= ds.startLine && line.index <= ds.endLine) {
+            continue;
+          }
+          if (regex.test(upperText) || subfields.some(sf => sf.test(upperText))) {
+            info.isUsed = true;
+          }
+          continue;
+        }
 
         if (line.index === info.line) {
           // Replace the declaration part with spaces to only match other usages in the same line

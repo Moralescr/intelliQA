@@ -6,7 +6,7 @@ import { getSeverity } from '../helpers';
 const REQUIRED_PARAMS: { key: string; pattern: RegExp; label: string }[] = [
   { key: 'dftactgrp', pattern: /dftactgrp\s*\(\s*\*no\s*\)/i, label: 'DFTACTGRP(*NO)' },
   { key: 'alwnull', pattern: /alwnull\s*\(\s*\*usrctl\s*\)/i, label: 'ALWNULL(*USRCTL)' },
-  { key: 'nodebugio', pattern: /option\s*\([^)]*\*nodebugio[^)]*\)/i, label: 'OPTION(*NODEBUGIO:*SRCSTMT)' },
+  { key: 'srcstmt', pattern: /option\s*\(\s*\*srcstmt\s*\)/i, label: 'OPTION(*SRCSTMT)' },
   { key: 'datfmt', pattern: /datfmt\s*\(\s*\*iso\s*\)/i, label: 'DATFMT(*ISO)' },
   { key: 'actgrp', pattern: /actgrp\s*\(\s*\*(caller|new)\s*\)/i, label: 'ACTGRP(*CALLER) o ACTGRP(*NEW)' },
   { key: 'copyright', pattern: /copyright\s*\(\s*'(?:EVERYCARD|PAYTESTER|AZ7|RECONPRIME|CRYPTGRID)\s*-\s*Copyright\s+CLAI\s+Payments\s+Technologies\.\(C\)\s+Since\s+1993\.'\s*\)/i, label: "COPYRIGHT (Revisar formato)" },

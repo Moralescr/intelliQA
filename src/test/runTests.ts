@@ -12,6 +12,7 @@ import { sqlInjectionRule } from '../rules/sqlInjection';
 import { selectAsteriskRule } from '../rules/selectAsterisk';
 import { bifAssignmentRule } from '../rules/bifAssignment';
 import { unusedDefinitionsRule } from '../rules/unusedDefinitions';
+import { unusedSubfieldsRule } from '../rules/unusedSubfields';
 import { unusedSubroutinesRule } from '../rules/unusedSubroutines';
 import { deprecatedOpcodesRule } from '../rules/deprecatedOpcodes';
 import { noKdsRule } from '../rules/noKds';
@@ -212,6 +213,14 @@ function testRequireInz() {
     const lines = createLineMetadata(code);
     const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Should pass when variable definition has DIM keyword');
+  }
+
+  // Test Case 14: DCL-S declaration with VARCHAR -> should pass (no INZ required)
+  {
+    const code = `dcl-s wVar varchar(50);`;
+    const lines = createLineMetadata(code);
+    const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Should pass when variable definition is VARCHAR without INZ');
   }
 }
 
@@ -561,7 +570,7 @@ function testCtlOptAz() {
       CTL-OPT
         dftactgrp(*no)
         alwnull(*usrctl)
-        option(*nodebugio)
+        option(*srcstmt)
         datfmt(*iso)
         actgrp(*caller)
         copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
@@ -577,7 +586,7 @@ function testCtlOptAz() {
       CTL-OPT
         dftactgrp(*no)
         alwnull(*usrctl)
-        option(*nodebugio)
+        option(*srcstmt)
         datfmt(*iso)
         actgrp(*caller);
     `;
@@ -593,7 +602,7 @@ function testCtlOptAz() {
       CTL-OPT
         dftactgrp(*no)
         alwnull(*usrctl)
-        option(*nodebugio)
+        option(*srcstmt)
         actgrp(*caller)
         copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
     `;
@@ -609,7 +618,7 @@ function testCtlOptAz() {
       CTL-OPT
         dftactgrp(*no)
         alwnull(*usrctl)
-        option(*nodebugio)
+        option(*srcstmt)
         actgrp(*caller)
         copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
     `;
@@ -624,7 +633,7 @@ function testCtlOptAz() {
       CTL-OPT
         dftactgrp(*no)
         alwnull(*usrctl)
-        option(*nodebugio)
+        option(*srcstmt)
         actgrp(*new)
         copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
     `;
@@ -638,7 +647,7 @@ function testCtlOptAz() {
     const code = `
       CTL-OPT
         alwnull(*usrctl)
-        option(*nodebugio)
+        option(*srcstmt)
         copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
     `;
     const lines = createLineMetadata(code, 'AM2600.rpgle');
@@ -652,13 +661,61 @@ function testCtlOptAz() {
       CTL-OPT
         dftactgrp(*no)
         alwnull(*usrctl)
-        option(*nodebugio)
+        option(*srcstmt)
         copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
     `;
     const lines = createLineMetadata(code, 'test.rpgle');
     const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 1, 'Should fail when activation group is missing');
     assert.ok(results[0].message.includes('ACTGRP'), 'Error should mention missing ACTGRP');
+  }
+
+  // Test Case 10: CTL-OPT with option(*nodebugio) instead of option(*srcstmt) -> should fail
+  {
+    const code = `
+      CTL-OPT
+        dftactgrp(*no)
+        alwnull(*usrctl)
+        option(*nodebugio)
+        actgrp(*caller)
+        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when option(*srcstmt) is missing');
+    assert.ok(results[0].message.includes('OPTION(*SRCSTMT)'), 'Error should mention missing OPTION(*SRCSTMT)');
+  }
+
+  // Test Case 11: CTL-OPT with option(*srcstmt:*nodebugio) -> should fail (only exact OPTION(*SRCSTMT) allowed)
+  {
+    const code = `
+      CTL-OPT
+        dftactgrp(*no)
+        alwnull(*usrctl)
+        option(*srcstmt:*nodebugio)
+        actgrp(*caller)
+        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when extra options like *nodebugio are added to option()');
+    assert.ok(results[0].message.includes('OPTION(*SRCSTMT)'), 'Error should mention OPTION(*SRCSTMT)');
+  }
+
+  // Test Case 12: CTL-OPT with any other extra value in option(*srcstmt:*nounref) -> should fail
+  {
+    const code = `
+      CTL-OPT
+        dftactgrp(*no)
+        alwnull(*usrctl)
+        option(*srcstmt:*nounref)
+        actgrp(*caller)
+        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail when any extra option is present in option()');
+    assert.ok(results[0].message.includes('OPTION(*SRCSTMT)'), 'Error should mention OPTION(*SRCSTMT)');
   }
 }
 
@@ -996,6 +1053,163 @@ function testUnusedDefinitions() {
     const results = unusedDefinitionsRule.checkDocument!(lines, config, 'mySource.TXT');
     assert.strictEqual(results.length, 0, 'Should pass and ignore unused definitions for .TXT files');
   }
+
+  // Test Case 5: Non-qualified DS with used subfield -> should pass (DS counts as used)
+  {
+    const code = `
+      dcl-ds dsCliente;
+        idCliente  packed(9:0);
+        nomCliente char(50);
+      end-ds;
+      idCliente = 100;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedDefinitionsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Non-qualified DS should pass when a subfield is used');
+  }
+
+  // Test Case 6: Non-qualified DS where neither DS nor any subfield is used -> should fail
+  {
+    const code = `
+      dcl-ds dsCliente;
+        idCliente  packed(9:0);
+        nomCliente char(50);
+      end-ds;
+      x = 10;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedDefinitionsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Non-qualified DS should fail when neither DS nor subfields are used');
+    assert.strictEqual(results[0].rule, 'DEF-001');
+  }
+
+  // Test Case 7: Qualified DS accessed with ds.subfield -> should pass
+  {
+    const code = `
+      dcl-ds dsCliente qualified;
+        idCliente  packed(9:0);
+        nomCliente char(50);
+      end-ds;
+      dsCliente.idCliente = 100;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedDefinitionsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Qualified DS should pass when accessed as ds.subfield');
+  }
+
+  // Test Case 8: External DS (EXTNAME) -> should pass (always treated as used)
+  {
+    const code = `
+      dcl-ds dsExt extname('CLIENTES') end-ds;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedDefinitionsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'External DS (EXTNAME) should pass');
+  }
+
+  // Test Case 9: Variable referenced in DS subfield LIKE(...) -> should count as used
+  {
+    const code = `
+      dcl-s refVar char(10);
+      dcl-ds myDs;
+        campo1 like(refVar);
+      end-ds;
+      campo1 = 'A';
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedDefinitionsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Variable referenced in LIKE within DS should count as used');
+  }
+}
+
+function testUnusedSubfields() {
+  console.log('  Running unusedSubfields (DEF-002) tests...');
+  const config = createMockConfig();
+
+  // Test Case 1: Non-qualified DS with an unused subfield -> should report DEF-002 on that subfield
+  {
+    const code = `
+      dcl-ds dsCliente;
+        idCliente  packed(9:0);
+        nomCliente char(50);
+      end-ds;
+      idCliente = 10;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedSubfieldsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should report 1 unused subfield (nomCliente)');
+    assert.strictEqual(results[0].rule, 'DEF-002');
+    assert.ok(results[0].message.includes('nomCliente'), 'Message should name nomCliente');
+  }
+
+  // Test Case 2: Qualified DS with an unused subfield -> should report DEF-002 on that subfield
+  {
+    const code = `
+      dcl-ds dsCliente qualified;
+        idCliente  packed(9:0);
+        nomCliente char(50);
+      end-ds;
+      dsCliente.idCliente = 10;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedSubfieldsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should report 1 unused subfield (nomCliente) on qualified DS');
+    assert.strictEqual(results[0].rule, 'DEF-002');
+  }
+
+  // Test Case 3: DS used as a whole (e.g. CLEAR dsCliente;) -> should not flag any subfield
+  {
+    const code = `
+      dcl-ds dsCliente qualified;
+        idCliente  packed(9:0);
+        nomCliente char(50);
+      end-ds;
+      clear dsCliente;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedSubfieldsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'DS used as a whole should not report unused subfields');
+  }
+
+  // Test Case 4: DS not used at all -> should not report subfields (DEF-001 reports the DS)
+  {
+    const code = `
+      dcl-ds dsCliente qualified;
+        idCliente  packed(9:0);
+        nomCliente char(50);
+      end-ds;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedSubfieldsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Unused DS should not duplicate errors on subfields');
+  }
+
+  // Test Case 5: External DS (EXTNAME) -> should pass
+  {
+    const code = `
+      dcl-ds dsExt extname('CLIENTES') end-ds;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedSubfieldsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'External DS should not report subfields');
+  }
+
+  // Test Case 6: Subfield used as target in OVERLAY -> should not be flagged as unused
+  {
+    const code = `
+      dcl-ds dsBuf;
+        baseField   char(20);
+        subPart1    char(10) overlay(baseField);
+        subPart2    char(10) overlay(baseField: 11);
+      end-ds;
+      subPart1 = 'TEST';
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedSubfieldsRule.checkDocument!(lines, config, 'test.rpgle');
+    // baseField is target of OVERLAY, subPart1 is used, subPart2 is unused
+    assert.strictEqual(results.length, 1, 'Should only report subPart2, not baseField');
+    assert.ok(results[0].message.includes('subPart2'));
+  }
 }
 
 function testUnusedSubroutines() {
@@ -1193,41 +1407,41 @@ function testCopyrightComment() {
   console.log('  Running copyrightComment (CPY-002) tests...');
   const config = createMockConfig();
 
-  // Test Case 1: Valid copyright comment with any year -> should pass (with various comment prefixes)
+  // Test Case 1: Valid copyright comment with year 1993 -> should pass (with various comment prefixes)
   {
     // 1a. Double slash prefix
     const codeDoubleSlash = `
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.
     `;
-    const results1 = copyrightCommentRule.checkDocument!(createLineMetadata(codeDoubleSlash), config, 'test.rpgle');
+    const results1 = copyrightCommentRule.checkDocument!(createLineMetadata(codeDoubleSlash), config, 'test.clle');
     assert.strictEqual(results1.length, 0, 'Should pass with // prefix');
 
     // 1b. Asterisk prefix
     const codeAsterisk = `
       * AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.
     `;
-    const results2 = copyrightCommentRule.checkDocument!(createLineMetadata(codeAsterisk), config, 'test.rpgle');
+    const results2 = copyrightCommentRule.checkDocument!(createLineMetadata(codeAsterisk), config, 'test.clle');
     assert.strictEqual(results2.length, 0, 'Should pass with * prefix');
 
     // 1c. Block comment prefix
     const codeBlockComment = `
-      /* AZ7 - Copyright CLAI Payments Technologies.(C) since 2024.*/
+      /* AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.*/
     `;
-    const results3 = copyrightCommentRule.checkDocument!(createLineMetadata(codeBlockComment), config, 'test.rpgle');
+    const results3 = copyrightCommentRule.checkDocument!(createLineMetadata(codeBlockComment), config, 'test.clle');
     assert.strictEqual(results3.length, 0, 'Should pass with /* prefix');
 
     // 1d. Line number + Asterisk prefix
     const codeLineNoAsterisk = `
-000100* AZ7 - Copyright CLAI Payments Technologies.(C) since 2000.
+000100* AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.
     `;
-    const results4 = copyrightCommentRule.checkDocument!(createLineMetadata(codeLineNoAsterisk), config, 'test.rpgle');
+    const results4 = copyrightCommentRule.checkDocument!(createLineMetadata(codeLineNoAsterisk), config, 'test.clle');
     assert.strictEqual(results4.length, 0, 'Should pass with line numbers and * prefix');
 
     // 1e. Arbitrary characters on the left (e.g. **, // **, etc.)
     const codeArbitraryLeft = `
-      // ** AZ7 - Copyright CLAI Payments Technologies.(C) since 2015.
+      // ** AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.
     `;
-    const results5 = copyrightCommentRule.checkDocument!(createLineMetadata(codeArbitraryLeft), config, 'test.rpgle');
+    const results5 = copyrightCommentRule.checkDocument!(createLineMetadata(codeArbitraryLeft), config, 'test.clle');
     assert.strictEqual(results5.length, 0, 'Should pass with arbitrary prefix characters like **');
   }
 
@@ -1237,7 +1451,7 @@ function testCopyrightComment() {
       // DCL-S myVar CHAR(10);
     `;
     const lines = createLineMetadata(code);
-    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
+    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.clle');
     assert.strictEqual(results.length, 1, 'Should fail when copyright comment is missing');
     assert.strictEqual(results[0].rule, 'CPY-002');
     assert.ok(results[0].message.includes('El programa debe incluir un bloque de comentarios de copyright'), 'Should explain missing copyright');
@@ -1246,10 +1460,10 @@ function testCopyrightComment() {
   // Test Case 3: Invalid product name -> should fail
   {
     const code = `
-      // UNKNOWNPROD - Copyright CLAI Payments Technologies.(C) since 2020.
+      // UNKNOWNPROD - Copyright CLAI Payments Technologies.(C) since 1993.
     `;
     const lines = createLineMetadata(code);
-    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
+    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.clle');
     assert.strictEqual(results.length, 1, 'Should fail when product name is invalid');
     assert.strictEqual(results[0].rule, 'CPY-002');
     assert.ok(results[0].message.includes('producto válido'), 'Should complain about invalid product name');
@@ -1258,10 +1472,10 @@ function testCopyrightComment() {
   // Test Case 4: Incorrect company name -> should fail
   {
     const code = `
-      // AZ7 - Copyright CLAI Payments.(C) since 2020.
+      // AZ7 - Copyright CLAI Payments.(C) since 1993.
     `;
     const lines = createLineMetadata(code);
-    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
+    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.clle');
     assert.strictEqual(results.length, 1, 'Should fail when company name is CLAI Payments');
     assert.ok(results[0].message.includes('CLAI Payments Technologies'), 'Should request exact company name');
   }
@@ -1269,18 +1483,18 @@ function testCopyrightComment() {
   // Test Case 5: Another incorrect company name -> should fail
   {
     const code = `
-      // AZ7 - Copyright CLAI Ltda.(C) since 2020.
+      // AZ7 - Copyright CLAI Ltda.(C) since 1993.
     `;
     const lines = createLineMetadata(code);
-    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.rpgle');
+    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.clle');
     assert.strictEqual(results.length, 1, 'Should fail when company name is CLAI Ltda');
     assert.ok(results[0].message.includes('CLAI Payments Technologies'), 'Should request exact company name');
   }
 
-  // Test Case 6: Verify .clle, .pf, .lf, .prtf are processed
+  // Test Case 6: Verify only .clle, .txt, .prtf, .dspf, .pf, .lf are processed
   {
     const code = `
-      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since 1993.
     `;
     const lines = createLineMetadata(code);
 
@@ -1288,17 +1502,59 @@ function testCopyrightComment() {
     const resultsClle = copyrightCommentRule.checkDocument!(lines, config, 'test.clle');
     assert.strictEqual(resultsClle.length, 0, 'Should pass for valid .clle files');
 
+    // .txt should pass if valid
+    const resultsTxt = copyrightCommentRule.checkDocument!(lines, config, 'test.txt');
+    assert.strictEqual(resultsTxt.length, 0, 'Should pass for valid .txt files');
+
+    // .prtf should pass if valid
+    const resultsPrtf = copyrightCommentRule.checkDocument!(lines, config, 'test.prtf');
+    assert.strictEqual(resultsPrtf.length, 0, 'Should pass for valid .prtf files');
+
+    // .dspf should pass if valid
+    const resultsDspf = copyrightCommentRule.checkDocument!(lines, config, 'test.dspf');
+    assert.strictEqual(resultsDspf.length, 0, 'Should pass for valid .dspf files');
+
     // .pf should pass if valid
     const resultsPf = copyrightCommentRule.checkDocument!(lines, config, 'test.pf');
     assert.strictEqual(resultsPf.length, 0, 'Should pass for valid .pf files');
 
+    // .lf should pass if valid
+    const resultsLf = copyrightCommentRule.checkDocument!(lines, config, 'test.lf');
+    assert.strictEqual(resultsLf.length, 0, 'Should pass for valid .lf files');
+
     // Invalid .lf should fail
     const invalidCode = `
-      // AZ7 - Copyright CLAI incorrect company name.(C) since 2019.
+      // AZ7 - Copyright CLAI incorrect company name.(C) since 1993.
     `;
     const invalidLines = createLineMetadata(invalidCode);
-    const resultsLf = copyrightCommentRule.checkDocument!(invalidLines, config, 'test.lf');
-    assert.strictEqual(resultsLf.length, 1, 'Should fail for invalid .lf files');
+    const resultsLfInvalid = copyrightCommentRule.checkDocument!(invalidLines, config, 'test.lf');
+    assert.strictEqual(resultsLfInvalid.length, 1, 'Should fail for invalid .lf files');
+  }
+
+  // Test Case 7: Year other than 1993 -> should fail
+  {
+    const code = `
+      // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+    `;
+    const lines = createLineMetadata(code);
+    const results = copyrightCommentRule.checkDocument!(lines, config, 'test.clle');
+    assert.strictEqual(results.length, 1, 'Should fail when year is not 1993');
+    assert.strictEqual(results[0].rule, 'CPY-002');
+    assert.ok(results[0].message.includes('1993'), 'Should mention that the year must be 1993');
+  }
+
+  // Test Case 8: Non-target extensions (e.g. .rpgle, .sqlrpgle) -> should be skipped (0 errors)
+  {
+    const codeWithoutCopyright = `
+      ctl-opt dftactgrp(*no);
+      dcl-s myVar char(10);
+    `;
+    const lines = createLineMetadata(codeWithoutCopyright);
+    const resultsRpgle = copyrightCommentRule.checkDocument!(lines, config, 'MYPGM.rpgle');
+    assert.strictEqual(resultsRpgle.length, 0, 'Should skip .rpgle files');
+
+    const resultsSqlrpgle = copyrightCommentRule.checkDocument!(lines, config, 'MYPGM.sqlrpgle');
+    assert.strictEqual(resultsSqlrpgle.length, 0, 'Should skip .sqlrpgle files');
   }
 }
 
@@ -1448,17 +1704,17 @@ function testBlankLiteral() {
   const r3 = blankLiteralRule.checkDocument!(lines3, config);
   assert.strictEqual(r3.length, 0, 'VAR-002 T3: CHAR with INZ(*BLANKS) should pass');
 
-  // Test 4: VARCHAR variable with INZ('') -> SHOULD FLAG
+  // Test 4: VARCHAR variable with INZ('') -> SHOULD PASS
   const code4 = `dcl-s wNombre varchar(50) inz('');`;
   const lines4 = createLineMetadata(code4);
   const r4 = blankLiteralRule.checkDocument!(lines4, config);
-  assert.strictEqual(r4.length, 1, 'VAR-002 T4: VARCHAR with INZ(\'\') should flag');
+  assert.strictEqual(r4.length, 0, 'VAR-002 T4: VARCHAR with INZ(\'\') should pass');
 
-  // Test 5: VARCHAR variable with INZ(' ') -> SHOULD FLAG
+  // Test 5: VARCHAR variable with INZ(' ') -> SHOULD PASS
   const code5 = `dcl-s wNombre varchar(50) inz(' ');`;
   const lines5 = createLineMetadata(code5);
   const r5 = blankLiteralRule.checkDocument!(lines5, config);
-  assert.strictEqual(r5.length, 1, 'VAR-002 T5: VARCHAR with INZ(\' \') should flag');
+  assert.strictEqual(r5.length, 0, 'VAR-002 T5: VARCHAR with INZ(\' \') should pass');
 
   // Test 6: CHAR assignment wVar = '' -> SHOULD FLAG
   const code6 = `dcl-s wNom char(10) inz(*blanks);
@@ -1467,12 +1723,12 @@ wNom = '';`;
   const r6 = blankLiteralRule.checkDocument!(lines6, config);
   assert.strictEqual(r6.length, 1, 'VAR-002 T6: CHAR assignment = \'\' should flag');
 
-  // Test 7: VARCHAR assignment wVar = '' -> SHOULD FLAG
+  // Test 7: VARCHAR assignment wVar = '' -> SHOULD PASS
   const code7 = `dcl-s wNom varchar(10) inz(*blanks);
 wNom = '';`;
   const lines7 = createLineMetadata(code7);
   const r7 = blankLiteralRule.checkDocument!(lines7, config);
-  assert.strictEqual(r7.length, 1, 'VAR-002 T7: VARCHAR assignment = \'\' should flag');
+  assert.strictEqual(r7.length, 0, 'VAR-002 T7: VARCHAR assignment = \'\' should pass');
 
   // Test 8: VARCHAR assignment wVar = *blanks -> SHOULD PASS
   const code8 = `dcl-s wNom varchar(10) inz(*blanks);
@@ -1480,6 +1736,20 @@ wNom = *blanks;`;
   const lines8 = createLineMetadata(code8);
   const r8 = blankLiteralRule.checkDocument!(lines8, config);
   assert.strictEqual(r8.length, 0, 'VAR-002 T8: VARCHAR assignment = *blanks should pass');
+
+  // Test 9: VARCHAR with clear wVar; -> SHOULD PASS
+  const code9 = `dcl-s wNom varchar(10) inz(*blanks);
+clear wNom;`;
+  const lines9 = createLineMetadata(code9);
+  const r9 = blankLiteralRule.checkDocument!(lines9, config);
+  assert.strictEqual(r9.length, 0, 'VAR-002 T9: VARCHAR clear should pass');
+
+  // Test 10: STRING assignment wStr = '' -> SHOULD FLAG
+  const code10 = `dcl-s wStr string inz(*blanks);
+wStr = '';`;
+  const lines10 = createLineMetadata(code10);
+  const r10 = blankLiteralRule.checkDocument!(lines10, config);
+  assert.strictEqual(r10.length, 1, 'VAR-002 T10: STRING assignment = \'\' should flag');
 }
 
 function testRequireSelectOther() {
@@ -2422,7 +2692,7 @@ function testProjectFilter() {
       // CL01  Juan Perez    15-MAR-2021    Q350   //
       // CL02  Adrian M.     27-FEB-2023    Q868   //
       **FREE
-      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
       
       // Untagged old error (VAR-002 blank literal)
       oldVar = '';
@@ -2574,11 +2844,14 @@ function testProjectFilter() {
     const sourceCode = `
       // CL03  Adrian M.   27-FEB-2023    Q868   //
       **FREE
-      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
       
       CL03       x = 1;
                  y = 2;
     `;
+
+    // Set baseline to simulate an existing file with CL tags
+    linter.setOriginalLines(mockUri, sourceCode.split('\n'));
 
     // Track line index 6 ('y = 2;') as modified in session
     linter.trackModifiedLine(mockUri, 6);
@@ -2603,11 +2876,14 @@ function testProjectFilter() {
       // CL02  Maria Lopez         15-MAR-2023    Q002   //
       // CL03  Adrian Morales      27-FEB-2026    Q868   //
       **FREE
-      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
       
       CL02       x = 1;
                  y = 2;
     `;
+
+    // Set baseline to simulate an existing file with CL tags
+    linter.setOriginalLines(mockUri, sourceCode.split('\n'));
 
     // Line 7 ('CL02 x = 1;') has a tag -> should NOT be flagged in auto mode
     // Line 8 ('y = 2;') has NO tag -> SHOULD be flagged in auto mode
@@ -2633,7 +2909,7 @@ function testProjectFilter() {
       // CL02  Maria Lopez     15-MAR-2023    Q002 //
       // CL03  Adrian Morales  27-FEB-2026    Q868 //
       **FREE
-      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
       
       // Old violations from CL01 and CL02
       CL01       *in50 = '0';
@@ -2808,7 +3084,7 @@ function testProjectFilter() {
       // CL00  Initial setup       10-ENE-2023    Q000   //
       // CL01  Maria Lopez         15-MAR-2023    Q002   //
       **FREE
-      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
       
       // Line with error without tag (VAR-002) -> Belongs to CL00
       oldVar = '';
@@ -3211,6 +3487,105 @@ function testRequireChangeTag() {
     assert.strictEqual(results[0].rule, 'TAG-001');
     assert.ok(results[0].message.includes('CL03'));
   }
+  // Test Case 6: TAG-001 should NOT fire on new files without CL tags in baseline
+  // (IntelliQA engine-level test — baseline has no CLxx)
+  {
+    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
+    const linter = new IntelliQA(mockCollection);
+    const testUri = { toString: () => 'new_program.rpgle', scheme: 'file', fsPath: 'new_program.rpgle' } as any;
+
+    // Baseline: empty file (new file)
+    linter.setOriginalLines(testUri, ['']);
+
+    // User writes code
+    const currentDoc = [
+      '**FREE',
+      'ctl-opt dftactgrp(*no);',
+      'dcl-s myVar char(10);'
+    ];
+    const results = linter.analyzeTextContent(testUri, currentDoc.join('\n'));
+    const tagErrors = results.filter(r => r.rule === 'TAG-001');
+    assert.strictEqual(tagErrors.length, 0, 'TAG-001 should NOT fire on new files without CL tags in baseline');
+  }
+
+  // Test Case 7: TAG-001 should NOT fire when user writes CL00 header + code in new file
+  // (baseline was empty, user adds CL00 during session)
+  {
+    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
+    const linter = new IntelliQA(mockCollection);
+    const testUri = { toString: () => 'new_with_cl00.rpgle', scheme: 'file', fsPath: 'new_with_cl00.rpgle' } as any;
+
+    // Baseline: empty file (no CL tags existed when file was first opened)
+    linter.setOriginalLines(testUri, ['']);
+
+    // User writes CL00 header + code below
+    const currentDoc = [
+      '// CL00  Creacion inicial    22-SEP-2026    Q999',
+      '**FREE',
+      'ctl-opt dftactgrp(*no);',
+      'dcl-s myVar char(10);',
+      'myVar = \'HELLO\';'
+    ];
+    const results = linter.analyzeTextContent(testUri, currentDoc.join('\n'));
+    const tagErrors = results.filter(r => r.rule === 'TAG-001');
+    assert.strictEqual(tagErrors.length, 0, 'TAG-001 should NOT fire when CL00 is written in a new file — all code is part of the initial creation');
+  }
+
+  // Test Case 8: TAG-001 SHOULD fire on existing files with CL tags in baseline
+  {
+    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
+    const linter = new IntelliQA(mockCollection);
+    const testUri = { toString: () => 'existing_program.rpgle', scheme: 'file', fsPath: 'existing_program.rpgle' } as any;
+
+    // Baseline: existing file WITH CL tags
+    const baselineDoc = [
+      '// CL00  Creacion    10-ENE-2023   Q001',
+      '**FREE',
+      'ctl-opt dftactgrp(*no);',
+      'dcl-s myVar char(10);'
+    ];
+    linter.setOriginalLines(testUri, baselineDoc);
+
+    // User adds new untagged line
+    const currentDoc = [
+      '// CL00  Creacion    10-ENE-2023   Q001',
+      '**FREE',
+      'ctl-opt dftactgrp(*no);',
+      'dcl-s myVar char(10);',
+      'myVar = \'HELLO\';'  // new line without CLxx
+    ];
+    const results = linter.analyzeTextContent(testUri, currentDoc.join('\n'));
+    const tagErrors = results.filter(r => r.rule === 'TAG-001');
+    assert.strictEqual(tagErrors.length, 1, 'TAG-001 SHOULD fire on existing files with CL tags in baseline');
+    assert.strictEqual(tagErrors[0].line, 4);
+  }
+
+  // Test Case 9: TAG-001 should NOT fire when modified line has CLxx on existing file
+  {
+    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
+    const linter = new IntelliQA(mockCollection);
+    const testUri = { toString: () => 'existing_tagged.rpgle', scheme: 'file', fsPath: 'existing_tagged.rpgle' } as any;
+
+    const baselineDoc = [
+      '// CL00  Creacion    10-ENE-2023   Q001',
+      '**FREE',
+      'ctl-opt dftactgrp(*no);',
+      'dcl-s myVar char(10);'
+    ];
+    linter.setOriginalLines(testUri, baselineDoc);
+
+    // User adds new line WITH proper CL tag
+    const currentDoc = [
+      '// CL00  Creacion    10-ENE-2023   Q001',
+      '**FREE',
+      'ctl-opt dftactgrp(*no);',
+      'dcl-s myVar char(10);',
+      'CL01   myVar = \'HELLO\';'
+    ];
+    const results = linter.analyzeTextContent(testUri, currentDoc.join('\n'));
+    const tagErrors = results.filter(r => r.rule === 'TAG-001');
+    assert.strictEqual(tagErrors.length, 0, 'TAG-001 should NOT fire when modified line has CLxx tag');
+  }
 
   console.log('    \x1b[32m✔ All requireChangeTag tests passed\x1b[0m');
 }
@@ -3230,6 +3605,7 @@ async function runAllTests() {
     testSelectAsterisk();
     testBifAssignment();
     testUnusedDefinitions();
+    testUnusedSubfields();
     testUnusedSubroutines();
     testUnusedProcedures();
     testDeprecatedOpcodes();

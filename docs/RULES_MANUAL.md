@@ -2,7 +2,7 @@
 
 **IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)** y **CLLE** en sistemas **IBM i**. 
 
-Este manual describe en detalle las **27 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
+Este manual describe en detalle las **28 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
 
 ---
 
@@ -22,6 +22,7 @@ Este manual describe en detalle las **27 reglas** implementadas en la extensión
 | [**FIL-001**](#fil-001---validación-de-uso-de-archivos) | `fileUsage` | Advertencia | Comprueba privilegios y uso de archivos (`USAGE`) para evitar privilegios no usados. |
 | [**FIL-002**](#fil-002---archivos-con-usropn-requieren-open-y-close-explícitos) | `fileOpenClose` | Advertencia | Valida que archivos declarados con `USROPN` tengan `OPEN` y `CLOSE` explícitos. |
 | [**DEF-001**](#def-001---definiciones-sin-usar) | `unusedDefinitions` | Información | Detecta variables, constantes o prototipos declarados que no se utilizan. |
+| [**DEF-002**](#def-002---subcampos-de-estructuras-de-datos-sin-usar) | `unusedSubfields` | Información | Detecta subcampos de estructuras de datos (DS) declarados que nunca son utilizados. |
 | [**SUB-001**](#sub-001---subrutinas-sin-usar) | `unusedSubroutines` | Información | Detecta subrutinas (`BEGSR`) definidas que nunca son invocadas con `EXSR`. |
 | [**PRC-001**](#prc-001---procedimientos-sin-usar) | `unusedProcedures` | Información | Detecta procedimientos (`DCL-PROC`) definidos que nunca son invocados. |
 | [**OPC-001**](#opc-001---código-u-opcodes-obsoletos) | `deprecatedOpcodes` | Información | Identifica opcodes obsoletos y terminología antigua (incluso en comentarios). |
@@ -66,7 +67,7 @@ Este manual describe en detalle las **27 reglas** implementadas en la extensión
 * **Descripción:** Aplica a archivos RPG (excluyendo archivos `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf` y `.txt`). Valida que exista un bloque de directivas de control (`CTL-OPT`) y que contenga obligatoriamente los siguientes parámetros corporativos:
   1. `DFTACTGRP(*NO)` - Desactiva el grupo de activación por defecto (Nota: Esta validación se omite automáticamente para módulos/programas que inician con `AM`, como `AM2600`).
   2. `ALWNULL(*USRCTL)` - Permite el control de nulos por parte del usuario.
-  3. `OPTION(*NODEBUGIO:*SRCSTMT)` - Mejora el soporte de depuración.
+  3. `OPTION(*SRCSTMT)` - Genera números de sentencia usando el número de línea fuente para depuración (debe especificarse estrictamente con este valor por defecto, sin opciones adicionales).
   4. `DATFMT(*ISO)` - Establece el formato de fecha ISO estándar.
   5. `ACTGRP(*CALLER)` o `ACTGRP(*NEW)` - Define el grupo de activación del programa (Nota: Esta validación se omite automáticamente para módulos/programas que inician con `AM`, como `AM2600`).
   6. `COPYRIGHT('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.')` - Leyenda de propiedad intelectual obligatoria (se permiten variantes para los productos: EVERYCARD, PAYTESTER, AZ7, RECONPRIME y CRYPTGRID).
@@ -78,7 +79,7 @@ Este manual describe en detalle las **27 reglas** implementadas en la extensión
 * **Ejemplo Correcto:**
   ```rpgle
   **FREE
-  ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*nodebugio:*srcstmt) 
+  ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) 
           datfmt(*iso) actgrp(*caller) 
           copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
   ```
@@ -140,18 +141,19 @@ Este manual describe en detalle las **27 reglas** implementadas en la extensión
 ### CPY-002 - Aviso de Copyright en Comentarios
 * **Nombre de configuración:** `intelliQA.rules.copyrightComment`
 * **Severidad:** Error
-* **Justificación:** Asegurar que los comentarios de copyright cumplan con los estándares corporativos legales, contengan un producto oficial válido y la razón social exacta de la compañía.
-* **Descripción:** Comprueba que en los comentarios del programa:
-  1. Exista un comentario de copyright estructurado como: `[PRODUCTO] - Copyright CLAI Payments Technologies.(C) since [AÑO].`
+* **Justificación:** Asegurar que los comentarios de copyright cumplan con los estándares corporativos legales, contengan un producto oficial válido, la razón social exacta de la compañía y el año histórico de fundación corporativa (1993).
+* **Descripción:** Aplica exclusivamente a programas y archivos fuente de tipo `.clle`, `.txt`, `.prtf`, `.dspf`, `.pf` y `.lf` (en los programas RPG el copyright se valida en las directivas de control mediante `CTL-001`). Comprueba que en los comentarios del archivo:
+  1. Exista un comentario de copyright estructurado como: `[PRODUCTO] - Copyright CLAI Payments Technologies.(C) Since 1993.`
   2. El producto sea uno de los permitidos: `EVERYCARD`, `PAYTESTER`, `AZ7`, `RECONPRIME` o `CRYPTGRID`.
   3. El nombre de la empresa sea exactamente `CLAI Payments Technologies`.
-* **Ejemplo Incorrecto (Razón social incorrecta o producto no válido):**
+  4. El año de fundación corporativa indicado sea obligatoriamente `1993`.
+* **Ejemplo Incorrecto (Año incorrecto o razón social incorrecta):**
   ```rpgle
   // AZ7 - Copyright CLAI Payments.(C) since 2019.
   ```
 * **Ejemplo Correcto:**
   ```rpgle
-  // AZ7 - Copyright CLAI Payments Technologies.(C) since 2019.
+  // AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.
   ```
 
 ---
@@ -288,10 +290,60 @@ Este manual describe en detalle las **27 reglas** implementadas en la extensión
 * **Severidad:** Información (Info)
 * **Justificación:** Las variables y constantes declaradas que no son utilizadas aumentan el peso cognitivo al leer el código y consumen recursos de memoria sin justificación alguna.
 * **Descripción:** Escanea todas las declaraciones de variables (`DCL-S`), constantes (`DCL-C`), prototipos (`DCL-PR`) y estructuras de datos (`DCL-DS`) y comprueba que tengan al menos una referencia útil en la lógica del código.
+* **Comportamiento en Estructuras de Datos (DS):**
+  - **DS No Calificada:** Si cualquiera de sus subcampos se utiliza en el código (ej. `idCliente = 10;`), la estructura de datos se considera **utilizada** y no se reporta.
+  - **DS Calificada (`QUALIFIED`):** Se considera utilizada si se accede a través del calificador (ej. `dsCliente.idCliente = 10;`) o si la DS completa se referencia.
+  - **DS Externa (`EXTNAME`, `LIKEREC`, `EXT`):** Dado que sus subcampos provienen de archivos externos y son de uso habitual en operaciones de E/S (`READ`, `CHAIN`, `WRITE`), se consideran automáticamente **utilizadas** para prevenir falsos positivos.
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-s variableInutil char(50) inz('Prueba');
   // Fin de programa sin referenciar "variableInutil"
+
+  dcl-ds dsInutil;
+    campo1 int(10);
+    campo2 char(20);
+  end-ds;
+  // Fin de programa sin referenciar ni "dsInutil" ni ninguno de sus subcampos
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
+  dcl-ds dsCliente;
+    idCliente  packed(9:0);
+    nomCliente char(50);
+  end-ds;
+
+  idCliente = 100; // Al usar un subcampo, DEF-001 reconoce que la DS está en uso
+  ```
+
+---
+
+### DEF-002 - Subcampos de Estructuras de Datos sin Usar
+* **Nombre de configuración:** `intelliQA.rules.unusedSubfields`
+* **Severidad:** Información (Info)
+* **Justificación:** Identificar subcampos que nunca son leídos ni asignados ayuda a limpiar estructuras de datos y entender qué información realmente procesa el módulo. Sin embargo, en RPG las estructuras de datos con frecuencia definen el *layout* o mapa de memoria (posiciones y longitudes), por lo que eliminar un subcampo sin precaución puede alterar las posiciones relativas o truncar el tamaño esperado. Por esta razón, la regla emite advertencias únicamente informativas y con validaciones conservadoras.
+* **Descripción:** Analiza los subcampos de estructuras de datos internas (`DCL-DS`) y reporta aquellos que nunca se referencian en la lógica del programa.
+* **Exclusiones y Salvaguardas:**
+  - **Uso global de la DS:** Si la estructura de datos se utiliza como un todo (por ejemplo en `CLEAR ds;`, `READ ARCHIVO ds;`, `EXEC SQL FETCH INTO :ds;`, `EVAL-CORR`, pasada como parámetro a un procedimiento o evaluada con `%SIZE(ds)`), **no se reportan subcampos**, ya que todos los subcampos se consideran implícitamente utilizados.
+  - **DS no utilizada:** Si la DS completa no se utiliza en absoluto, no se reportan sus subcampos (la regla `DEF-001` ya reporta la DS completa).
+  - **DS externas y del sistema:** Se excluyen estructuras declaradas con `EXTNAME`, `LIKEREC`, `EXT`, `PSDS`, `INFDS`, `DTAARA`, `EXPORT`, `IMPORT`, `BASED` o `TEMPLATE`.
+  - **Subcampos de soporte:** Se excluyen los subcampos que sirven como base de directivas `OVERLAY`, así como rellenos sin nombre (`*N`).
+* **Ejemplo Incorrecto:**
+  ```rpgle
+  dcl-ds dsCliente qualified;
+    idCliente  packed(9:0);
+    nomCliente char(50); // ℹ️ Subcampo "nomCliente" no se usa en el programa
+  end-ds;
+
+  dsCliente.idCliente = 100;
+  ```
+* **Ejemplo Correcto:**
+  ```rpgle
+  dcl-ds dsCliente qualified;
+    idCliente  packed(9:0);
+    nomCliente char(50);
+  end-ds;
+
+  clear dsCliente; // ✅ La DS se usa completa, por lo que no se marcan subcampos
   ```
 
 ---
@@ -385,14 +437,17 @@ Este manual describe en detalle las **27 reglas** implementadas en la extensión
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** Las variables locales o globales declaradas sin inicializar contienen basura informática o valores por defecto del sistema que pueden provocar comportamientos erráticos no deterministas y difíciles de reproducir en runtime.
 * **Descripción:** Exige que todas las declaraciones de variables independientes (`DCL-S`) cuenten con la directiva de inicialización explícita `INZ`.
-* **Excepciones:** Se excluyen del requerimiento las variables parametrizadas dentro de Prototipos (`DCL-PR` / `DCL-PI`), constantes, variables con `TEMPLATE`, `IMPORT`, `EXPORT`, `BASED()`, variables asociadas a datos de tablas en tiempo de compilación (`CTDATA`), variables declaradas con la estructura clonada `LIKE()`, o variables de tipo puntero (`pointer`).
+* **Excepciones:** Se excluyen del requerimiento las variables parametrizadas dentro de Prototipos (`DCL-PR` / `DCL-PI`), constantes, variables de tipo `VARCHAR` (o `VARYING`, las cuales el compilador inicializa por defecto con longitud 0), variables con `TEMPLATE`, `IMPORT`, `EXPORT`, `BASED()`, variables con `DIM`, variables asociadas a datos de tablas en tiempo de compilación (`CTDATA`), variables declaradas con la estructura clonada `LIKE()`, o variables de tipo puntero (`pointer`).
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-s contador int(10); // Error: valor inicial indefinido
+  dcl-s nombre char(50);  // Error: valor inicial indefinido
   ```
 * **Ejemplo Correcto:**
   ```rpgle
   dcl-s contador int(10) inz(0);
+  dcl-s nombre char(50) inz(*blanks);
+  dcl-s texto varchar(50); // Válido: las variables VARCHAR no requieren INZ
   ```
 
 ---
@@ -400,21 +455,23 @@ Este manual describe en detalle las **27 reglas** implementadas en la extensión
 ### VAR-002 - Literales de Espacios en Blanco y Cadenas Vacías
 * **Nombre de configuración:** `intelliQA.rules.blankLiteral`
 * **Severidad:** Información (Information)
-* **Justificación:** El uso de comillas vacías `''` o con espacios `' '` para blanquear variables de tipo carácter (`CHAR` o `VARCHAR`) o inicializarlas dificulta la legibilidad y viola los estándares de legibilidad corporativos. En RPG IV se debe usar explícitamente `*BLANKS` / `*BLANK` o la instrucción `CLEAR`.
+* **Justificación:** El uso de comillas vacías `''` o con espacios `' '` para blanquear variables de tipo carácter (`CHAR` o `STRING`) o inicializarlas dificulta la legibilidad y viola los estándares de legibilidad corporativos. En RPG IV se debe usar explícitamente `*BLANKS` / `*BLANK` o la instrucción `CLEAR`.
 * **Descripción:** Detecta tanto en la declaración (`INZ('')`, `INZ(' ')`) como en asignaciones (`var = ''`, `var = ' '`) el uso de comillas sin contenido o con espacios.
+* **Excepción:** La regla **no aplica** a variables de tipo `VARCHAR` (o `VARYING`). Para este tipo de variable es válido usar `''` (cadena vacía de longitud 0) o `CLEAR` (ej. `varcharVariable = '';` o `clear varcharVariable;`). Para variables `CHAR` y `STRING` se sigue aplicando la regla estrictamente.
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-s wNombre char(50) inz('');
-  dcl-s wApellido varchar(50) inz(' ');
+  dcl-s wTexto string inz(' ');
   wNombre = '';
-  wApellido = ' ';
+  wTexto = ' ';
   ```
 * **Ejemplo Correcto:**
   ```rpgle
   dcl-s wNombre char(50) inz(*blanks);
-  dcl-s wApellido varchar(50) inz(*blanks);
+  dcl-s wApellido varchar(50) inz('');     // Válido para VARCHAR
   wNombre = *blanks;
-  clear wApellido;
+  wApellido = '';                          // Válido para VARCHAR
+  clear wApellido;                         // Válido para VARCHAR
   ```
 
 ---
