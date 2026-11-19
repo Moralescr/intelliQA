@@ -38,13 +38,13 @@ export const requireInzRule: Rule = {
       if (/\bDCL-S\b/i.test(upperText)) {
         if (!/\bINZ\b/i.test(upperText) &&
           !/\b(?:VARCHAR|VARYING)\b/i.test(upperText) &&
-          !/TEMPLATE/i.test(upperText) &&
-          !/IMPORT/i.test(upperText) &&
-          !/EXPORT/i.test(upperText) &&
-          !/BASED\s*\(/i.test(upperText) &&
-          !/POINTER/i.test(upperText) &&
+          !/\bTEMPLATE\b/i.test(upperText) &&
+          !/\bIMPORT\b/i.test(upperText) &&
+          !/\bEXPORT\b/i.test(upperText) &&
+          !/\bBASED\s*\(/i.test(upperText) &&
+          !/\bPOINTER\b/i.test(upperText) &&
           !/\bDIM\b/i.test(upperText) &&
-          !/LIKE\s*\(/i.test(upperText)) {
+          !/\bLIKE\s*\(/i.test(upperText)) {
 
           const col = Math.max(0, stmt.startLineText.search(/DCL-S/i));
           results.push({

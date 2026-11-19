@@ -19,7 +19,8 @@ export const requireFreeRule: Rule = {
         lower.endsWith('.clle') ||
         lower.endsWith('.prtf') ||
         lower.endsWith('.pf') ||
-        lower.endsWith('.lf')
+        lower.endsWith('.lf') ||
+        lower.endsWith('.txt')
       ) {
         return results;
       }

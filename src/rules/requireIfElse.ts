@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
-import { getSeverity, parseStatements, isCopybook } from '../helpers';
+import { getSeverity, parseStatements, isCopybook, maskStrings } from '../helpers';
 
 /**
  * State tracking interface for an active IF block.
@@ -38,7 +38,7 @@ export const requireIfElseRule: Rule = {
     const stack: IfControlBlock[] = [];
 
     for (const stmt of statements) {
-      const text = stmt.text;
+      const text = maskStrings(stmt.text);
 
       // Fast-path skip for SQL statements
       if (RE_EXEC_SQL.test(text)) {

@@ -1,5 +1,5 @@
 import { LineMetadata, Statement } from './types';
-import { parseStatements } from './helpers';
+import { parseStatements, stripInlineComment } from './helpers';
 
 /**
  * Shared parser for free-format data structures (DCL-DS ... END-DS).
@@ -55,7 +55,7 @@ export function identRegex(upperName: string): RegExp {
  * Removes inline comments and returns the upper-case code part of a line.
  */
 export function codeUpper(line: LineMetadata): string {
-  return line.text.split('//')[0].split('/*')[0].toUpperCase();
+  return stripInlineComment(line.text).toUpperCase();
 }
 
 /**
@@ -74,18 +74,33 @@ function findColumn(lineText: string, upperName: string): number {
 }
 
 const BLOCK_BREAKERS = /^(?:DCL-S|DCL-C|DCL-DS|DCL-PR|DCL-PI|DCL-PROC|END-PROC|DCL-F|BEGSR)\b/;
+const RE_INFDS = new RegExp(`\\bINFDS\\s*\\(\\s*(${IDENT})\\s*\\)`, 'gi');
+const RE_END_DS = /^END-DS\b/;
+const RE_DCL_SUBF = new RegExp(`^DCL-SUBF\\s+(${IDENT})`, 'i');
+const RE_BARE_SUBF = new RegExp(`^(${IDENT})(?=[\\s;(]|$)`, 'i');
+const RE_OVERLAY = new RegExp(`\\bOVERLAY\\s*\\(\\s*(${IDENT})`, 'i');
+const RE_DCL_DS_HEADER = new RegExp(`^DCL-DS\\s+(${IDENT}|\\*N)\\b`, 'i');
+const RE_DCL_DS_RAW_HEADER = new RegExp(`^DCL-DS\\s+(${IDENT}|\\*N)`, 'i');
+
+const dsCache = new WeakMap<Statement[], DsInfo[]>();
 
 export function parseDataStructures(lines: LineMetadata[], cachedStatements?: Statement[]): DsInfo[] {
+  if (cachedStatements) {
+    const cached = dsCache.get(cachedStatements);
+    if (cached) {
+      return cached;
+    }
+  }
+
   const statements = cachedStatements || parseStatements(lines);
   const result: DsInfo[] = [];
 
   // DS referenced as file information data structures
   const infdsNames = new Set<string>();
-  const infdsRe = new RegExp(`\\bINFDS\\s*\\(\\s*(${IDENT})\\s*\\)`, 'gi');
   for (const stmt of statements) {
     let m: RegExpExecArray | null;
-    infdsRe.lastIndex = 0;
-    while ((m = infdsRe.exec(stmt.text)) !== null) {
+    RE_INFDS.lastIndex = 0;
+    while ((m = RE_INFDS.exec(stmt.text)) !== null) {
       infdsNames.add(m[1].toUpperCase());
     }
   }
@@ -104,7 +119,7 @@ export function parseDataStructures(lines: LineMetadata[], cachedStatements?: St
     const upper = stripPrefix(stmt.text);
 
     if (current) {
-      if (/^END-DS\b/.test(upper)) {
+      if (RE_END_DS.test(upper)) {
         closeCurrent(stmt.endLine);
         continue;
       }
@@ -114,12 +129,11 @@ export function parseDataStructures(lines: LineMetadata[], cachedStatements?: St
       } else {
         const ds: DsInfo = current;
         const raw = stripPrefix(stmt.rawText);
-        const subMatch = raw.match(new RegExp(`^DCL-SUBF\\s+(${IDENT})`, 'i')) ||
-          raw.match(new RegExp(`^(${IDENT})(?=[\\s;(]|$)`, 'i'));
+        const subMatch = raw.match(RE_DCL_SUBF) || raw.match(RE_BARE_SUBF);
         if (subMatch) {
           const name = subMatch[1];
           const upperName = name.toUpperCase();
-          const overlay = upper.match(new RegExp(`\\bOVERLAY\\s*\\(\\s*(${IDENT})`, 'i'));
+          const overlay = upper.match(RE_OVERLAY);
           const overlayTarget = overlay ? overlay[1].toUpperCase() : undefined;
           ds.subfields.push({
             name,
@@ -135,10 +149,10 @@ export function parseDataStructures(lines: LineMetadata[], cachedStatements?: St
       }
     }
 
-    const header = upper.match(new RegExp(`^DCL-DS\\s+(${IDENT}|\\*N)\\b`, 'i'));
+    const header = upper.match(RE_DCL_DS_HEADER);
     if (!header) continue;
 
-    const rawHeader = stripPrefix(stmt.rawText).match(new RegExp(`^DCL-DS\\s+(${IDENT}|\\*N)`, 'i'));
+    const rawHeader = stripPrefix(stmt.rawText).match(RE_DCL_DS_RAW_HEADER);
     const isUnnamed = header[1].toUpperCase() === '*N';
     const name = isUnnamed ? '' : (rawHeader ? rawHeader[1] : header[1]);
     const upperName = name.toUpperCase();
@@ -177,6 +191,10 @@ export function parseDataStructures(lines: LineMetadata[], cachedStatements?: St
   if (current) {
     const last = lines.length > 0 ? lines[lines.length - 1].index : 0;
     closeCurrent(last);
+  }
+
+  if (cachedStatements) {
+    dsCache.set(cachedStatements, result);
   }
 
   return result;

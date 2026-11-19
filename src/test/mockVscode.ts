@@ -63,8 +63,23 @@ Module.prototype.require = function (id: string) {
         onDidChangeConfiguration: () => ({ dispose: () => {} }),
         asRelativePath: (uri: any) => uri?.fsPath || uri?.toString() || 'test.rpgle'
       },
+      ViewColumn: {
+        One: 1,
+        Beside: 2
+      },
+      Uri: {
+        file: (p: string) => ({ scheme: 'file', fsPath: p, path: p, toString: () => p }),
+        parse: (s: string) => ({ scheme: s.split(':')[0] || 'file', fsPath: s, path: s, toString: () => s })
+      },
       window: {
-        visibleTextEditors: []
+        visibleTextEditors: [],
+        createWebviewPanel: () => ({
+          webview: {
+            html: '',
+            onDidReceiveMessage: () => ({ dispose: () => {} })
+          },
+          dispose: () => {}
+        })
       }
     };
   }

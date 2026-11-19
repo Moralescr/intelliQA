@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
-import { getSeverity, parseStatements, isCopybook } from '../helpers';
+import { getSeverity, parseStatements, isCopybook, maskStrings } from '../helpers';
 
 interface SelectBlock {
   selectLine: number;
@@ -25,7 +25,7 @@ export const requireSelectOtherRule: Rule = {
     const stack: SelectBlock[] = [];
 
     for (const stmt of statements) {
-      const text = stmt.text;
+      const text = maskStrings(stmt.text);
 
       // Detect SELECT; (excluding SQL SELECT statements)
       if (/\bSELECT\s*;/i.test(text) && !/\bEXEC\s+SQL\b/i.test(text)) {

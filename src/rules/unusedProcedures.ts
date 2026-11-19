@@ -1,7 +1,11 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { LintResult, Rule, LineMetadata, Statement } from '../types';
+import { getSeverity, parseStatements, stripInlineComment, maskStrings } from '../helpers';
+
+const RE_DCL_PROC = /\bDCL-PROC\s+([a-zA-Z0-9_@#$]+)/i;
+const RE_EXPORT = /\bEXPORT\b/i;
+const RE_IDENT_TOKENS = /[A-Z0-9_@#$]+/g;
 
 function escapeRegExp(string: string) {
   return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -10,8 +14,7 @@ function escapeRegExp(string: string) {
 export const unusedProceduresRule: Rule = {
   name: 'PRC-001',
   configKey: 'rules.unusedProcedures',
-  fileScope: true,
-  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = ''): LintResult[] {
+  checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = '', cachedStatements?: Statement[]): LintResult[] {
     const results: LintResult[] = [];
     if (filename.toLowerCase().endsWith('.txt')) {
       return results;
@@ -23,34 +26,34 @@ export const unusedProceduresRule: Rule = {
       name: string;
       rawName: string;
       line: number;
+      startLine: number;
+      endLine: number;
       column: number;
       hasExport: boolean;
       isUsed: boolean;
     }
 
     const procedures = new Map<string, ProcInfo>();
-    const dclProcRegex = /\bDCL-PROC\s+([a-zA-Z0-9_@#$]+)/i;
 
     // Determine if the member/file name starts with AM or AW (case-insensitive)
     const baseName = filename ? path.basename(filename).toUpperCase() : '';
     const isExportableModuleFile = baseName.startsWith('AM') || baseName.startsWith('AW');
 
-    for (const line of lines) {
-      if (line.isComment) continue;
-
-      let codeText = line.text.split('//')[0].split('/*')[0];
-
-      const match = codeText.match(dclProcRegex);
+    const statements = cachedStatements || parseStatements(lines);
+    for (const stmt of statements) {
+      const match = stmt.rawText.match(RE_DCL_PROC);
       if (match) {
         const rawName = match[1];
         const name = rawName.toUpperCase();
-        const column = line.text.toUpperCase().indexOf(name);
-        const hasExport = /\bEXPORT\b/i.test(codeText);
+        const column = stmt.startLineText.toUpperCase().indexOf(name);
+        const hasExport = RE_EXPORT.test(maskStrings(stmt.text));
 
         procedures.set(name, {
           name,
           rawName,
-          line: line.index,
+          line: stmt.startLine,
+          startLine: stmt.startLine,
+          endLine: stmt.endLine,
           column: column !== -1 ? column : 0,
           hasExport,
           isUsed: isExportableModuleFile && hasExport
@@ -60,38 +63,35 @@ export const unusedProceduresRule: Rule = {
 
     if (procedures.size === 0) return results;
 
-    // Pre-compile regex for each procedure (once, not per-line)
-    const procRegexMap = new Map<string, { usage: RegExp, decl: RegExp, endProc: RegExp }>();
-    for (const [name] of procedures) {
-      const escapedName = escapeRegExp(name);
-      procRegexMap.set(name, {
-        usage: new RegExp(`(?:^|[^a-zA-Z0-9_@#$])${escapedName}(?:[^a-zA-Z0-9_@#$]|$)`),
-        decl: new RegExp(`\\bDCL-PROC\\s+${escapedName}\\b`, 'i'),
-        endProc: new RegExp(`\\b(END-PROC|END-DCL)\\s+${escapedName}\\b`, 'i')
-      });
-    }
-
-    // Scan for procedure usages across the document
+    // Scan for procedure usages across the document in O(lines) via token lookup
     for (const line of lines) {
       if (line.isComment) continue;
 
-      let codeText = line.text.split('//')[0].split('/*')[0];
-      const upperText = codeText.toUpperCase();
+      const upperText = maskStrings(stripInlineComment(line.text)).toUpperCase();
+      const tokens = upperText.match(RE_IDENT_TOKENS);
+      if (!tokens) continue;
 
-      for (const [name, info] of procedures) {
-        if (info.isUsed) continue;
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        const info = procedures.get(tok);
+        if (!info || info.isUsed) continue;
 
-        const { usage: regex, decl: declRegex, endProc: endProcRegex } = procRegexMap.get(name)!;
-
-        if (line.index === info.line) {
-          // On the DCL-PROC declaration line, remove DCL-PROC <name>
+        const escapedName = escapeRegExp(tok);
+        if (line.index >= info.startLine && line.index <= info.endLine) {
+          const declRegex = new RegExp(`\\bDCL-PROC\\s+${escapedName}(?:[^A-Z0-9_@#$]|$)`, 'i');
           const textWithoutDecl = upperText.replace(declRegex, '');
-          if (regex.test(textWithoutDecl)) {
+          const remaining = textWithoutDecl.match(RE_IDENT_TOKENS);
+          if (remaining && remaining.includes(tok)) {
             info.isUsed = true;
           }
         } else {
-          // On other lines, ignore END-PROC / END-DCL statements matching the procedure name
-          if (!endProcRegex.test(upperText) && regex.test(upperText)) {
+          const nonCallRegex = new RegExp(
+            `\\b(?:END-PROC|END-DCL|DCL-PI|END-PI|DCL-PR|END-PR)\\s+${escapedName}(?:[^A-Z0-9_@#$]|$)`,
+            'gi'
+          );
+          const textWithoutDecls = upperText.replace(nonCallRegex, '');
+          const remaining = textWithoutDecls.match(RE_IDENT_TOKENS);
+          if (remaining && remaining.includes(tok)) {
             info.isUsed = true;
           }
         }

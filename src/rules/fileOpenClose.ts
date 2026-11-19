@@ -1,6 +1,11 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
 import { getSeverity, parseStatements } from '../helpers';
+import { identRegex } from '../dsParser';
+
+const RE_DCL_F = /\bDCL-F\s+([\w$#@]+)/i;
+const RE_EXEC_SQL = /\bEXEC\s+SQL\b/i;
+const RE_CLOSE_ALL = /(?:^|\s|;)\s*CLOSE\s+\*ALL\b/i;
 
 /**
  * Rule FIL-002: Validates that files declared with USROPN (User Open)
@@ -9,7 +14,6 @@ import { getSeverity, parseStatements } from '../helpers';
 export const fileOpenCloseRule: Rule = {
   name: 'FIL-002',
   configKey: 'rules.fileOpenClose',
-  fileScope: true,
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, _filename: string = '', cachedStatements?: Statement[]): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.fileOpenClose', 'warning'));
@@ -19,6 +23,7 @@ export const fileOpenCloseRule: Rule = {
       line: number;
       hasOpen: boolean;
       hasClose: boolean;
+      fileNameRegex: RegExp;
     }
 
     const usropnFiles = new Map<string, UsropnFile>();
@@ -28,7 +33,7 @@ export const fileOpenCloseRule: Rule = {
 
     // Identify DCL-F declarations with USROPN
     for (const stmt of statements) {
-      const dclfMatch = stmt.text.match(/\bDCL-F\s+(\w+)/i);
+      const dclfMatch = stmt.text.match(RE_DCL_F);
       if (dclfMatch) {
         // Skip PRINTER and WORKSTN (display) files
         if (/\b(?:PRINTER|WORKSTN)\b/i.test(stmt.text)) {
@@ -42,7 +47,8 @@ export const fileOpenCloseRule: Rule = {
             name: fileName,
             line: stmt.startLine,
             hasOpen: false,
-            hasClose: false
+            hasClose: false,
+            fileNameRegex: identRegex(fileName)
           });
         }
       }
@@ -52,25 +58,32 @@ export const fileOpenCloseRule: Rule = {
 
     // Scan for OPEN and CLOSE instructions referencing the files
     const dclSkipRegex = /\bDCL-/;
+    const openRegex = /(?:^|\s|;)\s*OPEN\b/i;
+    const closeRegex = /(?:^|\s|;)\s*CLOSE\b/i;
 
     for (const stmt of statements) {
       const text = stmt.text;
 
-      // Skip declaration statements
-      if (dclSkipRegex.test(text)) continue;
+      // Skip declaration and SQL statements
+      if (dclSkipRegex.test(text) || RE_EXEC_SQL.test(text)) continue;
 
-      for (const [fileName, info] of usropnFiles) {
-        // Check if the file name appears in this statement
-        const fileNameRegex = new RegExp(`\\b${fileName}\\b`, 'i');
-        if (!fileNameRegex.test(text)) continue;
+      const hasOpenStmt = openRegex.test(text);
+      const hasCloseStmt = closeRegex.test(text);
+      if (!hasOpenStmt && !hasCloseStmt) continue;
 
-        // Check for OPEN instruction
-        if (/(?:^|\s|;)\s*OPEN\b/i.test(text)) {
+      if (hasCloseStmt && RE_CLOSE_ALL.test(text)) {
+        for (const [, info] of usropnFiles) {
+          info.hasClose = true;
+        }
+      }
+
+      for (const [, info] of usropnFiles) {
+        if (!info.fileNameRegex.test(text)) continue;
+
+        if (hasOpenStmt) {
           info.hasOpen = true;
         }
-
-        // Check for CLOSE instruction
-        if (/(?:^|\s|;)\s*CLOSE\b/i.test(text)) {
+        if (hasCloseStmt) {
           info.hasClose = true;
         }
       }

@@ -1,16 +1,46 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { getSeverity, isCopybook, stripInlineComment, maskStrings } from '../helpers';
+
+interface RequiredParam {
+  key: string;
+  pattern: RegExp;
+  presentPattern: RegExp;
+  label: string;
+}
 
 // Required CTL-OPT parameters for programs
-const REQUIRED_PARAMS: { key: string; pattern: RegExp; label: string }[] = [
-  { key: 'dftactgrp', pattern: /dftactgrp\s*\(\s*\*no\s*\)/i, label: 'DFTACTGRP(*NO)' },
-  { key: 'alwnull', pattern: /alwnull\s*\(\s*\*usrctl\s*\)/i, label: 'ALWNULL(*USRCTL)' },
-  { key: 'srcstmt', pattern: /option\s*\(\s*\*srcstmt\s*\)/i, label: 'OPTION(*SRCSTMT)' },
-  { key: 'datfmt', pattern: /datfmt\s*\(\s*\*iso\s*\)/i, label: 'DATFMT(*ISO)' },
-  { key: 'actgrp', pattern: /actgrp\s*\(\s*\*(caller|new)\s*\)/i, label: 'ACTGRP(*CALLER) o ACTGRP(*NEW)' },
-  { key: 'copyright', pattern: /copyright\s*\(\s*'(?:EVERYCARD|PAYTESTER|AZ7|RECONPRIME|CRYPTGRID)\s*-\s*Copyright\s+CLAI\s+Payments\s+Technologies\.\(C\)\s+Since\s+1993\.'\s*\)/i, label: "COPYRIGHT (Revisar formato)" },
+const REQUIRED_PARAMS: RequiredParam[] = [
+  { key: 'dftactgrp', pattern: /\bdftactgrp\s*\(\s*\*no\s*\)/i, presentPattern: /\bdftactgrp\s*\(/i, label: 'DFTACTGRP(*NO)' },
+  { key: 'alwnull', pattern: /\balwnull\s*\(\s*\*usrctl\s*\)/i, presentPattern: /\balwnull\s*\(/i, label: 'ALWNULL(*USRCTL)' },
+  { key: 'srcstmt', pattern: /\boption\s*\(\s*\*srcstmt\s*\)/i, presentPattern: /\boption\s*\(/i, label: 'OPTION(*SRCSTMT)' },
+  { key: 'datfmt', pattern: /\bdatfmt\s*\(\s*\*iso\s*\)/i, presentPattern: /\bdatfmt\s*\(/i, label: 'DATFMT(*ISO)' },
+  { key: 'actgrp', pattern: /\bactgrp\s*\(\s*\*(caller|new)\s*\)/i, presentPattern: /\bactgrp\s*\(/i, label: 'ACTGRP(*CALLER) o ACTGRP(*NEW)' },
+  { key: 'copyright', pattern: /\bcopyright\s*\(\s*'(?:EVERYCARD|PAYTESTER|AZ7|RECONPRIME|CRYPTGRID)\s*-\s*Copyright\s+CLAI\s+Payments\s+Technologies\.\(C\)\s+Since\s+1993\.'\s*\)/i, presentPattern: /\bcopyright\s*\(/i, label: "COPYRIGHT (Revisar formato)" },
 ];
+
+function parseOptionTokens(ctlOptContent: string): { hasSrcStmt: boolean; disallowedOptions: string[] } {
+  const tokens: string[] = [];
+  const seen = new Set<string>();
+  const optionRegex = /\boption\s*\(([^)]*)\)/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = optionRegex.exec(ctlOptContent)) !== null) {
+    const parts = match[1].split(':');
+    for (const part of parts) {
+      const tok = part.trim().toUpperCase();
+      if (tok && !seen.has(tok)) {
+        seen.add(tok);
+        tokens.push(tok);
+      }
+    }
+  }
+
+  return {
+    hasSrcStmt: tokens.includes('*SRCSTMT'),
+    disallowedOptions: tokens.filter(t => t !== '*SRCSTMT')
+  };
+}
 
 export const ctlOptAzRule: Rule = {
   name: 'CTL-001',
@@ -31,7 +61,8 @@ export const ctlOptAzRule: Rule = {
       lowerFn.endsWith('.lf') ||
       lowerFn.endsWith('.prtf') ||
       lowerFn.endsWith('.dspf') ||
-      lowerFn.endsWith('.txt')
+      lowerFn.endsWith('.txt') ||
+      isCopybook(filename)
     ) {
       return results;
     }
@@ -40,20 +71,10 @@ export const ctlOptAzRule: Rule = {
 
     const baseName = filename.split(/[/\\]/).pop() || filename;
     const isAmProgram = /^am/i.test(baseName);
-
     const isSqlRpgle = lowerFn.endsWith('.sqlrpgle');
-    const requiredParams = REQUIRED_PARAMS.filter(p => {
-      if (p.key === 'datfmt') {
-        return isSqlRpgle;
-      }
-      if ((p.key === 'actgrp' || p.key === 'dftactgrp') && isAmProgram) {
-        return false;
-      }
-      return true;
-    });
 
-    // Collect the CTL-OPT block: start at the line containing CTL-OPT
-    // and accumulate lines until the statement-terminating semicolon is found.
+    // Collect all CTL-OPT blocks across the file: start at CTL-OPT and accumulate
+    // until each statement-terminating semicolon (outside strings/comments).
     const ctlOptLines: LineMetadata[] = [];
     let inCtlOpt = false;
     let ctlOptContent = '';
@@ -61,19 +82,30 @@ export const ctlOptAzRule: Rule = {
     for (const line of lines) {
       if (line.isComment) continue;
 
-      if (!inCtlOpt && /CTL-OPT/i.test(line.text)) {
+      const codePart = stripInlineComment(line.text);
+      if (!inCtlOpt && /\bCTL-OPT\b/i.test(maskStrings(codePart))) {
         inCtlOpt = true;
       }
 
       if (inCtlOpt) {
         ctlOptLines.push(line);
-        ctlOptContent += ' ' + line.text;
-        // Stop once we hit the closing semicolon
-        if (line.text.includes(';')) {
-          break;
+        ctlOptContent += ' ' + codePart;
+        if (maskStrings(codePart).includes(';')) {
+          inCtlOpt = false;
         }
       }
     }
+
+    const isNoMain = /\bNOMAIN\b/i.test(maskStrings(ctlOptContent));
+    const requiredParams = REQUIRED_PARAMS.filter(p => {
+      if (p.key === 'datfmt') {
+        return isSqlRpgle;
+      }
+      if ((p.key === 'actgrp' || p.key === 'dftactgrp') && (isAmProgram || isNoMain)) {
+        return false;
+      }
+      return true;
+    });
 
     // If there is no CTL-OPT at all, report on line 0
     if (ctlOptLines.length === 0) {
@@ -89,8 +121,24 @@ export const ctlOptAzRule: Rule = {
       return results;
     }
 
-    // Check each required parameter
-    const missing = requiredParams.filter(p => !p.pattern.test(ctlOptContent));
+    // Check each required parameter, distinguishing missing parameters from invalid/disallowed values
+    const { hasSrcStmt, disallowedOptions } = parseOptionTokens(ctlOptContent);
+    const missing: RequiredParam[] = [];
+    const invalid: RequiredParam[] = [];
+
+    for (const p of requiredParams) {
+      const isValid = p.key === 'srcstmt'
+        ? hasSrcStmt && disallowedOptions.length === 0
+        : p.pattern.test(ctlOptContent);
+
+      if (!isValid) {
+        if (p.presentPattern.test(ctlOptContent)) {
+          invalid.push(p);
+        } else {
+          missing.push(p);
+        }
+      }
+    }
 
     if (missing.length > 0) {
       const reportLine = ctlOptLines[0].index;
@@ -100,6 +148,36 @@ export const ctlOptAzRule: Rule = {
         column: 0,
         endColumn: ctlOptLines[0].text.length,
         message: `REGLA CTL-001: Al programa "${filename}" le faltan parámetros de compilación en CTL-OPT: ${missingLabels}.`,
+        rule: 'CTL-001',
+        severity
+      });
+    }
+
+    if (invalid.length > 0) {
+      const targetLine = invalid.length === 1
+        ? (ctlOptLines.find(l => invalid[0].presentPattern.test(stripInlineComment(l.text))) || ctlOptLines[0])
+        : ctlOptLines[0];
+
+      let message: string;
+      if (invalid.length === 1 && invalid[0].key === 'srcstmt' && disallowedOptions.length > 0) {
+        const badOpts = disallowedOptions.join(', ');
+        message = hasSrcStmt
+          ? `REGLA CTL-001: En el programa "${filename}", el parámetro OPTION contiene opciones no permitidas (${badOpts}). Elimínelas y utilice únicamente OPTION(*SRCSTMT).`
+          : `REGLA CTL-001: En el programa "${filename}", el parámetro OPTION contiene opciones no permitidas (${badOpts}). Reemplácelo por OPTION(*SRCSTMT).`;
+      } else {
+        const invalidLabels = invalid.map(p =>
+          p.key === 'srcstmt' && disallowedOptions.length > 0
+            ? `OPTION(*SRCSTMT) [elimine: ${disallowedOptions.join(', ')}]`
+            : p.label
+        ).join(', ');
+        message = `REGLA CTL-001: En el programa "${filename}", los siguientes parámetros de CTL-OPT tienen valores o formato incorrecto (revise o elimine opciones no permitidas): ${invalidLabels}.`;
+      }
+
+      results.push({
+        line: targetLine.index,
+        column: 0,
+        endColumn: targetLine.text.length,
+        message,
         rule: 'CTL-001',
         severity
       });

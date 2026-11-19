@@ -13,6 +13,7 @@ import {
   resolveUserFilterInput,
   createForwardRangeFilter,
   isProjectCodeMatch,
+  isFilterScopeMatching,
   FilterScope
 } from './projectFilter';
 
@@ -75,15 +76,23 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Analyze when content changes (with debounce)
-  let debounceTimer: NodeJS.Timeout;
+  // Analyze when content changes (with per-document debounce)
+  const debounceTimers = new Map<string, NodeJS.Timeout>();
   context.subscriptions.push(
     vscode.workspace.onDidChangeTextDocument((event) => {
       if (shouldAutoAnalyze(event.document)) {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          linter.analyze(event.document);
-        }, 800);
+        const key = event.document.uri.toString();
+        const existing = debounceTimers.get(key);
+        if (existing) {
+          clearTimeout(existing);
+        }
+        debounceTimers.set(
+          key,
+          setTimeout(() => {
+            debounceTimers.delete(key);
+            linter.analyze(event.document);
+          }, 800)
+        );
       }
     })
   );
@@ -116,8 +125,15 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('intelliQA.runAnalysis', () => {
       const editor = vscode.window.activeTextEditor;
       if (editor && isRpgFile(editor.document)) {
-        linter.analyze(editor.document, true);
-        updateStatusBar(editor.document);
+        const doc = editor.document;
+        linter.startFreshFileAnalysis(doc.uri);
+        reportProvider.clearSessionHistory();
+        linter.analyze(doc, true);
+        updateStatusBar(doc);
+        if (reportProvider.isOpen()) {
+          const diagnostics = diagnosticCollection.get(doc.uri) || [];
+          reportProvider.showReport(doc, Array.from(diagnostics), context.extensionPath);
+        }
         vscode.window.showInformationMessage('Análisis RPG completado. Revisa los problemas en el panel inferior.');
       } else {
         vscode.window.showWarningMessage('El archivo actual no es un archivo RPG.');
@@ -168,18 +184,19 @@ export function activate(context: vscode.ExtensionContext) {
         });
 
         const reversedLog = [...changeLog].reverse();
+        const seenProjects: string[] = [];
         for (const entry of reversedLog) {
-          const isSelected = activeFilter && activeFilter.type === 'SINGLE_PROJECT' && activeFilter.tags.has(entry.clTag.toUpperCase());
+          if (seenProjects.some(p => isProjectCodeMatch(p, entry.projectId))) {
+            continue;
+          }
+          seenProjects.push(entry.projectId);
+          const resolvedScope = resolveUserFilterInput(entry.projectId, changeLog);
+          const isSelected = activeFilter && activeFilter.type === 'SINGLE_PROJECT' && isFilterScopeMatching(activeFilter, resolvedScope);
           items.push({
-            label: `$(git-commit) ${entry.projectId} (${entry.clTag})`,
+            label: `$(git-commit) ${resolvedScope.label}`,
             description: entry.description,
             detail: isSelected ? '✓ Actualmente seleccionado' : undefined,
-            filterScope: {
-              type: 'SINGLE_PROJECT',
-              label: `${entry.projectId} (${entry.clTag})`,
-              tags: new Set([entry.clTag.toUpperCase(), entry.projectId.toUpperCase()]),
-              projectId: entry.projectId
-            }
+            filterScope: resolvedScope
           });
         }
 
@@ -250,9 +267,14 @@ export function activate(context: vscode.ExtensionContext) {
       }
 
       if (chosenFilter) {
-        linter.setActiveFilter(doc.uri, chosenFilter);
+        linter.startFreshFileAnalysis(doc.uri, chosenFilter);
+        reportProvider.clearSessionHistory();
         const results = linter.analyze(doc, true, chosenFilter);
         updateStatusBar(doc);
+        if (reportProvider.isOpen()) {
+          const diagnostics = diagnosticCollection.get(doc.uri) || [];
+          reportProvider.showReport(doc, Array.from(diagnostics), context.extensionPath, undefined, chosenFilter);
+        }
 
         const diagCount = results.length;
         if (chosenFilter.type === 'ALL') {
@@ -268,24 +290,66 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
+  function getActiveOrVisibleRpgEditor(): vscode.TextEditor | undefined {
+    const active = vscode.window.activeTextEditor;
+    if (active && isRpgFile(active.document)) {
+      return active;
+    }
+    const visibleRpg = vscode.window.visibleTextEditors.filter(e => isRpgFile(e.document));
+    if (visibleRpg.length === 1) {
+      return visibleRpg[0];
+    }
+    return undefined;
+  }
+
+  function resolveReportFilter(): { activeFilter?: FilterScope; uriPredicate: (uri: vscode.Uri) => boolean } {
+    const editor = getActiveOrVisibleRpgEditor();
+    const editorFilter = editor
+      ? linter.getActiveFilter(editor.document.uri)
+      : undefined;
+    const batchFilter = linter.getBatchFilter();
+    const activeFilter = (batchFilter && (!editorFilter || isFilterScopeMatching(editorFilter, batchFilter)))
+      ? batchFilter
+      : (editorFilter || batchFilter || linter.lastActiveFilter);
+    const uriPredicate = (uri: vscode.Uri) => linter.doesUriMatchFilter(uri, activeFilter);
+    return { activeFilter, uriPredicate };
+  }
+
   // Command: Show report (single file or multi-file source file report)
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.showReport', () => {
-      const allItems = getAllDiagnostics(diagnosticCollection);
+      const editor = getActiveOrVisibleRpgEditor();
+      let { activeFilter, uriPredicate } = resolveReportFilter();
+      let allItems = getAllDiagnostics(diagnosticCollection, uriPredicate);
+
+      // If no items matched and an RPG editor is open (without a conflicting batch filter),
+      // ensure the open RPG document has been analyzed
+      if (allItems.length === 0 && editor && !linter.getBatchFilter()) {
+        linter.analyze(editor.document, true, activeFilter);
+        ({ activeFilter, uriPredicate } = resolveReportFilter());
+        allItems = getAllDiagnostics(diagnosticCollection, uriPredicate);
+      }
+
       if (allItems.length === 0) {
+        if (editor && (!linter.getBatchFilter() || linter.doesUriMatchFilter(editor.document.uri, activeFilter))) {
+          reportProvider.showReport(editor.document, [], context.extensionPath, undefined, activeFilter);
+          return;
+        }
         vscode.window.showWarningMessage('No hay problemas para generar el reporte.');
         return;
       }
 
-      const fileCount = new Set(allItems.map(i => i.uri.toString())).size;
-      const editor = vscode.window.activeTextEditor;
-      const activeFilter = (editor ? linter.getActiveFilter(editor.document.uri) : undefined) || linter.lastActiveFilter;
+      const fileUris = new Set(allItems.map(i => i.uri.toString().toLowerCase()));
+      const editorUriLower = editor?.document.uri.toString().toLowerCase();
 
-      if (fileCount > 1 || !editor || !isRpgFile(editor.document)) {
-        reportProvider.showGlobalReport(diagnosticCollection, context.extensionPath, activeFilter);
+      if (fileUris.size > 1 || !editor || !editorUriLower || !fileUris.has(editorUriLower)) {
+        reportProvider.showGlobalReport(diagnosticCollection, context.extensionPath, activeFilter, uriPredicate);
       } else {
-        const diagnostics = diagnosticCollection.get(editor.document.uri) || [];
-        reportProvider.showReport(editor.document, Array.from(diagnostics), context.extensionPath, undefined, activeFilter);
+        let diagnostics = diagnosticCollection.get(editor.document.uri);
+        if ((!diagnostics || diagnostics.length === 0) && allItems.length > 0) {
+          diagnostics = diagnosticCollection.get(allItems[0].uri);
+        }
+        reportProvider.showReport(editor.document, Array.from(diagnostics || []), context.extensionPath, undefined, activeFilter);
       }
     })
   );
@@ -293,7 +357,8 @@ export function activate(context: vscode.ExtensionContext) {
   // Command: Export all problems in Problems tab to CSV
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.exportExcel', async () => {
-      const items = getAllDiagnostics(diagnosticCollection);
+      const { uriPredicate } = resolveReportFilter();
+      const items = getAllDiagnostics(diagnosticCollection, uriPredicate);
       await exportDiagnosticsToCSV(items);
     })
   );
@@ -308,6 +373,7 @@ export function activate(context: vscode.ExtensionContext) {
   // Command: Analyze IBM i source physical file
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.analyzeIBMiSourceFile', async (node?: any) => {
+      reportProvider.clearSessionHistory();
       await runIBMiAnalysis(node, linter, diagnosticCollection);
     })
   );
@@ -329,10 +395,10 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Register Code Actions Provider for RPGLE files (supporting all schemes like file, member, etc.)
+  // Register Code Actions Provider for RPGLE and C/C++ files (supporting all schemes like file, member, etc.)
   context.subscriptions.push(
     vscode.languages.registerCodeActionsProvider(
-      { language: 'rpgle' },
+      [{ language: 'rpgle' }, { language: 'c' }, { language: 'cpp' }],
       new IntelliQACodeActionProvider(),
       {
         providedCodeActionKinds: IntelliQACodeActionProvider.providedCodeActionKinds
@@ -352,6 +418,12 @@ export function activate(context: vscode.ExtensionContext) {
   // Clean up session ignores and active filter when the RPG file is closed
   context.subscriptions.push(
     vscode.workspace.onDidCloseTextDocument((doc) => {
+      const key = doc.uri.toString();
+      const pendingTimer = debounceTimers.get(key);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        debounceTimers.delete(key);
+      }
       linter.clearActiveFilter(doc.uri);
     })
   );

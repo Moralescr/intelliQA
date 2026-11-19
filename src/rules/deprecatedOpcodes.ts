@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { getSeverity, maskStrings } from '../helpers';
 
 const FORBIDDEN_IN_COMMENTS: string[] = ['AUTORIZA7', 'AS/400', 'AS400', 'POWER I'];
 
@@ -37,8 +37,8 @@ function escapeRegExp(str: string): string {
 const pattern = new RegExp(
   `(${Object.keys(DEPRECATED_OPCODES).map(k => {
     const esc = escapeRegExp(k);
-    const prefix = /^\\w/.test(k) ? '\\b' : '(?<!\\w)';
-    const suffix = /\\w$/.test(k) ? '\\b' : '(?!\\w)';
+    const prefix = /^\w/.test(k) ? '\\b' : '(?<!\\w)';
+    const suffix = /\w$/.test(k) ? '\\b' : '(?!\\w)';
     return `${prefix}${esc}${suffix}`;
   }).join('|')})`,
   'gi'
@@ -65,6 +65,8 @@ export const deprecatedOpcodesRule: Rule = {
     const results: LintResult[] = [];
 
     let match;
+    let severity: vscode.DiagnosticSeverity | undefined;
+    let maskedLine: string | undefined;
     pattern.lastIndex = 0;
     while ((match = pattern.exec(line.text)) !== null) {
       const opcode = match[1].toUpperCase();
@@ -84,6 +86,19 @@ export const deprecatedOpcodesRule: Rule = {
         if (isCommentOrInsideComment && !FORBIDDEN_IN_COMMENTS.includes(opcode)) {
           continue;
         }
+        if (!isCommentOrInsideComment && !FORBIDDEN_IN_COMMENTS.includes(opcode)) {
+          if (maskedLine === undefined) {
+            maskedLine = maskStrings(line.text);
+          }
+          const maskedSlice = maskedLine.substring(match.index, match.index + match[0].length);
+          if (maskedSlice.trim() === '') {
+            continue;
+          }
+        }
+
+        if (severity === undefined) {
+          severity = getSeverity(config.get<string>('severity.deprecatedOpcodes', 'information'));
+        }
 
         results.push({
           line: line.index,
@@ -91,7 +106,7 @@ export const deprecatedOpcodesRule: Rule = {
           endColumn: match.index + match[0].length,
           message: `REGLA OPC-001: Código obsoleto: "${opcode}". ${DEPRECATED_OPCODES[opcode]}.`,
           rule: 'OPC-001',
-          severity: getSeverity(config.get<string>('severity.deprecatedOpcodes', 'information'))
+          severity
         });
       }
     }

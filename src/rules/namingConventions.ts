@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { getSeverity, stripInlineComment } from '../helpers';
 
+const RE_DCL_CONST = /\bDCL-C\s+([a-zA-Z_@#$][a-zA-Z0-9_@#$]*)\b/i;
 
 export const namingConventionsRule: Rule = {
   name: 'NOM-001',
@@ -10,11 +11,10 @@ export const namingConventionsRule: Rule = {
     const results: LintResult[] = [];
     if (line.isComment) return results;
 
-    let codeText = line.text.split('//')[0].split('/*')[0];
-    const dclConst = /\bDCL-C\s+([a-z]\w*)\s+/i;
-    const constMatch = codeText.match(dclConst);
+    const codeText = stripInlineComment(line.text);
+    const constMatch = codeText.match(RE_DCL_CONST);
     if (constMatch && constMatch[1] !== constMatch[1].toUpperCase()) {
-      const col = line.text.indexOf(constMatch[1]);
+      const col = (constMatch.index ?? 0) + constMatch[0].lastIndexOf(constMatch[1]);
       results.push({
         line: line.index,
         column: col,

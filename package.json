@@ -18,7 +18,9 @@
     "onLanguage:sqlrpgle",
     "onLanguage:clle",
     "onLanguage:dds",
-    "onLanguage:cl"
+    "onLanguage:cl",
+    "onLanguage:c",
+    "onLanguage:cpp"
   ],
   "categories": [
     "Linters",
@@ -93,34 +95,34 @@
       "editor/title": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
           "group": "navigation@1"
         },
         {
           "command": "intelliQA.runAnalysisByProject",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
           "group": "navigation@2"
         },
         {
           "command": "intelliQA.showReport",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
           "group": "navigation@3"
         },
         {
           "command": "intelliQA.showSettings",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
           "group": "navigation@4"
         }
       ],
       "editor/context": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
           "group": "intelliQA@1"
         },
         {
           "command": "intelliQA.runAnalysisByProject",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
           "group": "intelliQA@2"
         }
       ],
@@ -448,6 +450,17 @@
           "default": "warning",
           "description": "Severidad para líneas modificadas en la sesión activa sin la etiqueta del proyecto activo (Regla TAG-001)"
         },
+        "intelliQA.severity.cUnsafeFunctions": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severidad para funciones inseguras o propensas a desbordamiento/format-string en programas C (Regla C-001)"
+        },
         "intelliQA.rules.requireFree": {
           "type": "boolean",
           "default": false,
@@ -608,6 +621,11 @@
           "type": "boolean",
           "default": true,
           "description": "Exigir que las líneas modificadas en la sesión activa durante un filtro de proyecto lleven la etiqueta del proyecto activo (Regla TAG-001)"
+        },
+        "intelliQA.rules.cUnsafeFunctions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Detectar funciones C inseguras o propensas a desbordamiento/format-string (gets, scanf, strcpy, sprintf, printf, etc.) en programas tipo C (Regla C-001)"
         },
         "intelliQA.maxSqlJoins": {
           "type": "integer",

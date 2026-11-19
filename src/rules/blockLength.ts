@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
-import { getSeverity, parseStatements, isCopybook } from '../helpers';
+import { getSeverity, parseStatements, isCopybook, maskStrings } from '../helpers';
 
 type SectionType = 'IF' | 'ELSEIF' | 'ELSE' | 'DOW' | 'DOU' | 'FOR' | 'SELECT' | 'WHEN' | 'OTHER';
 
@@ -43,10 +43,18 @@ export const blockLengthRule: Rule = {
     const maxBlockLines = config.get<number>('maxBlockLines', 15);
     const statements = cachedStatements || parseStatements(lines);
 
+    // Pre-compute prefix sums of code lines so each block length query is O(1)
+    const codeLinePrefix = new Int32Array(lines.length + 1);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const isCode = !line.isComment && line.text.trim() !== '';
+      codeLinePrefix[i + 1] = codeLinePrefix[i] + (isCode ? 1 : 0);
+    }
+
     const stack: BlockSection[] = [];
 
     for (const stmt of statements) {
-      const text = stmt.text;
+      const text = maskStrings(stmt.text);
 
       // Fast skip for SQL statements
       if (RE_EXEC_SQL.test(text)) {
@@ -69,7 +77,7 @@ export const blockLengthRule: Rule = {
         if (stack.length > 0) {
           const top = stack[stack.length - 1];
           if (top.type === 'IF' || top.type === 'ELSEIF') {
-            checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+            checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
             stack[stack.length - 1] = { type: 'ELSEIF', startLine: stmt.startLine, startLineText: stmt.startLineText };
           }
         }
@@ -81,7 +89,7 @@ export const blockLengthRule: Rule = {
         if (stack.length > 0) {
           const top = stack[stack.length - 1];
           if (top.type === 'IF' || top.type === 'ELSEIF') {
-            checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+            checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
             stack[stack.length - 1] = { type: 'ELSE', startLine: stmt.startLine, startLineText: stmt.startLineText };
           }
         }
@@ -116,7 +124,7 @@ export const blockLengthRule: Rule = {
       if (RE_WHEN_STMT.test(text)) {
         if (stack.length > 0 && (stack[stack.length - 1].type === 'WHEN' || stack[stack.length - 1].type === 'OTHER')) {
           const top = stack.pop()!;
-          checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+          checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
         }
         stack.push({ type: 'WHEN', startLine: stmt.startLine, startLineText: stmt.startLineText });
         continue;
@@ -126,7 +134,7 @@ export const blockLengthRule: Rule = {
       if (RE_OTHER_STMT.test(text)) {
         if (stack.length > 0 && stack[stack.length - 1].type === 'WHEN') {
           const top = stack.pop()!;
-          checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+          checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
         }
         stack.push({ type: 'OTHER', startLine: stmt.startLine, startLineText: stmt.startLineText });
         continue;
@@ -139,7 +147,7 @@ export const blockLengthRule: Rule = {
         if (stack.length > 0) {
           const top = stack[stack.length - 1];
           if (top.type === 'IF' || top.type === 'ELSEIF' || top.type === 'ELSE') {
-            checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+            checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
             stack.pop();
           }
         }
@@ -151,7 +159,7 @@ export const blockLengthRule: Rule = {
         if (stack.length > 0) {
           const top = stack[stack.length - 1];
           if (top.type === 'DOW' || top.type === 'DOU') {
-            checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+            checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
             stack.pop();
           }
         }
@@ -163,7 +171,7 @@ export const blockLengthRule: Rule = {
         if (stack.length > 0) {
           const top = stack[stack.length - 1];
           if (top.type === 'FOR') {
-            checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+            checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
             stack.pop();
           }
         }
@@ -174,7 +182,7 @@ export const blockLengthRule: Rule = {
       if (RE_ENDSL_STMT.test(text)) {
         if (stack.length > 0 && (stack[stack.length - 1].type === 'WHEN' || stack[stack.length - 1].type === 'OTHER')) {
           const top = stack.pop()!;
-          checkBlockLength(top, stmt.startLine, lines, maxBlockLines, severity, results);
+          checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
         }
         if (stack.length > 0 && stack[stack.length - 1].type === 'SELECT') {
           stack.pop();
@@ -189,25 +197,20 @@ export const blockLengthRule: Rule = {
 
 /**
  * Counts non-empty, non-comment lines between section.startLine and endLine (exclusive)
- * and reports a diagnostic if the count exceeds maxBlockLines.
+ * in O(1) using the precomputed prefix-sum array, and reports a diagnostic if the count exceeds maxBlockLines.
  */
 function checkBlockLength(
   section: BlockSection,
   endLine: number,
-  lines: LineMetadata[],
+  codeLinePrefix: Int32Array,
+  totalLines: number,
   maxBlockLines: number,
   severity: vscode.DiagnosticSeverity,
   results: LintResult[]
 ): void {
-  let codeLineCount = 0;
-
-  for (let i = section.startLine + 1; i < endLine && i < lines.length; i++) {
-    const line = lines[i];
-    if (line.text.trim() === '' || line.isComment) {
-      continue;
-    }
-    codeLineCount++;
-  }
+  const start = section.startLine + 1;
+  const end = endLine < totalLines ? endLine : totalLines;
+  const codeLineCount = end > start ? codeLinePrefix[end] - codeLinePrefix[start] : 0;
 
   if (codeLineCount > maxBlockLines) {
     const col = Math.max(0, section.startLineText.search(RE_SECTION_WORD));

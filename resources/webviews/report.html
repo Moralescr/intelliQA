@@ -33,6 +33,10 @@
       background: var(--bg);
       color: var(--text);
       padding: 20px;
+      line-height: 1.45;
+      overflow-x: hidden;
+      max-width: 1400px;
+      margin: 0 auto;
     }
 
     h1 {
@@ -45,6 +49,7 @@
       color: var(--text-dim);
       font-size: 0.85rem;
       margin-bottom: 20px;
+      overflow-wrap: anywhere;
     }
 
     .stats-grid {
@@ -155,12 +160,28 @@
       font-weight: 600;
     }
 
-    .sev-información {
+    .sev-información,
+    .sev-sugerencia {
       color: var(--info);
     }
 
     .msg-cell {
       line-height: 1.4;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .sev-cell,
+    .status-cell,
+    .rule-cell,
+    .loc-cell {
+      white-space: nowrap;
+    }
+
+    #list-view-container {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
 
     .rules-grid {
@@ -215,6 +236,7 @@
 
     .filter-bar {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
     }
 
@@ -288,6 +310,7 @@
       padding: 10px 16px;
       margin-bottom: 18px;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
@@ -297,6 +320,8 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      min-width: 0;
+      flex: 1 1 220px;
     }
 
     .filter-banner-tag {
@@ -335,8 +360,10 @@
 
     .review-progress-title {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
+      row-gap: 4px;
       font-size: 0.88rem;
       color: var(--text);
     }
@@ -375,6 +402,7 @@
 
     .review-filter-bar {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
       margin-left: auto;
@@ -458,6 +486,7 @@
 
     .progress-actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
     }
 
@@ -496,6 +525,150 @@
 
     .report-footer:hover .heart {
       transform: scale(1.15);
+    }
+
+    @media (max-width: 900px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .review-filter-bar {
+        margin-left: 0;
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 768px) {
+      body {
+        padding: 14px;
+      }
+
+      .section {
+        padding: 12px;
+      }
+
+      h1 {
+        font-size: 1.2rem;
+      }
+
+      .stat-card {
+        padding: 12px;
+      }
+
+      .stat-num {
+        font-size: 1.6rem;
+      }
+
+      .score {
+        font-size: 2rem;
+      }
+
+      .progress-details {
+        margin-left: 0;
+        width: 100%;
+      }
+
+      #list-view-container {
+        overflow-x: visible;
+      }
+
+      #list-view-container table,
+      #list-view-container tbody {
+        display: block;
+        width: 100%;
+      }
+
+      #list-view-container thead {
+        display: none;
+      }
+
+      .diag-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        background: rgba(15, 23, 42, 0.45);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+      }
+
+      .diag-row td {
+        display: inline-flex;
+        align-items: center;
+        border-bottom: none;
+        padding: 0;
+      }
+
+      .diag-row td.chk-cell {
+        width: auto;
+        margin-right: 2px;
+      }
+
+      .diag-row td.loc-cell {
+        margin-left: auto;
+        font-size: 0.78rem;
+        color: var(--text-dim);
+      }
+
+      .diag-row td.file-cell {
+        flex-basis: 100%;
+        font-size: 0.8rem;
+        color: var(--text-dim);
+        margin-top: 2px;
+      }
+
+      .diag-row td.file-cell::before {
+        content: "Archivo: ";
+        margin-right: 4px;
+        font-weight: 400;
+      }
+
+      .diag-row td.msg-cell {
+        flex-basis: 100%;
+        display: block;
+        margin-top: 4px;
+        padding-top: 6px;
+        border-top: 1px solid rgba(51, 65, 85, 0.6);
+      }
+
+      #empty-list-message,
+      #empty-list-message td {
+        display: block;
+        width: 100%;
+        border: none;
+      }
+    }
+
+    @media (max-width: 480px) {
+      body {
+        padding: 10px;
+      }
+
+      .header-container {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .export-bar,
+      .export-bar .action-btn {
+        width: 100%;
+      }
+
+      .stats-grid {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+
+      .filter-btn {
+        padding: 5px 8px;
+        font-size: 0.76rem;
+      }
+
+      .diag-row td.loc-cell {
+        margin-left: 0;
+      }
     }
   </style>
 </head>
@@ -715,7 +888,11 @@
         const rowSeverity = row.getAttribute('data-severity');
         const rowStatus = row.getAttribute('data-status'); // 'active', 'reviewed', 'resolved'
 
-        let severityMatches = (currentSeverityFilter === 'all' || rowSeverity === currentSeverityFilter);
+        let severityMatches = (
+          currentSeverityFilter === 'all' ||
+          rowSeverity === currentSeverityFilter ||
+          (currentSeverityFilter === 'información' && rowSeverity === 'sugerencia')
+        );
         let reviewMatches = true;
 
         if (currentReviewFilter === 'pending') {

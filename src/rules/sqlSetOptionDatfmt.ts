@@ -84,7 +84,19 @@ export const sqlSetOptionDatfmtRule: Rule = {
       }
     }
 
-    // 3. Inspect each EXEC SQL block for date usage
+    // 3. Pre-compile combined host variable regex once (instead of per-statement per-variable)
+    const hostVarRegex = dateVariableNames.size > 0
+      ? new RegExp(
+          ':\\s*(?:' +
+            [...dateVariableNames]
+              .map(v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+              .join('|') +
+            ')\\b',
+          'i'
+        )
+      : null;
+
+    // 4. Inspect each EXEC SQL block for date usage
     for (const stmt of statements) {
       if (!RE_EXEC_SQL.test(stmt.text)) {
         continue;
@@ -108,14 +120,8 @@ export const sqlSetOptionDatfmtRule: Rule = {
       }
 
       // Check if any date host variables (:varName) are used in this SQL statement
-      if (!usesDate && dateVariableNames.size > 0) {
-        for (const varName of dateVariableNames) {
-          const hostVarRegex = new RegExp(':\\s*' + varName + '\\b', 'i');
-          if (hostVarRegex.test(stmt.text)) {
-            usesDate = true;
-            break;
-          }
-        }
+      if (!usesDate && hostVarRegex && hostVarRegex.test(stmt.text)) {
+        usesDate = true;
       }
 
       if (usesDate) {

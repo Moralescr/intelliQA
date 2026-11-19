@@ -4,9 +4,10 @@ import {
   parseProjectChangeLog,
   resolveUserFilterInput,
   isProjectCodeMatch,
+  isLineMatchingFilter,
   FilterScope
 } from '../projectFilter';
-import { SUPPORTED_EXTENSIONS } from '../helpers';
+import { SUPPORTED_EXTENSIONS, isComment } from '../helpers';
 
 /**
  * Analyzes IBM i source physical files and members using the Code for IBM i extension API.
@@ -53,12 +54,17 @@ function analyzeMemberWithFilter(
   if (batchFilter && batchFilter.type !== 'ALL') {
     const memberChangeLog = parseProjectChangeLog(lines);
     const target = (batchFilter.projectId || [...batchFilter.tags][0] || '').toUpperCase();
-    const hasMatch = target === 'CL00' || target === '0' || memberChangeLog.some(c => isProjectCodeMatch(target, c.projectId) || c.clTag.toUpperCase() === target);
+    const filename = uri.fsPath || uri.path || '';
+    const hasHeaderMatch =
+      target === 'CL00' ||
+      target === '0' ||
+      memberChangeLog.some(c => isProjectCodeMatch(target, c.projectId) || c.clTag.toUpperCase() === target);
+    const hasDirectLineMatch = !hasHeaderMatch && lines.some(l => !isComment(l, filename) && isLineMatchingFilter(l, batchFilter));
 
-    if (hasMatch) {
+    if (hasHeaderMatch || hasDirectLineMatch) {
       const memberFilter = resolveUserFilterInput(target, memberChangeLog);
       if (documentFallback) {
-        linter.analyze(documentFallback, false, memberFilter);
+        linter.analyze(documentFallback, true, memberFilter);
       } else {
         linter.analyzeTextContent(uri, lines.join('\n'), memberFilter);
       }
@@ -67,7 +73,7 @@ function analyzeMemberWithFilter(
     return false;
   } else {
     if (documentFallback) {
-      linter.analyze(documentFallback);
+      linter.analyze(documentFallback, true);
     } else {
       linter.analyzeTextContent(uri, lines.join('\n'));
     }
@@ -190,14 +196,15 @@ export async function runIBMiAnalysis(
     console.warn('IBM i node resolution debug info:', { library, sourceFile, node });
 
     vscode.window.showInformationMessage(
-      `No se encontraron miembros con extensiones soportadas (.rpgle, .sqlrpgle, .clle, .pf, .lf, .prtf, .dspf, .txt) para analizar.${detail}` +
+      `No se encontraron miembros con extensiones soportadas (.rpgle, .sqlrpgle, .clle, .pf, .lf, .prtf, .dspf, .txt, .c, .cpp, .h, .hpp, .sqlc, .sqlcpp) para analizar.${detail}` +
       (sample ? ` Muestras encontradas: ${sample}` : ' No se encontró ningún miembro.')
     );
     return;
   }
 
-  // Clear all previous diagnostics to ensure the batch analysis starts strictly from 0
+  // Clear all previous diagnostics and active filters to ensure the batch analysis starts strictly from 0
   diagnosticCollection.clear();
+  linter.resetAllFilters();
 
   // Ask user if they want to filter by project
   let batchFilter: FilterScope | undefined;
@@ -235,7 +242,7 @@ export async function runIBMiAnalysis(
     }
   }
 
-  linter.lastActiveFilter = batchFilter;
+  linter.setBatchFilter(batchFilter);
   const filterLabel = batchFilter ? ` [Proyecto: ${batchFilter.label}]` : '';
 
   // Run analysis in block with progress notification
@@ -306,7 +313,7 @@ export async function runIBMiAnalysis(
               // Fallback openTextDocument
               const doc = await vscode.workspace.openTextDocument(uri);
               const docLines: string[] = [];
-              for (let j = 0; j < Math.min(doc.lineCount, 250); j++) {
+              for (let j = 0; j < doc.lineCount; j++) {
                 docLines.push(doc.lineAt(j).text);
               }
               const matched = analyzeMemberWithFilter(linter, uri, docLines, batchFilter, doc);

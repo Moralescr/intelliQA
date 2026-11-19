@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { getSeverity, stripInlineComment, maskStrings } from '../helpers';
+import { identRegex } from '../dsParser';
 
 interface NumericVarInfo {
   name: string;
@@ -19,14 +20,15 @@ const RPG_KEYWORDS = new Set([
   'INZ', 'NOT', 'AND', 'OR'
 ]);
 
+const RE_NUMERIC_SUBFIELD = /^\s*([a-z0-9_@#$]+)\s+(packed|zoned|int|uns|bindec)\s*\(\s*(\d+)(?:\s*:\s*(\d+))?\s*\)/i;
+const RE_NUMERIC_DCL_S = /dcl-s\s+([a-z0-9_@#$]+)\s+(packed|zoned|int|uns|bindec)\s*\(\s*(\d+)(?:\s*:\s*(\d+))?\s*\)/i;
+
 /**
  * Parses a numeric variable declaration from DCL-S or DCL-DS subfield.
  * Supports packed, zoned, int, uns, bindec.
  */
 function parseNumericDecl(text: string, isDsSubfield: boolean = false): NumericVarInfo | null {
-  const fullPattern = isDsSubfield
-    ? new RegExp(`^\\s*([a-z0-9_@#$]+)\\s+(packed|zoned|int|uns|bindec)\\s*\\(\\s*(\\d+)(?:\\s*:\\s*(\\d+))?\\s*\\)`, 'i')
-    : new RegExp(`dcl-s\\s+([a-z0-9_@#$]+)\\s+(packed|zoned|int|uns|bindec)\\s*\\(\\s*(\\d+)(?:\\s*:\\s*(\\d+))?\\s*\\)`, 'i');
+  const fullPattern = isDsSubfield ? RE_NUMERIC_SUBFIELD : RE_NUMERIC_DCL_S;
 
   const match = text.match(fullPattern);
   if (!match) return null;
@@ -41,7 +43,7 @@ function parseNumericDecl(text: string, isDsSubfield: boolean = false): NumericV
   if (type === 'packed' || type === 'zoned' || type === 'bindec') {
     return { name, totalDigits: firstNum, decDigits: secondNum };
   } else if (type === 'int' || type === 'uns') {
-    const digitMap: Record<number, number> = { 3: 5, 5: 10, 10: 19, 20: 20 };
+    const digitMap: Record<number, number> = { 3: 3, 5: 5, 10: 10, 20: type === 'uns' ? 20 : 19 };
     const digits = digitMap[firstNum] || firstNum;
     return { name, totalDigits: digits, decDigits: 0 };
   }
@@ -90,25 +92,27 @@ function calcRequiredCapacity(
 /**
  * Determines whether a line is an actual assignment (arithmetic or literal).
  */
-function extractAssignment(cleanLine: string): { target: string; expr: string } | null {
-  const trimmed = cleanLine.trim();
+function extractAssignment(cleanLine: string): { target: string; expr: string; compoundOp: '+' | '-' | '*' | '/' | null } | null {
+  const trimmed = cleanLine.trim().replace(/^(?:(?:CL\d{2,4}|\d{1,6})\s+)?/i, '');
 
   if (trimmed.startsWith('/') || trimmed.startsWith('**')) return null;
-  if (/^\s*dcl-/i.test(trimmed)) return null;
-  if (/^\s*ctl-opt/i.test(trimmed)) return null;
-  if (/^\s*exec\s+sql/i.test(trimmed)) return null;
-  if (/^\s*(?:if|dow|dou|when|for|elseif|on-error|monitor)\b/i.test(trimmed)) return null;
-  if (/^\s*return\b/i.test(trimmed)) return null;
+  if (/^dcl-/i.test(trimmed)) return null;
+  if (/^ctl-opt/i.test(trimmed)) return null;
+  if (/^exec\s+sql/i.test(trimmed)) return null;
+  if (/^(?:if|dow|dou|when|for|elseif|on-error|monitor|select|other)\b/i.test(trimmed)) return null;
+  if (/^return\b/i.test(trimmed)) return null;
 
-  const m = cleanLine.match(/(?:\b(?:eval|evalr)\s+)?([a-z0-9_@#$]+)\s*(?:\+=|-=|\*=|\/=|=)\s*(.+?)\s*;?\s*$/i);
+  const m = cleanLine.match(/(?:\b(?:eval|evalr)\s+)?([a-z0-9_@#$]+)\s*(\+=|-=|\*=|\/=|=)\s*(.+?)\s*;?\s*$/i);
   if (!m) return null;
 
   const target = m[1].toUpperCase();
-  const expr = m[2];
+  const opTok = m[2];
+  const expr = m[3];
 
   if (RPG_KEYWORDS.has(target)) return null;
 
-  return { target, expr };
+  const compoundOp = opTok === '+=' ? '+' : opTok === '-=' ? '-' : opTok === '*=' ? '*' : opTok === '/=' ? '/' : null;
+  return { target, expr, compoundOp };
 }
 
 /**
@@ -175,11 +179,11 @@ export const arithmeticOverflowRule: Rule = {
     for (const line of lines) {
       if (line.isComment) continue;
 
-      const cleanLine = line.text.replace(/'(?:[^']|'')*'/g, m => ' '.repeat(m.length));
+      const cleanLine = maskStrings(stripInlineComment(line.text));
       const assign = extractAssignment(cleanLine);
       if (!assign) continue;
 
-      const { target, expr } = assign;
+      const { target, expr, compoundOp } = assign;
       const targetVar = varMap.get(target);
       if (!targetVar) continue; // Zero false positives: target must be declared locally
 
@@ -226,11 +230,18 @@ export const arithmeticOverflowRule: Rule = {
       if (literalFlagged) continue;
 
       // Check arithmetic operations
-      const op = detectDominantOp(expr);
+      let op: 'mul' | 'add' | null;
+      if (compoundOp === '*') {
+        op = 'mul';
+      } else if (compoundOp === '+' || compoundOp === '-') {
+        op = detectDominantOp(expr) || 'add';
+      } else {
+        op = detectDominantOp(expr);
+      }
       if (!op) continue;
 
       // Extract variable and literal operands
-      const varTokens = expr.match(/\b[a-z0-9_@#$]+\b/gi) || [];
+      const varTokens = expr.match(/(?:\d+\.\d+|[a-z0-9_@#$]+)/gi) || [];
       const operandVars: NumericVarInfo[] = [];
       const seen = new Set<string>();
 
@@ -252,11 +263,17 @@ export const arithmeticOverflowRule: Rule = {
         }
       }
 
-      const isSelfRef = new RegExp(`\\b${target}\\b`, 'i').test(expr);
-      if (isSelfRef && op === 'add') continue;
+      const isSelfRef = identRegex(target).test(expr.toUpperCase());
+      const effectivelySelfRef = isSelfRef || compoundOp === '+' || compoundOp === '-' || compoundOp === '*';
+      if (effectivelySelfRef && op === 'add') {
+        const allSmaller =
+          operandVars.length > 0 &&
+          operandVars.every(v => (v.totalDigits - v.decDigits) < targetIntDigits && v.decDigits <= targetVar.decDigits);
+        if (allSmaller) continue;
+      }
 
       let allOperands: NumericVarInfo[];
-      if (isSelfRef && op === 'mul') {
+      if (effectivelySelfRef) {
         allOperands = [targetVar, ...operandVars];
       } else {
         allOperands = operandVars;

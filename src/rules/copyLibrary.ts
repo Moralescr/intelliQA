@@ -1,16 +1,18 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { getSeverity, stripInlineComment } from '../helpers';
 
-const copyPattern = /(?:^|\s)\/(copy|include)\s+([^/\s,]+)\//i;
+const copyPattern = /(?:^|\s|^\s*CL\d{2,4})\/(copy|include)\s+(?!['"])([^/\s,'"]+)\s*\//i;
 
 export const copyLibraryRule: Rule = {
   name: 'CPY-001',
   configKey: 'rules.copyLibrary',
   checkLine(line: LineMetadata, config: vscode.WorkspaceConfiguration): LintResult[] {
     const results: LintResult[] = [];
+    if (line.isComment) return results;
 
-    const match = line.text.match(copyPattern);
+    const codeText = stripInlineComment(line.text);
+    const match = codeText.match(copyPattern);
     if (match) {
       const directive = match[1]; // copy or include
       const library = match[2];
@@ -18,8 +20,8 @@ export const copyLibraryRule: Rule = {
       const libUpper = library.toUpperCase();
       if (libUpper !== '*LIBL' && libUpper !== 'LIBFTP' && libUpper !== 'CGIDEV2') {
         const severity = getSeverity(config.get<string>('severity.copyLibrary', 'error'));
-        const directiveIndex = line.text.toLowerCase().indexOf(`/${directive.toLowerCase()}`);
-        const afterDirective = line.text.substring(directiveIndex + directive.length + 1);
+        const directiveIndex = codeText.toLowerCase().indexOf(`/${directive.toLowerCase()}`);
+        const afterDirective = codeText.substring(directiveIndex + directive.length + 1);
         const libraryIndex = directiveIndex + directive.length + 1 + afterDirective.indexOf(library);
 
         results.push({

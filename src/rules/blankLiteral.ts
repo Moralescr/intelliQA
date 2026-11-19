@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
 import { getSeverity, parseStatements, isCopybook } from '../helpers';
 
+const RE_CONDITIONAL_STMT = /^\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?(?:IF|ELSEIF|ELSE\s+IF|WHEN|DOW|DOU)\b/i;
+
 /**
  * Extracts names of variables and subfields declared as VARCHAR in full free format.
  */
@@ -68,6 +70,11 @@ export const blankLiteralRule: Rule = {
           rule: 'VAR-002',
           severity
         });
+        continue;
+      }
+
+      // Ignore conditional comparisons (e.g., if wNom = ''; or when wNom = ' ';)
+      if (RE_CONDITIONAL_STMT.test(text)) {
         continue;
       }
 

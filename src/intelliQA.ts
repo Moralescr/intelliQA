@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
-import { LintResult, Rule, LineMetadata } from './types';
-import { isComment, parseStatements, isRpgFile, computeModifiedLines } from './helpers';
-import { FilterScope, isLineMatchingFilter } from './projectFilter';
+import { LintResult, Rule, LineMetadata, Statement } from './types';
+import { isComment, parseStatements, isRpgFile, isCFile, computeModifiedLines } from './helpers';
+import { FilterScope, isLineMatchingFilter, isFilterScopeMatching } from './projectFilter';
 
 // Rules
 import { requireFreeRule } from './rules/requireFree';
@@ -32,8 +32,13 @@ import { sqlMaxJoinsRule } from './rules/sqlMaxJoins';
 import { avoidDynamicSqlRule } from './rules/avoidDynamicSql';
 import { sqlSetOptionDatfmtRule } from './rules/sqlSetOptionDatfmt';
 import { requireChangeTagRule } from './rules/requireChangeTag';
+import { cUnsafeFunctionsRule } from './rules/cUnsafeFunctions';
 
 export { LintResult };
+
+const RE_CL_TAG = /\bCL\d{2,3}\b/i;
+const baselineClTagCache = new WeakMap<string[], boolean>();
+const C_COMPATIBLE_RULES = new Set(['C-001', 'CPY-002', 'TAG-001']);
 
 export const DEFAULT_RULES: Rule[] = [
   requireFreeRule,
@@ -63,7 +68,8 @@ export const DEFAULT_RULES: Rule[] = [
   sqlMaxJoinsRule,
   avoidDynamicSqlRule,
   sqlSetOptionDatfmtRule,
-  requireChangeTagRule
+  requireChangeTagRule,
+  cUnsafeFunctionsRule
 ];
 
 export class IntelliQA {
@@ -76,6 +82,9 @@ export class IntelliQA {
   private allRules: Rule[];
   private lastAnalyzedMap = new Map<string, { version: number }>();
   private activeFilters = new Map<string, FilterScope>();
+  private diagnosticsFilterByUri = new Map<string, FilterScope | undefined>();
+  private lastUriByFilterKey = new Map<string, vscode.Uri>();
+  private batchProjectFilter?: FilterScope;
   public lastActiveFilter?: FilterScope;
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection, rules: Rule[] = DEFAULT_RULES) {
@@ -137,24 +146,93 @@ export class IntelliQA {
     this.originalDocumentLines.delete(uri.toString());
   }
 
-  // Active Project Filters
-  getActiveFilter(uri: vscode.Uri): FilterScope | undefined {
-    return this.activeFilters.get(uri.toString());
+  private getFilterKey(uri: vscode.Uri): string {
+    if (uri.scheme === 'member' && typeof uri.path === 'string') {
+      return `member:${uri.path.toLowerCase()}`;
+    }
+    return uri.toString().toLowerCase();
   }
 
-  setActiveFilter(uri: vscode.Uri, filter?: FilterScope): void {
+  // Active Project Filters
+  getActiveFilter(uri: vscode.Uri): FilterScope | undefined {
+    return this.activeFilters.get(this.getFilterKey(uri));
+  }
+
+  setActiveFilter(uri: vscode.Uri, filter?: FilterScope, updateLastActive: boolean = true): void {
+    const key = this.getFilterKey(uri);
     if (filter && filter.type !== 'ALL') {
-      this.activeFilters.set(uri.toString(), filter);
+      this.activeFilters.set(key, filter);
+      if (updateLastActive) {
+        this.lastActiveFilter = filter;
+        if (this.batchProjectFilter && !isFilterScopeMatching(filter, this.batchProjectFilter)) {
+          this.batchProjectFilter = undefined;
+        }
+      }
+    } else {
+      this.activeFilters.delete(key);
+      if (updateLastActive) {
+        this.batchProjectFilter = undefined;
+        this.lastActiveFilter = undefined;
+      }
+    }
+  }
+
+  getBatchFilter(): FilterScope | undefined {
+    return this.batchProjectFilter;
+  }
+
+  setBatchFilter(filter?: FilterScope): void {
+    if (filter && filter.type !== 'ALL') {
+      this.batchProjectFilter = filter;
       this.lastActiveFilter = filter;
     } else {
-      this.activeFilters.delete(uri.toString());
+      this.batchProjectFilter = undefined;
       this.lastActiveFilter = undefined;
     }
   }
 
-  clearActiveFilter(uri: vscode.Uri): void {
-    this.activeFilters.delete(uri.toString());
+  resetAllFilters(): void {
+    this.activeFilters.clear();
+    this.diagnosticsFilterByUri.clear();
+    this.lastUriByFilterKey.clear();
+    this.lastAnalyzedMap.clear();
+    this.batchProjectFilter = undefined;
     this.lastActiveFilter = undefined;
+  }
+
+  /**
+   * Clears previous analysis diagnostics and project filters so a new manual
+   * single-file analysis focuses strictly on the target source file.
+   */
+  startFreshFileAnalysis(uri: vscode.Uri, filter?: FilterScope): void {
+    this.diagnosticCollection.clear();
+    this.resetAllFilters();
+    if (filter && filter.type !== 'ALL') {
+      this.setActiveFilter(uri, filter);
+    }
+  }
+
+  getDiagnosticsFilter(uri: vscode.Uri): FilterScope | undefined {
+    return this.diagnosticsFilterByUri.get(this.getFilterKey(uri));
+  }
+
+  doesUriMatchFilter(uri: vscode.Uri, targetFilter?: FilterScope): boolean {
+    const key = this.getFilterKey(uri);
+    const uriFilter = this.diagnosticsFilterByUri.get(key) ?? this.activeFilters.get(key);
+    if (!targetFilter || targetFilter.type === 'ALL') {
+      return !uriFilter || uriFilter.type === 'ALL';
+    }
+    return isFilterScopeMatching(uriFilter, targetFilter);
+  }
+
+  clearActiveFilter(uri: vscode.Uri): void {
+    const key = this.getFilterKey(uri);
+    if (!(this.batchProjectFilter && this.doesUriMatchFilter(uri, this.batchProjectFilter))) {
+      this.activeFilters.delete(key);
+    }
+    if (!this.batchProjectFilter && this.activeFilters.size === 0) {
+      this.lastActiveFilter = undefined;
+    }
     this.sessionModifiedLines.delete(uri.toString());
     this.originalDocumentLines.delete(uri.toString());
     this.clearSessionIgnores(uri);
@@ -200,8 +278,9 @@ export class IntelliQA {
     if (filter) {
       this.setActiveFilter(document.uri, filter);
     }
+    const filterKey = this.getFilterKey(document.uri);
     const last = this.lastAnalyzedMap.get(uriStr);
-    if (!force && !filter && last && last.version === document.version) {
+    if (!force && !filter && last && last.version === document.version && this.lastUriByFilterKey.has(filterKey)) {
       return [];
     }
     this.lastAnalyzedMap.set(uriStr, { version: document.version });
@@ -220,6 +299,9 @@ export class IntelliQA {
   }
 
   analyzeTextContent(uri: vscode.Uri, contentText: string, filter?: FilterScope): LintResult[] {
+    if (filter) {
+      this.setActiveFilter(uri, filter, !this.isBatchAnalyzing);
+    }
     const rawLines = contentText.split(/\r?\n/);
     return this.analyzeLines(uri, rawLines, filter);
   }
@@ -229,23 +311,34 @@ export class IntelliQA {
 
     if (!this.config.get<boolean>('enable', true)) {
       this.diagnosticCollection.delete(uri);
+      this.diagnosticsFilterByUri.delete(this.getFilterKey(uri));
       return [];
     }
 
     const results: LintResult[] = [];
     const linesMetadata: LineMetadata[] = [];
+    const filename = vscode.workspace.asRelativePath(uri);
+    const isCSource = isCFile(filename);
 
     // Filter active rules and separate by type
-    const activeRules = this.allRules.filter(rule => !!this.config.get<boolean>(rule.configKey));
+    const activeRules = this.allRules.filter(rule => {
+      if (!this.config.get<boolean>(rule.configKey)) {
+        return false;
+      }
+      if (isCSource && !C_COMPATIBLE_RULES.has(rule.name.toUpperCase())) {
+        return false;
+      }
+      return true;
+    });
     if (activeRules.length === 0) {
       this.diagnosticCollection.delete(uri);
+      this.diagnosticsFilterByUri.delete(this.getFilterKey(uri));
       return [];
     }
 
     const lineRules = activeRules.filter(r => r.checkLine);
     const documentRules = activeRules.filter(r => r.checkDocument);
 
-    const filename = vscode.workspace.asRelativePath(uri);
     for (let i = 0; i < rawLines.length; i++) {
       const text = rawLines[i];
       linesMetadata.push({
@@ -256,9 +349,8 @@ export class IntelliQA {
       });
     }
 
-    // Parse ignore comments and configuration
+    // Load configured and temporary session ignores
     const fileIgnoredRules = new Set<string>();
-    const lineIgnoredRules = new Map<number, Set<string>>();
 
     // Load ignores from configuration settings
     const ignoreList = this.config.get<Record<string, string[]>>('ignoreList', {});
@@ -277,79 +369,38 @@ export class IntelliQA {
       }
     }
 
-    for (let i = 0; i < linesMetadata.length; i++) {
-      const line = linesMetadata[i];
-      if (line.isComment) {
-        // File-level ignore: // intelliqa-ignore: rule-1, rule-2
-        const fileMatch = line.text.match(/^\/\/(\s*)intelliqa-ignore(?::\s*([a-z0-9_,\s*-]+))?/i);
-        if (fileMatch) {
-          if (fileMatch[2]) {
-            const parts = fileMatch[2].split(',').map(s => s.trim().toUpperCase());
-            for (const part of parts) {
-              if (part.includes('-')) {
-                fileIgnoredRules.add(part);
-              }
-            }
-          } else {
-            fileIgnoredRules.add('*');
-          }
-        }
-
-        // Next-line ignore: // intelliqa-ignore-next-line: rule-1, rule-2
-        const nextLineMatch = line.text.match(/^\/\/(\s*)intelliqa-ignore-next-line(?::\s*([a-z0-9_,\s*-]+))?/i);
-        if (nextLineMatch) {
-          const ignored = lineIgnoredRules.get(i + 1) || new Set<string>();
-          if (nextLineMatch[2]) {
-            const parts = nextLineMatch[2].split(',').map(s => s.trim().toUpperCase());
-            for (const part of parts) {
-              ignored.add(part);
-            }
-          } else {
-            ignored.add('*');
-          }
-          lineIgnoredRules.set(i + 1, ignored);
-        }
-
-        // Current-line ignore: // intelliqa-ignore-line: rule-1, rule-2
-        const inlineMatch = line.text.match(/\/\/(\s*)intelliqa-ignore-line(?::\s*([a-z0-9_,\s*-]+))?/i);
-        if (inlineMatch) {
-          const ignored = lineIgnoredRules.get(i) || new Set<string>();
-          if (inlineMatch[2]) {
-            const parts = inlineMatch[2].split(',').map(s => s.trim().toUpperCase());
-            for (const part of parts) {
-              ignored.add(part);
-            }
-          } else {
-            ignored.add('*');
-          }
-          lineIgnoredRules.set(i, ignored);
-        }
-      }
-    }
-
     // Parse statements once and share across all document rules
     const cachedStatements = parseStatements(linesMetadata);
-    const activeFilterForDoc = filter || this.activeFilters.get(uri.toString());
+    const uriKey = uri.toString();
+    const activeFilterForDoc = filter || this.getActiveFilter(uri);
 
-    // Determine modified lines using line diff against original document baseline
-    let modifiedLinesForDoc = this.sessionModifiedLines.get(uri.toString());
-    if (this.originalDocumentLines.has(uri.toString())) {
-      const orig = this.originalDocumentLines.get(uri.toString())!;
-      const diffModified = computeModifiedLines(rawLines, orig);
-      if (modifiedLinesForDoc && modifiedLinesForDoc.size > 0) {
-        modifiedLinesForDoc = new Set<number>([...modifiedLinesForDoc, ...diffModified]);
+    // TAG-001 optimization: check if the BASELINE (original document at session start)
+    // had any CL tags (cached via WeakMap per baseline array instance).
+    // Also compute LCS line diff lazily only when TAG-001 will actually run.
+    const baselineLines = this.originalDocumentLines.get(uriKey);
+    let baselineHasClTags = false;
+    if (baselineLines) {
+      const cachedHasTags = baselineClTagCache.get(baselineLines);
+      if (cachedHasTags !== undefined) {
+        baselineHasClTags = cachedHasTags;
       } else {
-        modifiedLinesForDoc = diffModified;
+        baselineHasClTags = baselineLines.some(l => RE_CL_TAG.test(l));
+        baselineClTagCache.set(baselineLines, baselineHasClTags);
       }
     }
 
-    // TAG-001 optimization: check if the BASELINE (original document at session start)
-    // had any CL tags. If it didn't, the file is new/has no change control history,
-    // and TAG-001 should not be enforced — even if the user adds CL00 during this session.
-    const baselineLines = this.originalDocumentLines.get(uri.toString());
-    const baselineHasClTags = baselineLines
-      ? baselineLines.some(l => /\bCL\d{2,3}\b/i.test(l))
-      : false;
+    let modifiedLinesForDoc: Set<number> | undefined;
+    if (baselineHasClTags && documentRules.some(r => r.name === 'TAG-001')) {
+      modifiedLinesForDoc = this.sessionModifiedLines.get(uriKey);
+      if (baselineLines) {
+        const diffModified = computeModifiedLines(rawLines, baselineLines);
+        if (modifiedLinesForDoc && modifiedLinesForDoc.size > 0) {
+          modifiedLinesForDoc = new Set<number>([...modifiedLinesForDoc, ...diffModified]);
+        } else {
+          modifiedLinesForDoc = diffModified;
+        }
+      }
+    }
 
     for (const rule of documentRules) {
       if (rule.checkDocument) {
@@ -357,7 +408,11 @@ export class IntelliQA {
         if (rule.name === 'TAG-001' && !baselineHasClTags) {
           continue;
         }
-        results.push(...rule.checkDocument(linesMetadata, this.config, filename, cachedStatements, activeFilterForDoc, modifiedLinesForDoc));
+        try {
+          results.push(...rule.checkDocument(linesMetadata, this.config, filename, cachedStatements, activeFilterForDoc, modifiedLinesForDoc));
+        } catch (err) {
+          console.error(`Error executing rule ${rule.name}:`, err);
+        }
       }
     }
 
@@ -365,13 +420,44 @@ export class IntelliQA {
       for (const line of linesMetadata) {
         for (const rule of lineRules) {
           if (rule.checkLine) {
-            results.push(...rule.checkLine(line, this.config, filename));
+            try {
+              results.push(...rule.checkLine(line, this.config, filename));
+            } catch (err) {
+              console.error(`Error executing rule ${rule.name}:`, err);
+            }
           }
         }
       }
     }
 
-    const activeFilter = filter || this.activeFilters.get(uri.toString());
+    const activeFilter = filter || this.getActiveFilter(uri);
+    const fileScopeRules = new Set(
+      activeRules.filter(r => r.fileScope).map(r => r.name.toUpperCase())
+    );
+
+    const multilineStmtByStartLine = new Map<number, Statement>();
+    const lowerFilename = filename.toLowerCase();
+    const isSemicolonBasedSource =
+      !lowerFilename.endsWith('.pf') &&
+      !lowerFilename.endsWith('.lf') &&
+      !lowerFilename.endsWith('.dspf') &&
+      !lowerFilename.endsWith('.prtf') &&
+      !lowerFilename.endsWith('.clle') &&
+      !lowerFilename.endsWith('.txt');
+
+    if (isSemicolonBasedSource && activeFilter && activeFilter.type !== 'ALL' && !activeFilter.tags.has('CL00')) {
+      for (const stmt of cachedStatements) {
+        if (
+          stmt.endLine > stmt.startLine &&
+          stmt.endLine - stmt.startLine <= 50 &&
+          stmt.text.trimEnd().endsWith(';') &&
+          !/^\s*\*\*FREE\b/i.test(stmt.startLineText) &&
+          !multilineStmtByStartLine.has(stmt.startLine)
+        ) {
+          multilineStmtByStartLine.set(stmt.startLine, stmt);
+        }
+      }
+    }
 
     // Filter results using ignore maps and project filter
     const filteredResults = results.filter(result => {
@@ -382,28 +468,43 @@ export class IntelliQA {
         return false;
       }
 
-      const ignoredOnLine = lineIgnoredRules.get(line);
-      if (ignoredOnLine) {
-        if (ignoredOnLine.has('*') || ignoredOnLine.has(ruleName)) {
-          return false;
-        }
-      }
-
       if (activeFilter && activeFilter.type !== 'ALL') {
-        if (ruleName === 'TAG-001') {
+        if (ruleName === 'TAG-001' || fileScopeRules.has(ruleName)) {
           return true;
         }
         const lineText = linesMetadata[line]?.text || '';
-        if (!isLineMatchingFilter(lineText, activeFilter)) {
-          return false;
+        if (isLineMatchingFilter(lineText, activeFilter)) {
+          return true;
         }
+        if (multilineStmtByStartLine.size > 0) {
+          const stmt = multilineStmtByStartLine.get(line);
+          if (stmt) {
+            for (let k = stmt.startLine; k <= stmt.endLine; k++) {
+              const meta = linesMetadata[k];
+              if (meta && !meta.isComment && isLineMatchingFilter(meta.text, activeFilter)) {
+                return true;
+              }
+            }
+          }
+        }
+        return false;
       }
 
       return true;
     });
 
     const diagnostics = this.formatDiagnostics(filteredResults);
+    const filterKey = this.getFilterKey(uri);
+    const prevUri = this.lastUriByFilterKey.get(filterKey);
+    if (prevUri && prevUri.toString() !== uri.toString()) {
+      this.diagnosticCollection.delete(prevUri);
+    }
+    this.lastUriByFilterKey.set(filterKey, uri);
     this.diagnosticCollection.set(uri, diagnostics);
+    this.diagnosticsFilterByUri.set(
+      filterKey,
+      activeFilter && activeFilter.type !== 'ALL' ? activeFilter : undefined
+    );
     return filteredResults;
   }
 

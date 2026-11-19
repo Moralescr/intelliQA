@@ -51,14 +51,15 @@ function escapeRpgName(name: string): string {
  */
 function buildPositionalRegex(op: string, format: string): RegExp {
   const escaped = escapeRpgName(format);
+  const identEnd = '(?:[^A-Za-z0-9_@#$]|$)';
   if (KEYED_OPS.has(op)) {
     return new RegExp(
-      `\\b${op}\\b${EXTENDER}(?:\\s+(?:\\([^)]*\\)|'[^']*'|%[a-zA-Z]+\\([^)]*\\)|(?!${escaped}\\b)[^\\s;()]+))?\\s+${escaped}\\b`,
+      `\\b${op}\\b${EXTENDER}(?:\\s+(?:\\([^)]*\\)|'[^']*'|%[a-zA-Z]+\\([^)]*\\)|(?!${escaped}${identEnd})[^\\s;()]+))?\\s+${escaped}${identEnd}`,
       'i'
     );
   }
   return new RegExp(
-    `\\b${op}\\b${EXTENDER}\\s+${escaped}\\b`,
+    `\\b${op}\\b${EXTENDER}\\s+${escaped}${identEnd}`,
     'i'
   );
 }
@@ -92,10 +93,65 @@ function buildBareBifRegex(op: string): RegExp {
   );
 }
 
+const OPCODE_JUSTIFIES: Record<string, string[]> = {
+  'READ': ['INPUT'], 'READE': ['INPUT'], 'READP': ['INPUT'], 'READPE': ['INPUT'],
+  'CHAIN': ['INPUT'], 'SETLL': ['INPUT'], 'SETGT': ['INPUT'],
+  'EXFMT': ['INPUT', 'OUTPUT'],
+  '%EQUAL': ['INPUT'], '%FOUND': ['INPUT'], '%EOF': ['INPUT'],
+  'WRITE': ['OUTPUT'],
+  'UPDATE': ['UPDATE'],
+  'DELETE': ['DELETE']
+};
+
+const ALLOWED_USAGES_BY_OP: Record<string, string[]> = {
+  'READ': ['INPUT', 'UPDATE', 'DELETE'],
+  'READE': ['INPUT', 'UPDATE', 'DELETE'],
+  'READP': ['INPUT', 'UPDATE', 'DELETE'],
+  'READPE': ['INPUT', 'UPDATE', 'DELETE'],
+  'CHAIN': ['INPUT', 'UPDATE', 'DELETE'],
+  'SETLL': ['INPUT', 'UPDATE', 'DELETE'],
+  'SETGT': ['INPUT', 'UPDATE', 'DELETE'],
+  'WRITE': ['OUTPUT'],
+  'UPDATE': ['UPDATE'],
+  'DELETE': ['DELETE'],
+  'EXFMT': ['INPUT', 'OUTPUT', 'UPDATE'],
+  '%EQUAL': ['INPUT', 'UPDATE', 'DELETE'],
+  '%FOUND': ['INPUT', 'UPDATE', 'DELETE'],
+  '%EOF': ['INPUT', 'UPDATE', 'DELETE'],
+  '%OPEN': ['INPUT', 'OUTPUT', 'UPDATE', 'DELETE']
+};
+
+const ALL_OPS = [...POSITIONAL_OPS, ...BIF_OPS];
+
+const OP_DETECT_MAP = new Map<string, RegExp>();
+for (const op of ALL_OPS) {
+  const isBif = op.startsWith('%');
+  OP_DETECT_MAP.set(op, isBif
+    ? new RegExp(`%${op.slice(1)}\\b`, 'i')
+    : new RegExp(`\\b${op}\\b`, 'i'));
+}
+
+const BARE_BIF_REGEX_MAP = new Map<string, RegExp>();
+for (const op of BIF_OPS) {
+  if (op !== '%OPEN') {
+    BARE_BIF_REGEX_MAP.set(op, buildBareBifRegex(op));
+  }
+}
+
+const PRECISE_REGEX_CACHE = new Map<string, RegExp>();
+function getPreciseRegex(op: string, format: string): RegExp {
+  const key = `${op}::${format}`;
+  let regex = PRECISE_REGEX_CACHE.get(key);
+  if (!regex) {
+    regex = BIF_OPS.has(op) ? buildBifRegex(op, format) : buildPositionalRegex(op, format);
+    PRECISE_REGEX_CACHE.set(key, regex);
+  }
+  return regex;
+}
+
 export const fileUsageRule: Rule = {
   name: 'FIL-001',
   configKey: 'rules.fileUsage',
-  fileScope: true,
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, _filename: string = '', cachedStatements?: Statement[]): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.fileUsage', 'warning'));
@@ -200,71 +256,6 @@ export const fileUsageRule: Rule = {
 
     if (files.size === 0) return results;
 
-    // Opcode -> usage justification mapping
-    const opcodeJustifies: Record<string, string[]> = {
-      'READ': ['INPUT'], 'READE': ['INPUT'], 'READP': ['INPUT'], 'READPE': ['INPUT'],
-      'CHAIN': ['INPUT'], 'SETLL': ['INPUT'], 'SETGT': ['INPUT'],
-      'EXFMT': ['INPUT', 'OUTPUT'],
-      '%EQUAL': ['INPUT'], '%FOUND': ['INPUT'], '%EOF': ['INPUT'],
-      'WRITE': ['OUTPUT'],
-      'UPDATE': ['UPDATE'],
-      'DELETE': ['DELETE']
-    };
-
-    const allowedUsagesByOp: Record<string, string[]> = {
-      'READ': ['INPUT', 'UPDATE', 'DELETE'],
-      'READE': ['INPUT', 'UPDATE', 'DELETE'],
-      'READP': ['INPUT', 'UPDATE', 'DELETE'],
-      'READPE': ['INPUT', 'UPDATE', 'DELETE'],
-      'CHAIN': ['INPUT', 'UPDATE', 'DELETE'],
-      'SETLL': ['INPUT', 'UPDATE', 'DELETE'],
-      'SETGT': ['INPUT', 'UPDATE', 'DELETE'],
-      'WRITE': ['OUTPUT'],
-      'UPDATE': ['UPDATE'],
-      'DELETE': ['DELETE'],
-      'EXFMT': ['INPUT', 'OUTPUT', 'UPDATE'],
-      '%EQUAL': ['INPUT', 'UPDATE', 'DELETE'],
-      '%FOUND': ['INPUT', 'UPDATE', 'DELETE'],
-      '%EOF': ['INPUT', 'UPDATE', 'DELETE'],
-      '%OPEN': ['INPUT', 'OUTPUT', 'UPDATE', 'DELETE']
-    };
-
-    // All ops to scan
-    const allOps = [...POSITIONAL_OPS, ...BIF_OPS];
-
-    // Pre-compile opcode detection regex (fast first-pass to check if opcode exists in stmt)
-    const opDetectMap = new Map<string, RegExp>();
-    for (const op of allOps) {
-      const isBif = op.startsWith('%');
-      opDetectMap.set(op, isBif
-        ? new RegExp(`%${op.slice(1)}\\b`, 'i')
-        : new RegExp(`\\b${op}\\b`, 'i'));
-    }
-
-    // Pre-compile precise matching regex per (op, format) pair
-    const preciseRegexCache = new Map<string, RegExp>();
-    function getPreciseRegex(op: string, format: string): RegExp {
-      const key = `${op}::${format}`;
-      let regex = preciseRegexCache.get(key);
-      if (!regex) {
-        if (BIF_OPS.has(op)) {
-          regex = buildBifRegex(op, format);
-        } else {
-          regex = buildPositionalRegex(op, format);
-        }
-        preciseRegexCache.set(key, regex);
-      }
-      return regex;
-    }
-
-    // Pre-compile bare BIF regex for implicit argument detection
-    const bareBifRegexMap = new Map<string, RegExp>();
-    for (const op of BIF_OPS) {
-      if (op !== '%OPEN') { // %OPEN always requires explicit argument
-        bareBifRegexMap.set(op, buildBareBifRegex(op));
-      }
-    }
-
     // Track the last file/format used by a positional opcode (for bare BIF resolution)
     let lastOperatedFile: string | undefined;
 
@@ -277,10 +268,10 @@ export const fileUsageRule: Rule = {
       // Skip embedded SQL statements (FP-2 fix)
       if (RE_EXEC_SQL.test(text)) continue;
 
-      for (const op of allOps) {
-        if (!opDetectMap.get(op)!.test(text)) continue;
+      for (const op of ALL_OPS) {
+        if (!OP_DETECT_MAP.get(op)!.test(text)) continue;
 
-        const justifiesList = opcodeJustifies[op] || [];
+        const justifiesList = OPCODE_JUSTIFIES[op] || [];
 
         if (BIF_OPS.has(op)) {
           // BIF: check for explicit argument %FOUND(file) first
@@ -291,7 +282,7 @@ export const fileUsageRule: Rule = {
               if (info) {
                 for (const j of justifiesList) info.actualUsages.add(j);
 
-                const allowedUsages = allowedUsagesByOp[op] || [];
+                const allowedUsages = ALLOWED_USAGES_BY_OP[op] || [];
                 const isAllowed = Array.from(info.declaredUsages).some(decl => allowedUsages.includes(decl));
                 if (!isAllowed) {
                   results.push({
@@ -311,7 +302,7 @@ export const fileUsageRule: Rule = {
           // If no explicit argument matched, check for bare BIF (e.g. %found without parentheses)
           // and resolve to lastOperatedFile (FP-4 fix)
           if (!matched && op !== '%OPEN' && lastOperatedFile) {
-            const bareRegex = bareBifRegexMap.get(op);
+            const bareRegex = BARE_BIF_REGEX_MAP.get(op);
             if (bareRegex && bareRegex.test(text)) {
               const info = files.get(lastOperatedFile);
               if (info) {
@@ -328,7 +319,7 @@ export const fileUsageRule: Rule = {
                 for (const j of justifiesList) info.actualUsages.add(j);
                 lastOperatedFile = fileName; // Track for bare BIF resolution
 
-                const allowedUsages = allowedUsagesByOp[op] || [];
+                const allowedUsages = ALLOWED_USAGES_BY_OP[op] || [];
                 const isAllowed = Array.from(info.declaredUsages).some(decl => allowedUsages.includes(decl));
                 if (!isAllowed) {
                   results.push({

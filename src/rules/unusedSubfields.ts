@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
 import { getSeverity, isCopybook } from '../helpers';
-import { parseDataStructures, DsInfo, IDENT_CHARS, escapeRegExp, identRegex, codeUpper } from '../dsParser';
+import { parseDataStructures, DsInfo, IDENT_CHARS, escapeRegExp, codeUpper } from '../dsParser';
+
+const RE_IDENT_TOKENS = new RegExp(`[${IDENT_CHARS}]+`, 'g');
 
 /**
  * Rule DEF-002: Reports subfields of a data structure that are never used.
@@ -18,7 +20,6 @@ import { parseDataStructures, DsInfo, IDENT_CHARS, escapeRegExp, identRegex, cod
 export const unusedSubfieldsRule: Rule = {
   name: 'DEF-002',
   configKey: 'rules.unusedSubfields',
-  fileScope: true,
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = '', cachedStatements?: Statement[]): LintResult[] {
     const results: LintResult[] = [];
 
@@ -41,7 +42,15 @@ export const unusedSubfieldsRule: Rule = {
 
     const codeLines = lines
       .filter(l => !l.isComment)
-      .map(l => ({ index: l.index, upper: codeUpper(l) }));
+      .map(l => {
+        const upper = codeUpper(l);
+        const matches = upper.match(RE_IDENT_TOKENS);
+        return {
+          index: l.index,
+          upper,
+          tokens: matches ? new Set(matches) : new Set<string>()
+        };
+      });
 
     for (const ds of candidates) {
       results.push(...checkDataStructure(ds, codeLines, severity));
@@ -53,7 +62,7 @@ export const unusedSubfieldsRule: Rule = {
 
 function checkDataStructure(
   ds: DsInfo,
-  codeLines: { index: number; upper: string }[],
+  codeLines: { index: number; upper: string; tokens: Set<string> }[],
   severity: vscode.DiagnosticSeverity
 ): LintResult[] {
   const escName = escapeRegExp(ds.upperName);
@@ -69,12 +78,11 @@ function checkDataStructure(
   const wholeRe = new RegExp(
     `(?:^|[^${IDENT_CHARS}])${escName}(?:\\s*\\([^)]*\\))?(?!\\s*[.(${IDENT_CHARS}])`
   );
-  const subRegexes = ds.subfields.map(sf => ({ sf, re: identRegex(sf.upperName) }));
 
-  for (const { index, upper } of codeLines) {
+  for (const { index, upper, tokens } of codeLines) {
     const insideBlock = index >= ds.startLine && index <= ds.endLine;
 
-    if (!insideBlock) {
+    if (!insideBlock && tokens.has(ds.upperName)) {
       if (ds.isQualified) {
         let m: RegExpExecArray | null;
         qualifiedRe.lastIndex = 0;
@@ -89,11 +97,11 @@ function checkDataStructure(
     }
 
     if (!ds.isQualified) {
-      for (const { sf, re } of subRegexes) {
+      for (const sf of ds.subfields) {
         if (used.has(sf.upperName)) continue;
         // A subfield's own declaration does not count as usage
         if (index >= sf.startLine && index <= sf.endLine) continue;
-        if (re.test(upper)) {
+        if (tokens.has(sf.upperName)) {
           used.add(sf.upperName);
         }
       }

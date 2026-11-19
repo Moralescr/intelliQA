@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { getSeverity, stripInlineComment } from '../helpers';
 
-const indDeclPattern = /\bDCL-S\s+(\w+)\s+IND\b/i;
+const indDeclPattern = /\bDCL-S\s+([a-zA-Z0-9_@#$]+)\s+IND\b/i;
 const isSystemIndicator = (name: string) => /^\*IN/i.test(name);
 
-const assignPattern = /(\*IN[A-Z0-9_()]+|\b[A-Z0-9_]+)\s*=\s*'([01])'\s*(?=[;\s]|$)/gi;
+const assignPattern = /(\*IN[A-Z0-9_()]+|[A-Z_@#$][A-Z0-9_@#$]*)\s*=\s*'([01])'\s*(?=[;\s]|$)/gi;
+const RE_CONDITIONAL_STMT = /^\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?(?:IF|ELSEIF|ELSE\s+IF|WHEN|DOW|DOU)\b/i;
 
 export const indicatorLiteralRule: Rule = {
   name: 'IND-002',
@@ -40,13 +41,14 @@ export const indicatorLiteralRule: Rule = {
 
     for (const line of lines) {
       if (line.isComment) continue;
-      const decl = line.text.match(indDeclPattern);
+      const codeText = stripInlineComment(line.text);
+      const decl = codeText.match(indDeclPattern);
       if (decl) {
         const varName = decl[1];
         indicatorVars.add(varName.toLowerCase());
 
         // Check if initialized with '1' or '0' in the same DCL-S
-        const inzMatch = line.text.match(/INZ\s*\(\s*'([01])'\s*\)/i);
+        const inzMatch = codeText.match(/INZ\s*\(\s*'([01])'\s*\)/i);
         if (inzMatch && inzMatch.index !== undefined) {
           const literal = inzMatch[1];
           const literalIndex = inzMatch.index + inzMatch[0].indexOf(`'${literal}'`);
@@ -58,10 +60,12 @@ export const indicatorLiteralRule: Rule = {
     // Get assignments with '1' or '0'
     for (const line of lines) {
       if (line.isComment) continue;
+      const codeText = stripInlineComment(line.text);
+      if (RE_CONDITIONAL_STMT.test(codeText)) continue;
 
       let match;
       assignPattern.lastIndex = 0;
-      while ((match = assignPattern.exec(line.text)) !== null) {
+      while ((match = assignPattern.exec(codeText)) !== null) {
         const varName = match[1];
         const literal = match[2];
 

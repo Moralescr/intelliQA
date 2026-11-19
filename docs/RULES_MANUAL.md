@@ -1,8 +1,8 @@
 # Manual de Reglas de Calidad de Código de IntelliQA
 
-**IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)** y **CLLE** en sistemas **IBM i**. 
+**IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)**, **CLLE** y **C/C++** en sistemas **IBM i**. 
 
-Este manual describe en detalle las **28 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
+Este manual describe en detalle las **29 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
 
 ---
 
@@ -38,6 +38,7 @@ Este manual describe en detalle las **28 reglas** implementadas en la extensión
 | [**SQL-004**](#sql-004---evitar-sql-dinámico-desde-charvarchar) | `avoidDynamicSql` | Advertencia | Evita la ejecución de SQL dinámico (`PREPARE` / `EXECUTE IMMEDIATE`) desde variables `CHAR`/`VARCHAR`. |
 | [**SQL-005**](#sql-005---definir-set-option-datfmt--iso-con-fechas) | `sqlSetOptionDatfmt` | Advertencia | Exige `EXEC SQL SET OPTION DATFMT = *ISO;` en programas SQLRPGLE que utilicen fechas en SQL. |
 | [**TAG-001**](#tag-001---etiqueta-de-proyecto-obligatoria-en-líneas-modificadas) | `requireChangeTag` | Advertencia | Exige documentar la etiqueta de cambio (`CLxx`) en líneas modificadas en la sesión (o la del proyecto activo). |
+| [**C-001**](#c-001---funciones-inseguras-en-programas-c) | `cUnsafeFunctions` | Advertencia | Detecta llamadas a funciones C inseguras o propensas a *buffer overflow* y *format string* (`gets`, `scanf`, `strcpy`, `sprintf`, `printf`, etc.). |
 
 ---
 
@@ -829,12 +830,39 @@ Este manual describe en detalle las **28 reglas** implementadas en la extensión
 
 ---
 
+### C-001 - Funciones Inseguras en Programas C
+* **Nombre de configuración:** `intelliQA.rules.cUnsafeFunctions`
+* **Severidad:** Advertencia (Warning)
+* **Aplica a:** Archivos C/C++ (`.c`, `.cpp`, `.h`, `.hpp`, `.sqlc`, `.sqlcpp`).
+* **Justificación:** Funciones clásicas de la biblioteca estándar de C que no acotan la longitud del búfer o que reciben cadenas de formato dinámicas representan riesgos críticos de seguridad (*buffer overflow*, corrupción de memoria y vulnerabilidades de *format string*).
+* **Descripción:** Detecta llamadas a las siguientes funciones (ignorando comentarios `//`, comentarios de bloque `/* ... */`, literales `"..."`/`'...'` y accesos a miembros `.` / `->`):
+
+| Categoría | Función | Recomendación Segura |
+|:---|:---|:---|
+| Entrada de datos | `gets` | Use `fgets(buf, sizeof buf, stdin)` y quite el salto de línea con `buf[strcspn(buf, "\n")] = '\0'` |
+| Entrada de datos | `scanf` | Use `fgets` + `strtol`/`strtoul`/`strtod`, o `sscanf` con ancho máximo (ej. `"%19s"`) validando el valor de retorno |
+| Entrada de datos | `fscanf` | Use `fgets` + `strtol`/`strtoul`/`strtod`, o `sscanf` con ancho máximo validando el valor de retorno |
+| Entrada de datos | `sscanf` | Use `strtol`/`strtoul`/`strtod` validando `errno` y el puntero final, o `sscanf` con ancho máximo (tamaño del buffer - 1) |
+| Entrada de datos | `vscanf`, `vfscanf` | Use `fgets` + parseo manual con `strtol`/`strtod` |
+| Entrada de datos | `vsscanf` | Use `strtol`/`strtod` con validación, o parseo manual con límites de longitud |
+| Cadenas | `strcpy` | Use `snprintf(dst, sizeof dst, "%s", src)` y valide el retorno para detectar truncamiento |
+| Cadenas | `strcat` | Use `snprintf` con el espacio disponible, o `strncat(dst, src, sizeof dst - strlen(dst) - 1)` |
+| Cadenas | `wcscpy` | Use `wcsncpy` con terminador manual (`dst[N-1] = L'\0'`), o `swprintf(dst, N, L"%ls", src)` |
+| Cadenas | `wcscat` | Use `wcsncat` calculando el espacio restante (`N - wcslen(dst) - 1`) |
+| Formateo a buffer | `sprintf` | Use `snprintf(buf, sizeof buf, ...)` y valide que el retorno sea `>= 0` y `< sizeof buf` |
+| Formateo a buffer | `vsprintf` | Use `vsnprintf(buf, sizeof buf, fmt, ap)` y valide el retorno |
+| Salida con formato | `printf` | El formato debe ser siempre un literal: `printf("%s", txt)`. Para texto simple use `puts` o `fputs` |
+| Salida con formato | `fprintf` | El formato debe ser siempre un literal: `fprintf(f, "%s", txt)`. Para texto simple use `fputs` |
+| Salida con formato | `vprintf`, `vfprintf` | El formato debe ser un literal o un parámetro fijo no controlado por el usuario; nunca pase datos externos como formato |
+
+---
+
 ## Análisis Masivo de Archivos Fuente y Exportación de Reportes
 
 ### 1. Análisis de Archivos Físicos de Fuente Remotos (IBM i)
 Desde el explorador de objetos de la extensión **Code for IBM i**, es posible dar clic derecho sobre cualquier archivo físico de fuentes (ejemplo: `QRPGLESRC` o `QTEST`) y seleccionar **`RPG: Analizar miembros del archivo fuente`**.
 * Presenta un menú inicial para elegir si se desea analizar el archivo completo o **filtrar por un proyecto/tarea específico (`Qxxxx` / `CLxx`)**.
-* Examina todos los miembros remotos soportados (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`) en lotes paralelos.
+* Examina todos los miembros remotos soportados (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`, `.c`, `.cpp`, `.h`, `.hpp`, `.sqlc`, `.sqlcpp`) en lotes paralelos.
 * Consolida todos los hallazgos en el panel de Problemas de VS Code y emite un resumen interactivo al finalizar.
 
 ### 2. Exportación a CSV (`.csv`)
@@ -885,28 +913,12 @@ Ejecutando **`RPG: Analizar por Proyecto / Tarea (Qxxxx / CLxx)`** o haciendo cl
 
 ## Mecanismos de Exclusión e Ignorado de Reglas
 
-Para situaciones donde una regla no deba aplicar a una línea o archivo específico, IntelliQA provee tres mecanismos de exclusión:
+Para situaciones donde una regla no deba aplicar a una línea o archivo específico, IntelliQA provee dos mecanismos de exclusión:
 
-### 1. Comentarios de Ignorado en Código
-* **A nivel de archivo:**
-  ```rpgle
-  // intelliqa-ignore: DEF-001, VAR-001
-  // intelliqa-ignore (ignora todas las reglas para el archivo)
-  ```
-* **En la línea siguiente:**
-  ```rpgle
-  // intelliqa-ignore-next-line: IND-002
-  *in50 = '0';
-  ```
-* **En la misma línea:**
-  ```rpgle
-  wValor = ''; // intelliqa-ignore-line: VAR-002
-  ```
-
-### 2. Acción Rápida de Corrección (QuickFix / Bombilla 💡)
+### 1. Acción Rápida de Corrección (QuickFix / Bombilla 💡)
 Al situar el cursor sobre cualquier advertencia o error en el editor y presionar `Ctrl+.` (o clic en el ícono de la bombilla 💡), se ofrece la opción **`Ignorar regla [REGLA] temporalmente para este archivo`**, silenciando la regla durante la sesión de trabajo sin necesidad de modificar el código fuente.
 
-### 3. Configuración Permanente (`settings.json`)
+### 2. Configuración Permanente (`settings.json`)
 Es posible definir exclusiones persistentes por archivo en la configuración de VS Code:
 ```json
 "intelliQA.ignoreList": {
@@ -918,7 +930,7 @@ Es posible definir exclusiones persistentes por archivo en la configuración de 
 
 ## Panel de Configuración y Severidades
 
-Es posible habilitar, deshabilitar o ajustar los niveles de severidad de cada una de las 27 reglas a través del archivo de configuración `settings.json` de VS Code o mediante el comando interactivo **`RPG: Configurar reglas de IntelliQA`**.
+Es posible habilitar, deshabilitar o ajustar los niveles de severidad de cada una de las 29 reglas a través del archivo de configuración `settings.json` de VS Code o mediante el comando interactivo **`RPG: Configurar reglas de IntelliQA`**.
 
 ### Ejemplo de Configuración Personalizada (`settings.json`):
 ```json

@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { getSeverity, stripInlineComment } from '../helpers';
+
+const RE_SELECT_STAR = /\bSELECT\s+(?:[A-Z0-9_@#$]+\.)?\*/;
 
 export const selectAsteriskRule: Rule = {
   name: 'SQL-002',
@@ -9,13 +11,12 @@ export const selectAsteriskRule: Rule = {
     const results: LintResult[] = [];
     if (line.isComment) return results;
 
-    const severity = getSeverity(config.get<string>('severity.selectAsterisk', 'warning'));
-
-    // Search for SELECT followed by at least one space and an asterisk.
-    const regex = /\bSELECT\s+\*/;
-    const match = line.upperText.match(regex);
+    // Search for SELECT followed by * or alias.* (outside inline comments)
+    const upperCode = stripInlineComment(line.text).toUpperCase();
+    const match = upperCode.match(RE_SELECT_STAR);
 
     if (match) {
+      const severity = getSeverity(config.get<string>('severity.selectAsterisk', 'warning'));
       const column = match.index || 0;
       results.push({
         line: line.index,

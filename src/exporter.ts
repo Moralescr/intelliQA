@@ -14,12 +14,19 @@ export interface DiagnosticItem {
 }
 
 /**
- * Extracts all diagnostics currently registered in the DiagnosticCollection.
+ * Extracts all diagnostics currently registered in the DiagnosticCollection,
+ * optionally filtered by a URI predicate.
  */
-export function getAllDiagnostics(diagnosticCollection: vscode.DiagnosticCollection): DiagnosticItem[] {
+export function getAllDiagnostics(
+  diagnosticCollection: vscode.DiagnosticCollection,
+  uriFilter?: (uri: vscode.Uri) => boolean
+): DiagnosticItem[] {
   const items: DiagnosticItem[] = [];
 
   diagnosticCollection.forEach((uri, diagnostics) => {
+    if (uriFilter && !uriFilter(uri)) {
+      return;
+    }
     diagnostics.forEach(d => {
       const severityText =
         d.severity === vscode.DiagnosticSeverity.Error ? 'Error' :

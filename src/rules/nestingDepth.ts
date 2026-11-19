@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
-import { getSeverity, parseStatements, isCopybook } from '../helpers';
+import { getSeverity, parseStatements, isCopybook, maskStrings } from '../helpers';
 
 type BlockType = 'IF' | 'DOW' | 'DOU' | 'FOR';
 
@@ -45,7 +45,7 @@ export const nestingDepthRule: Rule = {
     const reportedLines = new Set<number>();
 
     for (const stmt of statements) {
-      const text = stmt.text;
+      const text = maskStrings(stmt.text);
 
       // Skip SQL statements entirely
       if (RE_EXEC_SQL.test(text)) {

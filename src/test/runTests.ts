@@ -28,17 +28,19 @@ import { blockLengthRule } from '../rules/blockLength';
 import { nestingDepthRule } from '../rules/nestingDepth';
 import { requireIfElseRule } from '../rules/requireIfElse';
 import { requireChangeTagRule } from '../rules/requireChangeTag';
+import { cUnsafeFunctionsRule } from '../rules/cUnsafeFunctions';
 import {
   parseProjectChangeLog,
   resolveUserFilterInput,
   createForwardRangeFilter,
   isLineMatchingFilter,
+  isFilterScopeMatching,
   findProjectInChangeLog,
   FilterScope
 } from '../projectFilter';
 import { IntelliQA } from '../intelliQA';
 import { RpgReportProvider } from '../reportProvider';
-import { isComment, isRpgFile, computeModifiedLines } from '../helpers';
+import { isComment, isRpgFile, isCFile, computeModifiedLines, parseStatements } from '../helpers';
 import { LineMetadata } from '../types';
 import { getAllDiagnostics } from '../exporter';
 import * as vscode from 'vscode';
@@ -670,7 +672,7 @@ function testCtlOptAz() {
     assert.ok(results[0].message.includes('ACTGRP'), 'Error should mention missing ACTGRP');
   }
 
-  // Test Case 10: CTL-OPT with option(*nodebugio) instead of option(*srcstmt) -> should fail
+  // Test Case 10: CTL-OPT with option(*nodebugio) instead of option(*srcstmt) -> should report disallowed option
   {
     const code = `
       CTL-OPT
@@ -682,11 +684,13 @@ function testCtlOptAz() {
     `;
     const lines = createLineMetadata(code, 'test.rpgle');
     const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
-    assert.strictEqual(results.length, 1, 'Should fail when option(*srcstmt) is missing');
-    assert.ok(results[0].message.includes('OPTION(*SRCSTMT)'), 'Error should mention missing OPTION(*SRCSTMT)');
+    assert.strictEqual(results.length, 1, 'Should fail when option(*srcstmt) is replaced by *nodebugio');
+    assert.ok(results[0].message.includes('*NODEBUGIO'), 'Error should mention *NODEBUGIO');
+    assert.ok(results[0].message.includes('OPTION(*SRCSTMT)'), 'Error should mention OPTION(*SRCSTMT)');
+    assert.ok(!results[0].message.includes('le faltan parámetros'), 'Error should not say parameters are missing when option() is present');
   }
 
-  // Test Case 11: CTL-OPT with option(*srcstmt:*nodebugio) -> should fail (only exact OPTION(*SRCSTMT) allowed)
+  // Test Case 11: CTL-OPT with option(*srcstmt:*nodebugio) -> should tell user to remove *NODEBUGIO
   {
     const code = `
       CTL-OPT
@@ -699,10 +703,13 @@ function testCtlOptAz() {
     const lines = createLineMetadata(code, 'test.rpgle');
     const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 1, 'Should fail when extra options like *nodebugio are added to option()');
+    assert.ok(results[0].message.includes('*NODEBUGIO'), 'Error should mention *NODEBUGIO');
+    assert.ok(results[0].message.includes('Elimínelas'), 'Error should tell user to remove disallowed options');
     assert.ok(results[0].message.includes('OPTION(*SRCSTMT)'), 'Error should mention OPTION(*SRCSTMT)');
+    assert.ok(!results[0].message.includes('le faltan parámetros'), 'Error should not say parameters are missing');
   }
 
-  // Test Case 12: CTL-OPT with any other extra value in option(*srcstmt:*nounref) -> should fail
+  // Test Case 12: CTL-OPT with any other extra value in option(*srcstmt:*nounref) -> should tell user to remove *NOUNREF
   {
     const code = `
       CTL-OPT
@@ -715,7 +722,56 @@ function testCtlOptAz() {
     const lines = createLineMetadata(code, 'test.rpgle');
     const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 1, 'Should fail when any extra option is present in option()');
+    assert.ok(results[0].message.includes('*NOUNREF'), 'Error should mention *NOUNREF');
     assert.ok(results[0].message.includes('OPTION(*SRCSTMT)'), 'Error should mention OPTION(*SRCSTMT)');
+    assert.ok(!results[0].message.includes('le faltan parámetros'), 'Error should not say parameters are missing');
+  }
+
+  // Test Case 13: CTL-OPT with option(*nodebugio: *srcstmt) -> points to option() line and tells user to remove *NODEBUGIO
+  {
+    const code = `
+      CTL-OPT
+        dftactgrp(*no)
+        alwnull(*usrctl)
+        option(*nodebugio: *srcstmt)
+        actgrp(*caller)
+        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const lines = createLineMetadata(code, 'test.rpgle');
+    const results = ctlOptAzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail for option(*nodebugio: *srcstmt)');
+    assert.strictEqual(results[0].line, 4, 'Should report directly on the option(...) line');
+    assert.ok(results[0].message.includes('*NODEBUGIO'), 'Error should mention *NODEBUGIO');
+    assert.ok(results[0].message.includes('Elimínelas'), 'Error should tell user to remove disallowed options');
+    assert.ok(!results[0].message.includes('le faltan parámetros'), 'Error should not say parameters are missing');
+  }
+
+  // Test Case 14: CTL-OPT with invalid datfmt(*ymd) in .sqlrpgle vs completely missing option()
+  {
+    const invalidDatfmtCode = `
+      CTL-OPT
+        dftactgrp(*no)
+        alwnull(*usrctl)
+        option(*srcstmt)
+        datfmt(*ymd)
+        actgrp(*caller)
+        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const invalidRes = ctlOptAzRule.checkDocument!(createLineMetadata(invalidDatfmtCode, 'test.sqlrpgle'), config, 'test.sqlrpgle');
+    assert.strictEqual(invalidRes.length, 1, 'Should fail for datfmt(*ymd)');
+    assert.ok(!invalidRes[0].message.includes('le faltan parámetros'), 'Present parameter with invalid value should not say missing');
+    assert.ok(invalidRes[0].message.includes('DATFMT(*ISO)'), 'Error should reference expected DATFMT(*ISO)');
+
+    const missingOptionCode = `
+      CTL-OPT
+        dftactgrp(*no)
+        alwnull(*usrctl)
+        actgrp(*caller)
+        copyright('EVERYCARD - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const missingRes = ctlOptAzRule.checkDocument!(createLineMetadata(missingOptionCode, 'test.rpgle'), config, 'test.rpgle');
+    assert.strictEqual(missingRes.length, 1);
+    assert.ok(missingRes[0].message.includes('le faltan parámetros'), 'Completely missing option() should still say parameters are missing');
   }
 }
 
@@ -908,17 +964,17 @@ function testSqlInjection() {
   {
     const code = `exec sql execute immediate mySqlString;`;
     const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => sqlInjectionRule.checkLine!(line, config, 'test.rpgle'));
+    const results = sqlInjectionRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 1, 'Should fail for execute immediate');
     assert.strictEqual(results[0].rule, 'SQL-001');
   }
 
-  // Test Case 2: SQL string concatenation -> should fail
+  // Test Case 2: SQL string concatenation with variable -> should fail
   {
     const code = `query = 'select * from users where id = ' + userId;`;
     const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => sqlInjectionRule.checkLine!(line, config, 'test.rpgle'));
-    assert.strictEqual(results.length, 1, 'Should fail for concatenating sql statement strings');
+    const results = sqlInjectionRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'Should fail for concatenating sql statement strings with variables');
     assert.strictEqual(results[0].rule, 'SQL-001');
   }
 
@@ -926,8 +982,55 @@ function testSqlInjection() {
   {
     const code = `exec sql select username into :user from users where id = :userId;`;
     const lines = createLineMetadata(code);
-    const results = lines.flatMap(line => sqlInjectionRule.checkLine!(line, config, 'test.rpgle'));
+    const results = sqlInjectionRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Safe SQL statements should pass');
+  }
+
+  // Test Case 4: Multi-line pure constant SQL literal concatenation with CL04 tag and '?' -> should pass
+  {
+    const code = [
+      "CL04            SqlStr = 'DELETE FROM AZWFS WHERE WFHFEG < ? ' +",
+      "CL04                     'AND WFHAPL = ? ';"
+    ].join('\n');
+    const lines = createLineMetadata(code);
+    const results = sqlInjectionRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Concatenating pure constant SQL string literals across lines should pass');
+  }
+
+  // Test Case 5: Single-line literal concatenation and += literal append -> should pass
+  {
+    const code = [
+      "SqlStr = 'SELECT A ' + 'FROM T WHERE ID = ?';",
+      "SqlStr += ' AND X = ?';"
+    ].join('\n');
+    const lines = createLineMetadata(code);
+    const results = sqlInjectionRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Single-line literal concatenation and += literal append should pass');
+  }
+
+  // Test Case 6: Multi-line concatenation with a variable or BIF -> should fail
+  {
+    const code = [
+      "CL04            SqlStr = 'DELETE FROM AZWFS WHERE WFHFEG < ' +",
+      "CL04                     %char(wFecha);"
+    ].join('\n');
+    const lines = createLineMetadata(code);
+    const results = sqlInjectionRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'Multi-line concatenation with BIF/variable should trigger SQL-001');
+    assert.strictEqual(results[0].rule, 'SQL-001');
+  }
+
+  // Test Case 7: Multi-line EXECUTE IMMEDIATE -> should fail
+  {
+    const code = [
+      "exec sql",
+      "  execute immediate :wSql;"
+    ].join('\n');
+    const lines = createLineMetadata(code);
+    const results = sqlInjectionRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'Multi-line EXECUTE IMMEDIATE should trigger SQL-001');
+    assert.strictEqual(results[0].rule, 'SQL-001');
+    assert.strictEqual(results[0].line, 1);
   }
 }
 
@@ -2926,9 +3029,10 @@ function testProjectFilter() {
     // Analyze with Q868 filter
     const results = linter.analyzeTextContent(mockUri, sourceCode, q868Filter);
 
-    // Should only contain violations from CL03 lines (lines 11 and 12 in 0-based index)
+    // Should only contain violations from CL03 lines (lines 12 and 13 in 0-based index) plus fileScope rules (FMT-001 on line 0)
     const ind002Results = results.filter(r => r.rule === 'IND-002');
     const def001Results = results.filter(r => r.rule === 'DEF-001');
+    const nonFileScopeResults = results.filter(r => r.rule !== 'FMT-001');
 
     assert.strictEqual(ind002Results.length, 1, 'Should find exactly 1 IND-002 error in CL03');
     assert.strictEqual(ind002Results[0].line, 12, 'IND-002 must be on CL03 line');
@@ -2936,7 +3040,8 @@ function testProjectFilter() {
     assert.strictEqual(def001Results.length, 1, 'Should find exactly 1 DEF-001 error in CL03');
     assert.strictEqual(def001Results[0].line, 13, 'DEF-001 must be on CL03 line');
 
-    assert.strictEqual(results.length, 2, 'Total errors should be exactly 2 for Q868 (CL03)');
+    assert.strictEqual(nonFileScopeResults.length, 2, 'Total non-fileScope errors should be exactly 2 for Q868 (CL03)');
+    assert.ok(results.some(r => r.rule === 'FMT-001'), 'File-scope rule FMT-001 must always be reported under project filters');
   }
 
   // Test Case 15: DDS Physical File header with arbitrary text and Q854 / Q1190
@@ -3108,6 +3213,99 @@ function testProjectFilter() {
     assert.ok(ruleCodes.includes('VAR-002'), 'CL00 filter should include untagged VAR-002 error');
     assert.ok(ruleCodes.includes('IND-002'), 'CL00 filter should include untagged IND-002 error');
     assert.ok(!ruleCodes.includes('OPC-002'), 'CL00 filter should NOT include CL01 OPC-002 error');
+  }
+
+  // Test Case 21: No false positives from bare numeric aliases (e.g. Q010 -> "10", Q001 -> "1") or other-project lines mentioning the tag
+  {
+    const changeLog = [
+      { clTag: 'CL01', clNumber: 1, description: 'Juan', projectId: 'Q001', rawLine: '' },
+      { clTag: 'CL02', clNumber: 2, description: 'Maria', projectId: 'Q010', rawLine: '' },
+      { clTag: 'CL04', clNumber: 4, description: 'Adrian', projectId: 'Q1190', rawLine: '' }
+    ];
+
+    const filterQ010 = resolveUserFilterInput('Q010', changeLog);
+    assert.ok(!filterQ010.tags.has('10'), 'Bare number "10" must NOT be added to line-matching tags');
+    assert.strictEqual(isLineMatchingFilter('       dcl-s wNombre char(10);', filterQ010), false, 'char(10) must NOT falsely match Q010');
+    assert.strictEqual(isLineMatchingFilter("CL01   *in50 = '1';", resolveUserFilterInput('Q001', changeLog)), true, 'CL01 line matches Q001');
+    assert.strictEqual(isLineMatchingFilter("       *in50 = '1';", resolveUserFilterInput('Q001', changeLog)), false, "Untagged line with '1' must NOT falsely match Q001");
+
+    const filterQ1190 = resolveUserFilterInput('Q1190', changeLog);
+    assert.ok(!filterQ1190.tags.has('1190'), 'Bare number "1190" must NOT be added to line-matching tags');
+    assert.strictEqual(isLineMatchingFilter("CL02   *in50 = '0'; // antes CL04", filterQ1190), false, 'CL02 line mentioning CL04 in comment must NOT match CL04');
+    assert.strictEqual(isLineMatchingFilter("       msg = 'Ticket Q1190';", filterQ1190), false, 'String literal mentioning Q1190 must NOT match Q1190');
+    assert.strictEqual(isLineMatchingFilter('CL04   /copy LDADRIANE/QTXTSRC,AZ2778', filterQ1190), true, 'CL04 /copy line must match Q1190');
+  }
+
+  // Test Case 22: Flexible IBM i header formats (Q-code before date/description, CLxx before // or *, A* DDS comments, borders |, continuation line)
+  {
+    const variedHeaders = [
+      '     A* CL00  Adrian Morales  20-ENE-2020  Q854 |',
+      '// CL01  Q350  Juan Perez  15-MAR-2021',
+      '// CL02: Maria Lopez  Q600  10/11/2022 - Ajuste de tabla',
+      'CL03  // Pedro Gomez  05-MAY-2025  Q900',
+      'CL04  *  Adrian Morales  18-NOV-2026  Q1190  *',
+      '// CL05  Adrian Morales  18-NOV-2026',
+      '//       Proyecto Q2200 - continuacion',
+      'CL04  // Comentario normal en el cuerpo sin codigo de proyecto',
+      'CL04   /copy LDADRIANE/QTXTSRC,AZ2778'
+    ];
+    const parsed = parseProjectChangeLog(variedHeaders);
+    assert.strictEqual(parsed.length, 6, `Should parse 6 header entries (CL00..CL05), got ${parsed.length}: ${parsed.map(e => `${e.clTag}=${e.projectId}`).join(', ')}`);
+    assert.strictEqual(parsed.find(e => e.clTag === 'CL00')?.projectId, 'Q854');
+    assert.strictEqual(parsed.find(e => e.clTag === 'CL01')?.projectId, 'Q350');
+    assert.strictEqual(parsed.find(e => e.clTag === 'CL02')?.projectId, 'Q600');
+    assert.strictEqual(parsed.find(e => e.clTag === 'CL03')?.projectId, 'Q900');
+    assert.strictEqual(parsed.find(e => e.clTag === 'CL04')?.projectId, 'Q1190');
+    assert.strictEqual(parsed.find(e => e.clTag === 'CL05')?.projectId, 'Q2200');
+  }
+
+  // Test Case 23: End-to-end detection of CPY-001 on "CL04   /copy LDADRIANE/QTXTSRC,AZ2778" (and no-space "CL04/copy") under project filter Q1190
+  {
+    const mockCollection = { set: () => { }, delete: () => { }, get: () => [], clear: () => { } } as any;
+    const linter = new IntelliQA(mockCollection);
+    const mockUri = { toString: () => 'AZ2778.rpgle', scheme: 'file', fsPath: 'AZ2778.rpgle' } as any;
+
+    const sourceCode = [
+      '**FREE',
+      '// CL01  Juan Perez      15-MAR-2021  Q010',
+      'CL04  // Adrian Morales  18-NOV-2026  Q1190',
+      'ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) actgrp(*caller) copyright(\'AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.\');',
+      'CL01   dcl-s oldVar char(10);',
+      'CL04   /copy LDADRIANE/QTXTSRC,AZ2778',
+      'CL04/copy LDADRIANE/QTXTSRC,AZ2779'
+    ].join('\n');
+
+    const changeLog = parseProjectChangeLog(sourceCode.split('\n'));
+    const q1190Filter = resolveUserFilterInput('Q1190', changeLog);
+    const results = linter.analyzeTextContent(mockUri, sourceCode, q1190Filter);
+    const cpyErrors = results.filter(r => r.rule === 'CPY-001');
+    assert.strictEqual(cpyErrors.length, 2, `Should detect both CL04 /copy LDADRIANE violations under Q1190 filter, got ${cpyErrors.length}`);
+    assert.ok(cpyErrors.every(r => r.message.includes('LDADRIANE')), 'CPY-001 message must identify LDADRIANE');
+    assert.ok(!results.some(r => r.rule === 'DEF-001'), 'CL01 unused variable must NOT leak into Q1190 (CL04) filter');
+  }
+
+  // Test Case 24: DDS/fixed-format 5-char tags touching col 6 spec (Q1190A, CL001A) + numeric batch input "1190" -> Q1190
+  {
+    const batch1190 = resolveUserFilterInput('1190', []);
+    assert.strictEqual(batch1190.projectId, 'Q1190', 'Numeric batch input 1190 must resolve to Q1190, not CL1190');
+    assert.ok(batch1190.tags.has('Q1190'), 'Batch 1190 filter must include Q1190 tag');
+    assert.ok(!batch1190.tags.has('1190'), 'Batch 1190 filter must NOT include bare number 1190');
+
+    assert.strictEqual(isLineMatchingFilter('Q1190A          R RADRKL', batch1190), true, 'DDS Q1190A touching col 6 must match Q1190');
+    const cl001Filter = resolveUserFilterInput('CL001', []);
+    assert.strictEqual(isLineMatchingFilter('CL001A            CAMPO1        10A', cl001Filter), true, 'DDS CL001A touching col 6 must match CL001');
+    assert.strictEqual(isLineMatchingFilter('CL0010            CAMPO2        10A', cl001Filter), false, 'CL0010 must NOT match CL001');
+
+    // Project with both CL00 and CL02 must include CL02 lines as well as untagged lines, while excluding CL01
+    const multiCl00Log = [
+      { clTag: 'CL00', clNumber: 0, description: 'Init', projectId: 'Q854', rawLine: '' },
+      { clTag: 'CL01', clNumber: 1, description: 'Other', projectId: 'Q999', rawLine: '' },
+      { clTag: 'CL02', clNumber: 2, description: 'Fix', projectId: 'Q854', rawLine: '' }
+    ];
+    const q854Filter = resolveUserFilterInput('Q854', multiCl00Log);
+    assert.strictEqual(isLineMatchingFilter('       x = 1;', q854Filter), true, 'Untagged line matches Q854 (CL00)');
+    assert.strictEqual(isLineMatchingFilter('CL02   y = 2;', q854Filter), true, 'CL02 line matches Q854 (CL00, CL02)');
+    assert.strictEqual(isLineMatchingFilter('CL01   z = 3;', q854Filter), false, 'CL01 line must NOT match Q854');
   }
 
   console.log('    \x1b[32m✔ All projectFilter tests passed\x1b[0m');
@@ -3326,6 +3524,71 @@ async function testReportProvider() {
   assert.ok(htmlWithItems.includes('Corregido'), 'Report must render resolved status badge');
   assert.ok(htmlWithItems.includes('pill-resolved'), 'Report must render pill-resolved class');
   assert.ok(htmlWithItems.includes('Estado:'), 'Report must render review filter buttons');
+  assert.ok(htmlWithItems.includes('@media (max-width: 768px)'), 'Report must include 768px responsive breakpoint');
+  assert.ok(htmlWithItems.includes('@media (max-width: 480px)'), 'Report must include 480px responsive breakpoint');
+  assert.ok(htmlWithItems.includes('class="sev-cell"'), 'Report must include sev-cell class for responsive layout');
+  assert.ok(htmlWithItems.includes('class="status-cell"'), 'Report must include status-cell class for responsive layout');
+  assert.ok(htmlWithItems.includes('class="rule-cell"'), 'Report must include rule-cell class for responsive layout');
+  assert.ok(htmlWithItems.includes('class="loc-cell"'), 'Report must include loc-cell class for responsive layout');
+  assert.ok(htmlWithItems.includes('class="msg-cell"'), 'Report must include msg-cell class for responsive layout');
+
+  // Verify showReport 1-to-1 matching:
+  // 1) Multiple occurrences of the same rule with identical message on different lines are NOT collapsed
+  // 2) Dynamic message updates on the same line/rule update in-place without false "Corregido"
+  // 3) Only genuinely removed diagnostics become "Corregido"
+  const makeDiag = (line0: number, rule: string, message: string, sev = vscode.DiagnosticSeverity.Error) => {
+    const d = new vscode.Diagnostic(
+      new vscode.Range(new vscode.Position(line0, 0), new vscode.Position(line0, 10)),
+      message,
+      sev
+    );
+    d.code = rule;
+    return d;
+  };
+
+  provider.clearSessionHistory();
+  const indMsg = "REGLA IND-002: Se asigna o compara el literal '1' o '0' a un indicador. Utilice *ON o *OFF.";
+  const ctlMsg1 = 'REGLA CTL-001: Al programa "ADRKL.rpgle" le faltan parámetros de compilación en CTL-OPT: OPTION(*SRCSTMT).';
+  const ctlMsg2 = 'REGLA CTL-001: En el programa "ADRKL.rpgle", el parámetro OPTION contiene opciones no permitidas (*NODEBUGIO). Reemplácelo por OPTION(*SRCSTMT).';
+
+  await provider.showReport(
+    mockDoc,
+    [
+      makeDiag(3, 'CTL-001', ctlMsg1),
+      makeDiag(10, 'IND-002', indMsg),
+      makeDiag(20, 'IND-002', indMsg),
+      makeDiag(30, 'IND-002', indMsg)
+    ],
+    rootDir
+  );
+
+  let historyItems = Array.from((provider as any).sessionHistory.values()) as any[];
+  assert.strictEqual(historyItems.length, 4, 'All 3 identical-message IND-002 items plus CTL-001 must be kept separately');
+  assert.ok(historyItems.every(i => i.status === 'ACTIVE'), 'All 4 initial diagnostics must be ACTIVE');
+
+  // Re-run showReport after:
+  // - CTL-001 on line 3 changed its dynamic message (ctlMsg1 -> ctlMsg2)
+  // - IND-002 on line 20 was fixed in code
+  // - IND-002 on line 30 shifted to line 32
+  await provider.showReport(
+    mockDoc,
+    [
+      makeDiag(3, 'CTL-001', ctlMsg2),
+      makeDiag(10, 'IND-002', indMsg),
+      makeDiag(32, 'IND-002', indMsg)
+    ],
+    rootDir
+  );
+
+  historyItems = Array.from((provider as any).sessionHistory.values()) as any[];
+  const activeInReport = historyItems.filter(i => i.status === 'ACTIVE');
+  const resolvedInReport = historyItems.filter(i => i.status === 'RESOLVED');
+
+  assert.strictEqual(activeInReport.length, 3, 'Should have 3 ACTIVE items (updated CTL-001 + 2 remaining IND-002)');
+  assert.strictEqual(resolvedInReport.length, 1, 'Only the genuinely fixed IND-002 (line 21) should be marked RESOLVED');
+  assert.strictEqual(resolvedInReport[0].rule, 'IND-002', 'Resolved item must be IND-002, never a phantom CTL-001');
+  assert.strictEqual(resolvedInReport[0].line, 21, 'Resolved IND-002 must be the one from 1-based line 21');
+  assert.ok(activeInReport.some(i => i.rule === 'CTL-001' && i.message === ctlMsg2), 'CTL-001 message must update in-place');
 
   console.log('    \x1b[32m✔ All reportProvider tests passed\x1b[0m');
 }
@@ -3590,6 +3853,524 @@ function testRequireChangeTag() {
   console.log('    \x1b[32m✔ All requireChangeTag tests passed\x1b[0m');
 }
 
+function testFunctionalFixes() {
+  console.log('  Running functional bugfix & edge-case tests...');
+  const config = createMockConfig();
+
+  // 1. intelliqa-ignore comment directives removed (must NOT suppress diagnostics); sessionIgnores still works
+  {
+    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
+    const linter = new IntelliQA(mockCollection);
+    const uri = { toString: () => 'ignore_removed.rpgle', scheme: 'file', fsPath: 'ignore_removed.rpgle' } as any;
+
+    const code = [
+      '// intelliqa-ignore',
+      '**FREE',
+      'ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) actgrp(*caller) copyright(\'AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.\');',
+      '// intelliqa-ignore-next-line: IND-002',
+      '*in50 = \'0\';',
+      '*in51 = \'1\'; // intelliqa-ignore-line: IND-002'
+    ].join('\n');
+
+    const results = linter.analyzeTextContent(uri, code);
+    const indErrors = results.filter(r => r.rule === 'IND-002');
+    assert.strictEqual(indErrors.length, 2, 'Comment directives intelliqa-ignore* must no longer suppress IND-002');
+
+    linter.addSessionIgnore(uri, 'IND-002');
+    const suppressedResults = linter.analyzeTextContent(uri, code);
+    assert.strictEqual(suppressedResults.filter(r => r.rule === 'IND-002').length, 0, 'Session ignores must still suppress IND-002');
+  }
+
+  // 2. B12: parseStatements respects '//', '/*', and ';' inside RPG string literals
+  {
+    const code = `
+      url = 'https://clai.com/v1';
+      txt = 'A;B';
+      x = 1;
+    `;
+    const lines = createLineMetadata(code);
+    const stmts = parseStatements(lines);
+    assert.strictEqual(stmts.length, 3, 'Should parse 3 complete statements without truncating URL or semicolon inside strings');
+    assert.ok(stmts[0].rawText.includes('https://clai.com/v1'), 'URL inside quotes must remain intact');
+    assert.ok(stmts[1].rawText.includes('A;B'), 'Semicolon inside quotes must not split statement');
+  }
+
+  // 3. B2, B3, B4 & inline comment: ARI-001 (int(3), +=, *=, $, inline numbers)
+  {
+    const code = `
+      dcl-s a int(3);
+      dcl-s b int(3);
+      dcl-s $total packed(5:2);
+      dcl-s val1 packed(5:2);
+      dcl-s val2 packed(5:2);
+      a = a + b;
+      a += b;
+      a *= b;
+      $total = val1 + val2;
+      val1 = val2; // Caso 9999999 en comentario
+    `;
+    const lines = createLineMetadata(code);
+    const results = arithmeticOverflowRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 4, 'Should flag a=a+b, a+=b, a*=b, and $total=val1+val2, while ignoring 9999999 in comment');
+  }
+
+  // 4. B5: CTL-001 supports multiple CTL-OPT blocks, copybook exclusion, NOMAIN, and inline comments
+  {
+    const multiCtlCode = `
+      **FREE
+      ctl-opt dftactgrp(*no) alwnull(*usrctl); // comentario
+      ctl-opt option(*srcstmt) actgrp(*caller);
+      ctl-opt copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const multiResults = ctlOptAzRule.checkDocument!(createLineMetadata(multiCtlCode), config, 'PROG01.rpgle');
+    assert.strictEqual(multiResults.length, 0, 'Multiple CTL-OPT statements combined should satisfy CTL-001');
+
+    const copyResults = ctlOptAzRule.checkDocument!(createLineMetadata(`dcl-s x char(10);`), config, 'qcopysrc/HDR.rpgle');
+    assert.strictEqual(copyResults.length, 0, 'Copybooks should be skipped by CTL-001');
+
+    const nomainCode = `
+      **FREE
+      ctl-opt nomain alwnull(*usrctl) option(*srcstmt)
+              copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
+    `;
+    const nomainResults = ctlOptAzRule.checkDocument!(createLineMetadata(nomainCode), config, 'MOD01.rpgle');
+    assert.strictEqual(nomainResults.length, 0, 'NOMAIN module should not require DFTACTGRP or ACTGRP');
+  }
+
+  // 5. B6: CPY-001 ignores IFS quoted paths and commented /copy lines
+  {
+    const ifsCode = `  /copy '/home/src/ifs_copy.rpgle'`;
+    const ifsResults = createLineMetadata(ifsCode).flatMap(l => copyLibraryRule.checkLine!(l, config, 'test.rpgle'));
+    assert.strictEqual(ifsResults.length, 0, 'Quoted IFS /copy path should pass');
+
+    const commentedCode = `// /copy MYLIB/qrpglesrc,hdr`;
+    const commentedResults = createLineMetadata(commentedCode).flatMap(l => copyLibraryRule.checkLine!(l, config, 'test.rpgle'));
+    assert.strictEqual(commentedResults.length, 0, 'Commented /copy should pass');
+  }
+
+  // 6. B7: SQL-001 message no longer contradicts SQL-004 (no PREPARE recommendation)
+  {
+    const code = `exec sql execute immediate :wSql;`;
+    const results = sqlInjectionRule.checkDocument!(createLineMetadata(code, 'test.sqlrpgle'), config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1);
+    assert.ok(!/\bPREPARE\b/i.test(results[0].message), 'SQL-001 should not recommend PREPARE');
+    assert.ok(/variables host/i.test(results[0].message), 'SQL-001 should recommend static SQL with host variables');
+  }
+
+  // 7. B8: BIF-001 does not flag conditional comparisons
+  {
+    const code = `
+      if flag = %eof(myFile);
+      endif;
+      when ok = not %found(myFile);
+    `;
+    const results = createLineMetadata(code).flatMap(l => bifAssignmentRule.checkLine!(l, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 0, 'Conditional comparison with %eof/%found should not trigger BIF-001');
+  }
+
+  // 8. B9: VAR-002 does not flag conditional comparisons
+  {
+    const code = `
+      dcl-s wNom char(10) inz(*blanks);
+      if wNom = '';
+        wNom = *blanks;
+      endif;
+    `;
+    const results = blankLiteralRule.checkDocument!(createLineMetadata(code), config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'IF comparison with empty string should not trigger VAR-002');
+  }
+
+  // 9. B10: VAR-001 flags variables containing substrings like IMPORT/EXPORT/TEMPLATE
+  {
+    const code = `
+      dcl-s importe packed(9:2);
+      dcl-s exportado char(1);
+    `;
+    const results = requireInzRule.checkDocument!(createLineMetadata(code), config, 'test.rpgle');
+    assert.strictEqual(results.length, 2, 'Variables named importe/exportado without INZ must still trigger VAR-001');
+  }
+
+  // 10. B11: PRC-001 ignores DCL-PI / DCL-PR with procedure name and handles multiline EXPORT
+  {
+    const unusedWithPiPr = `
+      dcl-pr getname varchar(50);
+      end-pr;
+      dcl-proc getname;
+        dcl-pi getname varchar(50);
+        end-pi;
+      end-proc getname;
+    `;
+    const piPrResults = unusedProceduresRule.checkDocument!(createLineMetadata(unusedWithPiPr), config, 'AZ0120.rpgle');
+    assert.strictEqual(piPrResults.length, 1, 'DCL-PR/DCL-PI must not count as procedure usage');
+
+    const multilineExport = `
+      dcl-proc getname
+        export;
+      end-proc;
+    `;
+    const amResults = unusedProceduresRule.checkDocument!(createLineMetadata(multilineExport), config, 'AM2700.rpgle');
+    assert.strictEqual(amResults.length, 0, 'Multiline DCL-PROC ... EXPORT in AM* file should pass');
+  }
+
+  // 11. OPC-001 ignores opcodes inside string literals
+  {
+    const code = `dsply 'DUMP completado';`;
+    const results = createLineMetadata(code).flatMap(l => deprecatedOpcodesRule.checkLine!(l, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 0, 'Deprecated opcode word inside string literal should pass');
+  }
+
+  // 12. OPC-002 handles opcode extenders, inline comments, and uses REGLA OPC-002 prefix
+  {
+    const extCode = `chain(e) %kds(dsKeys) myFile;`;
+    const extResults = createLineMetadata(extCode).flatMap(l => noKdsRule.checkLine!(l, config, 'test.rpgle'));
+    assert.strictEqual(extResults.length, 1, 'chain(e) %kds should trigger OPC-002');
+    assert.ok(extResults[0].message.startsWith('REGLA OPC-002:'), 'Message should carry REGLA OPC-002 prefix');
+
+    const commentCode = `chain key1 myFile; // antes usaba %kds(dsKeys)`;
+    const commentResults = createLineMetadata(commentCode).flatMap(l => noKdsRule.checkLine!(l, config, 'test.rpgle'));
+    assert.strictEqual(commentResults.length, 0, 'Inline comment mentioning %kds should pass');
+  }
+
+  // 13. SUB-001 recognizes INFSR(subroutine) usage
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) infsr(errSr);
+      begsr errSr;
+        *inlr = *on;
+      endsr;
+    `;
+    const results = unusedSubroutinesRule.checkDocument!(createLineMetadata(code), config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Subroutine referenced in INFSR() should count as used');
+  }
+
+  // 14. FIL-002 supports #/$ chars in file name, CLOSE *ALL, and ignores EXEC SQL OPEN/CLOSE
+  {
+    const okCode = `
+      dcl-f F#CLIE usage(*input) usropn;
+      open F#CLIE;
+      close *all;
+    `;
+    assert.strictEqual(fileOpenCloseRule.checkDocument!(createLineMetadata(okCode), config, 'test.rpgle').length, 0, 'F#CLIE with open and close *all should pass');
+
+    const sqlCursorCode = `
+      dcl-f F#CLIE usage(*input) usropn;
+      exec sql open F#CLIE;
+      exec sql close F#CLIE;
+    `;
+    assert.strictEqual(fileOpenCloseRule.checkDocument!(createLineMetadata(sqlCursorCode), config, 'test.rpgle').length, 2, 'EXEC SQL OPEN/CLOSE must not satisfy RPG file OPEN/CLOSE');
+  }
+
+  // 15. Control-flow rules ignore keywords inside string literals
+  {
+    const code = `
+      if a = 1;
+        msg = 'ERROR IF INVALID';
+      elseif a = 2;
+        msg = 'WHEN READY';
+      else;
+        msg = 'OK';
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    assert.strictEqual(requireIfElseRule.checkDocument!(lines, config, 'test.rpgle').length, 0, 'String literal IF must not break IF-001 stack');
+    assert.strictEqual(nestingDepthRule.checkDocument!(lines, config, 'test.rpgle').length, 0, 'String literal IF must not break NES-001 stack');
+    assert.strictEqual(blockLengthRule.checkDocument!(lines, config, 'test.rpgle').length, 0, 'String literal IF must not break BLK-001 stack');
+  }
+
+  // 16. SQL-002 detects alias.* and ignores inline comments; FMT-001 skips .txt
+  {
+    const aliasStar = `exec sql select t.* into :ds from tabla t;`;
+    assert.strictEqual(createLineMetadata(aliasStar).flatMap(l => selectAsteriskRule.checkLine!(l, config, 'test.sqlrpgle')).length, 1, 'SELECT t.* should flag SQL-002');
+
+    const inlineCommentStar = `x = 1; // select * from tabla`;
+    assert.strictEqual(createLineMetadata(inlineCommentStar).flatMap(l => selectAsteriskRule.checkLine!(l, config, 'test.sqlrpgle')).length, 0, 'SELECT * inside inline comment should pass');
+
+    assert.strictEqual(createLineMetadata('plain text').flatMap(l => requireFreeRule.checkLine!(l, config, 'notes.txt')).length, 0, '.txt file should skip FMT-001');
+  }
+
+  console.log('    \x1b[32m✔ All functional bugfix tests passed\x1b[0m');
+}
+
+function testProjectFilterIsolation() {
+  console.log('  Running project filter report isolation tests (Q1190 leak fix)...');
+
+  const q1190Filter = resolveUserFilterInput('Q1190', []);
+  const q1190MemberFilter = resolveUserFilterInput('Q1190', [
+    { clTag: 'CL01', clNumber: 1, description: 'Adrian', projectId: 'Q1190', rawLine: '' }
+  ]);
+  const q1190PaddedFilter = resolveUserFilterInput('Q000001190', [
+    { clTag: 'CL04', clNumber: 4, description: 'Maria', projectId: 'Q000001190', rawLine: '' }
+  ]);
+  const q868Filter = resolveUserFilterInput('Q868', [
+    { clTag: 'CL02', clNumber: 2, description: 'Juan', projectId: 'Q868', rawLine: '' }
+  ]);
+
+  // 1. isFilterScopeMatching behavior
+  assert.strictEqual(isFilterScopeMatching(q1190MemberFilter, q1190Filter), true, 'Q1190 (CL01) must match Q1190');
+  assert.strictEqual(isFilterScopeMatching(q1190PaddedFilter, q1190Filter), true, 'Q000001190 (CL04) must match Q1190');
+  assert.strictEqual(isFilterScopeMatching(undefined, q1190Filter), false, 'Unfiltered URI must NOT match Q1190');
+  assert.strictEqual(isFilterScopeMatching({ type: 'ALL', label: 'Todo', tags: new Set() }, q1190Filter), false, 'ALL URI must NOT match Q1190');
+  assert.strictEqual(isFilterScopeMatching(q868Filter, q1190Filter), false, 'Q868 URI must NOT match Q1190');
+
+  // 2 & 3 & 4. End-to-end isolation across batch analysis, opening another file, and closing tabs
+  const store = new Map<string, { uri: vscode.Uri; diags: vscode.Diagnostic[] }>();
+  const mockCollection = {
+    set: (uri: vscode.Uri, diags: vscode.Diagnostic[]) => store.set(uri.toString(), { uri, diags }),
+    delete: (uri: vscode.Uri) => store.delete(uri.toString()),
+    get: (uri: vscode.Uri) => store.get(uri.toString())?.diags || [],
+    clear: () => store.clear(),
+    forEach: (cb: (uri: vscode.Uri, diags: vscode.Diagnostic[]) => void) => {
+      for (const { uri, diags } of store.values()) {
+        cb(uri, diags);
+      }
+    }
+  } as any;
+
+  const linter = new IntelliQA(mockCollection);
+  linter.setBatchFilter(q1190Filter);
+  linter.isBatchAnalyzing = true;
+
+  const memberUpperUri = {
+    scheme: 'member',
+    path: '/MYLIB/QRPGLESRC/AZ1190.RPGLE',
+    fsPath: '/MYLIB/QRPGLESRC/AZ1190.RPGLE',
+    toString: () => 'member:/MYLIB/QRPGLESRC/AZ1190.RPGLE'
+  } as any;
+
+  const memberCode = [
+    '// CL01  Adrian Morales   18-NOV-2026    Q1190',
+    '**FREE',
+    'ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) actgrp(*caller) copyright(\'AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.\');',
+    'oldVar = \'\';', // untagged VAR-002 (not CL01)
+    'CL01   *in50 = \'0\';' // tagged IND-002 (belongs to Q1190)
+  ].join('\n');
+
+  linter.analyzeTextContent(memberUpperUri, memberCode, q1190MemberFilter);
+  linter.isBatchAnalyzing = false;
+
+  // Verify filter persisted case-insensitively when editor opens same member with lowercase extension
+  const memberLowerUri = {
+    scheme: 'member',
+    path: '/MYLIB/QRPGLESRC/AZ1190.rpgle',
+    fsPath: '/MYLIB/QRPGLESRC/AZ1190.rpgle',
+    toString: () => 'member:/MYLIB/QRPGLESRC/AZ1190.rpgle'
+  } as any;
+  assert.ok(linter.getActiveFilter(memberLowerUri), 'Batch member filter must persist and match case-insensitively');
+
+  // Re-analyze opened member document without passing explicit filter -> must keep ONLY Q1190 diagnostics
+  const docLines = memberCode.split('\n');
+  const mockMemberDoc = {
+    uri: memberLowerUri,
+    fileName: memberLowerUri.fsPath,
+    version: 1,
+    lineCount: docLines.length,
+    lineAt: (i: number) => ({ text: docLines[i] })
+  } as any;
+  const reanalyzed = linter.analyze(mockMemberDoc);
+  assert.ok(reanalyzed.some(r => r.rule === 'IND-002'), 'Re-analyzed member must keep Q1190 IND-002 error');
+  assert.ok(!reanalyzed.some(r => r.rule === 'VAR-002'), 'Re-analyzed member must NOT overwrite with untagged VAR-002');
+
+  // Open and analyze an unrelated source file (OTRO.rpgle) without project filter
+  const otherUri = {
+    scheme: 'file',
+    path: '/workspace/OTRO.rpgle',
+    fsPath: '/workspace/OTRO.rpgle',
+    toString: () => 'file:///workspace/OTRO.rpgle'
+  } as any;
+  const otherCode = [
+    '**FREE',
+    'ctl-opt dftactgrp(*no);',
+    '*in60 = \'1\';',
+    'otherVar = \'\';'
+  ].join('\n');
+  linter.analyzeTextContent(otherUri, otherCode);
+
+  // Without predicate, collection has both files; WITH predicate, OTRO.rpgle is strictly excluded
+  const allUnfiltered = getAllDiagnostics(mockCollection);
+  assert.ok(allUnfiltered.some(d => d.fileName === 'OTRO.rpgle'), 'Collection contains OTRO.rpgle diagnostics');
+
+  const q1190Only = getAllDiagnostics(mockCollection, uri => linter.doesUriMatchFilter(uri, q1190Filter));
+  assert.ok(q1190Only.length > 0, 'Q1190 filtered diagnostics must be present');
+  assert.ok(q1190Only.every(d => d.fileName.toUpperCase().startsWith('AZ1190')), 'Only Q1190 member diagnostics should be returned');
+  assert.ok(!q1190Only.some(d => d.fileName === 'OTRO.rpgle'), 'Unrelated OTRO.rpgle must NOT leak into Q1190 report/export');
+
+  // Closing the batch member tab preserves lastActiveFilter (Q1190) and member filter while batchProjectFilter is active
+  linter.clearActiveFilter(memberLowerUri);
+  assert.ok(linter.lastActiveFilter, 'lastActiveFilter must remain Q1190 while batchProjectFilter is active');
+  assert.ok(linter.getActiveFilter(memberLowerUri), 'Batch member filter must remain preserved when reopening tab');
+
+  // Unfiltered mode predicate (targetFilter = undefined) must include only unfiltered ("Todo") files and exclude partial filtered files
+  const unfilteredOnly = getAllDiagnostics(mockCollection, uri => linter.doesUriMatchFilter(uri, undefined));
+  assert.ok(unfilteredOnly.some(d => d.fileName === 'OTRO.rpgle'), 'Unfiltered mode must include OTRO.rpgle');
+  assert.ok(!unfilteredOnly.some(d => d.fileName.toUpperCase().startsWith('AZ1190')), 'Unfiltered mode must not mix partial Q1190-filtered member diagnostics');
+
+  // File-scope rules (CTL-001, FMT-001, SQL-005) and multiline statements with CLxx on continuation lines must always report under project filter
+  const sqlMemberUri = {
+    scheme: 'file',
+    path: '/workspace/SQLPROG.sqlrpgle',
+    fsPath: '/workspace/SQLPROG.sqlrpgle',
+    toString: () => 'file:///workspace/SQLPROG.sqlrpgle'
+  } as any;
+  const sqlMemberCode = [
+    '// CL01  Adrian Morales   18-NOV-2026    Q1190',
+    'ctl-opt dftactgrp(*no);', // missing **FREE (FMT-001) and missing CTL-OPT params (CTL-001)
+    'dcl-s wMonto',
+    'CL01  packed(9:2);', // multiline DCL-S without INZ where CL01 is on line 2 (VAR-001)
+    'exec sql select CURRENT DATE into :wFecha from SYSIBM.SYSDUMMY1;' // missing SET OPTION DATFMT=*ISO (SQL-005, fileScope)
+  ].join('\n');
+  const sqlFilteredResults = linter.analyzeTextContent(sqlMemberUri, sqlMemberCode, q1190MemberFilter);
+  const sqlRuleCodes = sqlFilteredResults.map(r => r.rule);
+  assert.ok(sqlRuleCodes.includes('FMT-001'), 'FMT-001 (fileScope) must always report under project filter');
+  assert.ok(sqlRuleCodes.includes('CTL-001'), 'CTL-001 (fileScope) must always report under project filter');
+  assert.ok(sqlRuleCodes.includes('SQL-005'), 'SQL-005 (fileScope) must always report under project filter');
+  assert.ok(sqlRuleCodes.includes('VAR-001'), 'Multiline DCL-S with CL01 on continuation line must report VAR-001 under project filter');
+
+  // When a project filter is active and user opens a source file from another project and explicitly runs "Analizar fuente":
+  // startFreshFileAnalysis must wipe the previous project's diagnostics & filters and focus strictly on the new source file
+  linter.startFreshFileAnalysis(otherUri);
+  linter.analyzeTextContent(otherUri, otherCode);
+  assert.strictEqual(linter.getBatchFilter(), undefined, 'Batch filter must be cleared after explicit single-file analysis');
+  assert.strictEqual(linter.lastActiveFilter, undefined, 'lastActiveFilter must be cleared after explicit single-file analysis');
+  assert.strictEqual(linter.getActiveFilter(memberLowerUri), undefined, 'Previous project member filter must be cleared');
+  const afterFreshItems = getAllDiagnostics(mockCollection);
+  assert.ok(afterFreshItems.length > 0, 'New source file diagnostics must be present');
+  assert.ok(afterFreshItems.every(d => d.fileName === 'OTRO.rpgle'), 'Diagnostics must contain ONLY the newly analyzed source file');
+
+  // Switching back to an already-open tab at the same document.version (force = false) must re-analyze and populate diagnostics
+  const switchedBackResults = linter.analyze(mockMemberDoc);
+  assert.ok(switchedBackResults.length > 0, 'Already-open document at same version must not be skipped after reset');
+  assert.ok(mockCollection.get(memberLowerUri).length > 0, 'diagnosticCollection must be repopulated for switched-back document');
+
+  console.log('    \x1b[32m✔ All project filter report isolation tests passed\x1b[0m');
+}
+
+function testCUnsafeFunctions() {
+  console.log('  Running cUnsafeFunctions (C-001) tests...');
+  const config = createMockConfig();
+
+  // 1. Extension detection helpers
+  assert.strictEqual(isCFile('module.c'), true, '.c should be recognized as C file');
+  assert.strictEqual(isCFile('MODULE.CPP'), true, '.CPP should be recognized as C file');
+  assert.strictEqual(isCFile('header.h'), true, '.h should be recognized as C file');
+  assert.strictEqual(isCFile('query.sqlc'), true, '.sqlc should be recognized as C file');
+  assert.strictEqual(isCFile('prog.rpgle'), false, '.rpgle should not be recognized as C file');
+  assert.strictEqual(isRpgFile('module.c'), true, '.c should be supported by isRpgFile');
+  assert.strictEqual(isRpgFile('query.sqlc'), true, '.sqlc should be supported by isRpgFile');
+
+  // 2. All 17 unsafe functions must be detected in .c files with their specific recommendations
+  {
+    const cCode = [
+      '#include <stdio.h>',
+      '#include <string.h>',
+      '#include <wchar.h>',
+      'void demo(FILE *f, va_list ap) {',
+      '  char buf[64], dst[64], src[64];',
+      '  wchar_t wdst[64], wsrc[64];',
+      '  gets(buf);',
+      '  scanf("%s", buf);',
+      '  fscanf(f, "%s", buf);',
+      '  sscanf(buf, "%s", dst);',
+      '  vscanf("%s", ap);',
+      '  vfscanf(f, "%s", ap);',
+      '  vsscanf(buf, "%s", ap);',
+      '  strcpy(dst, src);',
+      '  strcat(dst, src);',
+      '  wcscpy(wdst, wsrc);',
+      '  wcscat(wdst, wsrc);',
+      '  sprintf(buf, "%s", src);',
+      '  vsprintf(buf, "%s", ap);',
+      '  printf(buf);',
+      '  fprintf(f, buf);',
+      '  vprintf(buf, ap);',
+      '  vfprintf(f, buf, ap);',
+      '}'
+    ].join('\n');
+
+    const lines = createLineMetadata(cCode, 'demo.c');
+    const results = cUnsafeFunctionsRule.checkDocument!(lines, config, 'demo.c');
+    assert.strictEqual(results.length, 17, `Expected all 17 unsafe C functions to be detected, got ${results.length}`);
+    assert.ok(results.every(r => r.rule === 'C-001'), 'All results must use rule code C-001');
+
+    const expectedFns = [
+      'gets', 'scanf', 'fscanf', 'sscanf', 'vscanf', 'vfscanf', 'vsscanf',
+      'strcpy', 'strcat', 'wcscpy', 'wcscat',
+      'sprintf', 'vsprintf',
+      'printf', 'fprintf', 'vprintf', 'vfprintf'
+    ];
+    for (const fn of expectedFns) {
+      assert.ok(
+        results.some(r => r.message.includes(`"${fn}"`)),
+        `Expected C-001 diagnostic for function "${fn}"`
+      );
+    }
+    assert.ok(results[0].message.includes('fgets(buf, sizeof buf, stdin)'), 'gets should recommend fgets');
+    assert.ok(results.find(r => r.message.includes('"strcpy"'))!.message.includes('snprintf'), 'strcpy should recommend snprintf');
+  }
+
+  // 3. Safe alternatives, comments (single-line and multi-line), string literals, and member access must NOT trigger C-001
+  {
+    const safeCode = [
+      '// gets(buf); strcpy(dst, src);',
+      '/* Multi-line block comment:',
+      '   sprintf(buf, "%s", src);',
+      '   printf(userInput);',
+      '*/',
+      'void safe_demo(FILE *f, MyLogger *logger, MyLogger obj) {',
+      '  char buf[64];',
+      '  fgets(buf, sizeof buf, stdin);',
+      '  snprintf(buf, sizeof buf, "strcpy(a, b) printf(x) %s", "gets(z)");',
+      '  strncat(buf, "ok", sizeof buf - strlen(buf) - 1);',
+      '  puts(buf);',
+      '  fputs(buf, f);',
+      '  my_strcpy(buf, "ok");',
+      '  logger->printf("member call");',
+      '  obj.printf("dot call");',
+      '  int gets = 0;',
+      '  *ptr = 1;',
+      '}'
+    ].join('\n');
+
+    const lines = createLineMetadata(safeCode, 'safe.c');
+    const results = cUnsafeFunctionsRule.checkDocument!(lines, config, 'safe.c');
+    assert.strictEqual(results.length, 0, `Safe C code/comments/strings must produce 0 C-001 errors, got: ${results.map(r => r.message).join('; ')}`);
+  }
+
+  // 4. Non-C RPG files must NOT trigger C-001
+  {
+    const rpgCode = `strcpy(dst: src);`;
+    const lines = createLineMetadata(rpgCode, 'prog.rpgle');
+    const results = cUnsafeFunctionsRule.checkDocument!(lines, config, 'prog.rpgle');
+    assert.strictEqual(results.length, 0, 'C-001 must not run on .rpgle files');
+  }
+
+  // 5. End-to-end IntelliQA engine isolation on .c files: runs C-001 without firing RPG-only rules (FMT-001, CTL-001, IF-001, etc.)
+  {
+    const mockCollection = { set: () => { }, delete: () => { }, get: () => [], clear: () => { } } as any;
+    const linter = new IntelliQA(mockCollection);
+    const cUri = { toString: () => 'file:///src/payment.c', scheme: 'file', fsPath: '/src/payment.c' } as any;
+
+    const cProgram = [
+      '#include <stdio.h>',
+      '#include <string.h>',
+      'int main(void) {',
+      '  char dst[32];',
+      '  if (1) {',
+      '    strcpy(dst, "hello");',
+      '  } else if (0) {',
+      '    sprintf(dst, "%d", 1);',
+      '  }',
+      '  return 0;',
+      '}'
+    ].join('\n');
+
+    const results = linter.analyzeTextContent(cUri, cProgram);
+    assert.strictEqual(results.length, 2, `Expected exactly 2 C-001 errors on C file without RPG false positives, got ${results.length}: ${results.map(r => r.rule).join(', ')}`);
+    assert.ok(results.every(r => r.rule === 'C-001'), 'Only C-001 should fire on standard C program');
+  }
+
+  console.log('    \x1b[32m✔ All cUnsafeFunctions (C-001) tests passed\x1b[0m');
+}
+
 async function runAllTests() {
   console.log('Starting unit tests for IntelliQA rules...');
   try {
@@ -3623,8 +4404,11 @@ async function runAllTests() {
     testNestingDepth();
     testRequireIfElse();
     testRequireChangeTag();
+    testCUnsafeFunctions();
     testProjectFilter();
     testHelpersAndEncapsulation();
+    testFunctionalFixes();
+    testProjectFilterIsolation();
     await testReportProvider();
     console.log('\n\x1b[32m✔ All tests passed successfully!\x1b[0m');
     process.exit(0);

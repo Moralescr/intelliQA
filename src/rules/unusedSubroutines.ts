@@ -1,11 +1,14 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity } from '../helpers';
+import { getSeverity, stripInlineComment } from '../helpers';
+
+const RE_BEGSR = /\bBEGSR\s+([a-zA-Z0-9_@#$*]+)/i;
+const RE_EXSR = /\bEXSR\s+([a-zA-Z0-9_@#$*]+)/i;
+const RE_INFSR = /\bINFSR\s*\(\s*([a-zA-Z0-9_@#$*]+)\s*\)/gi;
 
 export const unusedSubroutinesRule: Rule = {
   name: 'SUB-001',
   configKey: 'rules.unusedSubroutines',
-  fileScope: true,
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration): LintResult[] {
     const results: LintResult[] = [];
     const severity = getSeverity(config.get<string>('severity.unusedSubroutines', 'information'));
@@ -20,15 +23,13 @@ export const unusedSubroutinesRule: Rule = {
     const subroutines = new Map<string, SubroutineInfo>();
 
     // Collect all subroutine definitions
-    const begsrRegex = /\bBEGSR\s+([a-zA-Z0-9_@#$*]+)/i;
-
     for (const line of lines) {
       if (line.isComment) continue;
 
       // Strip comments to avoid matching inside inline comments
-      let codeText = line.text.split('//')[0].split('/*')[0];
+      const codeText = stripInlineComment(line.text);
 
-      const match = codeText.match(begsrRegex);
+      const match = codeText.match(RE_BEGSR);
       if (match) {
         const name = match[1].toUpperCase();
         const column = line.text.toUpperCase().indexOf(name);
@@ -44,20 +45,29 @@ export const unusedSubroutinesRule: Rule = {
 
     if (subroutines.size === 0) return results;
 
-    // Scan for usages
-    const exsrRegex = /\bEXSR\s+([a-zA-Z0-9_@#$*]+)/i;
-
+    // Scan for usages (EXSR and DCL-F INFSR)
     for (const line of lines) {
       if (line.isComment) continue;
 
       // Strip comments to avoid matching inside inline comments
-      let codeText = line.text.split('//')[0].split('/*')[0];
+      const codeText = stripInlineComment(line.text);
 
-      const match = codeText.match(exsrRegex);
+      const match = codeText.match(RE_EXSR);
       if (match) {
         const name = match[1].toUpperCase();
-        if (subroutines.has(name)) {
-          subroutines.get(name)!.isUsed = true;
+        const info = subroutines.get(name);
+        if (info) {
+          info.isUsed = true;
+        }
+      }
+
+      let infsrMatch: RegExpExecArray | null;
+      RE_INFSR.lastIndex = 0;
+      while ((infsrMatch = RE_INFSR.exec(codeText)) !== null) {
+        const name = infsrMatch[1].toUpperCase();
+        const info = subroutines.get(name);
+        if (info) {
+          info.isUsed = true;
         }
       }
     }

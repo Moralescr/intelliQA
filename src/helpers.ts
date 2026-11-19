@@ -28,6 +28,9 @@ export function isComment(line: string, filename: string = ''): boolean {
   if (filename.toLowerCase().endsWith('.clle')) {
     return trimmed.startsWith('/*');
   }
+  if (isCFile(filename)) {
+    return trimmed.startsWith('//') || trimmed.startsWith('/*') || /^\*(?:\s|$|\*)/.test(trimmed);
+  }
 
   // Check if there is an inline comment indicator '//' or '/*'
   // and the prefix before it is a comment prefix
@@ -75,6 +78,36 @@ export function getSeverity(level: string | undefined): vscode.DiagnosticSeverit
 }
 
 /**
+ * Removes inline comments (// or /*) from a line while respecting single-quoted RPG string literals ('...').
+ */
+export function stripInlineComment(text: string): string {
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "'") {
+      if (inString && text[i + 1] === "'") {
+        i++; // escaped quote ''
+        continue;
+      }
+      inString = !inString;
+    } else if (!inString) {
+      if (ch === '/' && (text[i + 1] === '/' || text[i + 1] === '*')) {
+        return text.substring(0, i);
+      }
+    }
+  }
+  return text;
+}
+
+/**
+ * Masks contents of single-quoted RPG string literals with spaces of identical length
+ * so keywords/delimiters inside strings do not trigger rules while preserving column offsets.
+ */
+export function maskStrings(text: string): string {
+  return text.replace(/'(?:[^']|'')*'/g, m => `'${' '.repeat(Math.max(0, m.length - 2))}'`);
+}
+
+/**
  * Parses lines into free-format statements terminated by a semicolon.
  */
 export function parseStatements(lines: LineMetadata[]): Statement[] {
@@ -86,7 +119,7 @@ export function parseStatements(lines: LineMetadata[]): Statement[] {
   for (const line of lines) {
     if (line.isComment) continue;
 
-    let codePart = line.text.split('//')[0].split('/*')[0];
+    const codePart = stripInlineComment(line.text);
 
     const trimmed = codePart.trim();
     if (!trimmed) continue;
@@ -105,7 +138,7 @@ export function parseStatements(lines: LineMetadata[]): Statement[] {
     accumulatedTextParts.push(codePart.toUpperCase());
     accumulatedRawParts.push(codePart);
 
-    if (trimmed.includes(';')) {
+    if (maskStrings(trimmed).includes(';')) {
       const text = accumulatedTextParts.join(' ');
       const rawText = accumulatedRawParts.join(' ');
       statements.push({
@@ -156,14 +189,31 @@ export function isCopybook(filename: string): boolean {
 }
 
 /**
- * List of file extensions supported for RPG/CL analysis.
+ * List of C/C++ file extensions supported by IntelliQA.
  */
-export const SUPPORTED_EXTENSIONS = [
-  'rpgle', 'sqlrpgle', 'clle', 'pf', 'lf', 'prtf', 'dspf', 'txt'
+export const C_EXTENSIONS = [
+  'c', 'cpp', 'h', 'hpp', 'sqlc', 'sqlcpp'
 ] as const;
 
 /**
- * Determines if a document, Uri, or file path is an RPG/CL file supported by IntelliQA.
+ * List of file extensions supported for RPG/CL/C analysis.
+ */
+export const SUPPORTED_EXTENSIONS = [
+  'rpgle', 'sqlrpgle', 'clle', 'pf', 'lf', 'prtf', 'dspf', 'txt',
+  ...C_EXTENSIONS
+] as const;
+
+/**
+ * Determines if a filename or path corresponds to a C/C++ source or header file.
+ */
+export function isCFile(filename?: string): boolean {
+  if (!filename) return false;
+  const lowerName = filename.toLowerCase();
+  return C_EXTENSIONS.some(ext => lowerName.endsWith(`.${ext}`));
+}
+
+/**
+ * Determines if a document, Uri, or file path is a source file supported by IntelliQA (RPG/CL/DDS/C).
  */
 export function isRpgFile(target?: vscode.TextDocument | vscode.Uri | string): boolean {
   if (!target) return false;
@@ -180,7 +230,7 @@ export function isRpgFile(target?: vscode.TextDocument | vscode.Uri | string): b
     fileName = target.fsPath || target.path || '';
   }
 
-  if (languageId === 'rpgle') {
+  if (languageId === 'rpgle' || languageId === 'c' || languageId === 'cpp') {
     return true;
   }
 
@@ -234,13 +284,19 @@ export function computeModifiedLines(currentLines: string[], originalLines?: str
   if (origSlice.length * currSlice.length <= 250000) {
     const n = origSlice.length;
     const m = currSlice.length;
-    const dp: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    const cols = m + 1;
+    const dp = new Int32Array((n + 1) * cols);
     for (let i = 1; i <= n; i++) {
+      const rowOffset = i * cols;
+      const prevRowOffset = (i - 1) * cols;
+      const origLine = origSlice[i - 1];
       for (let j = 1; j <= m; j++) {
-        if (origSlice[i - 1] === currSlice[j - 1]) {
-          dp[i][j] = dp[i - 1][j - 1] + 1;
+        if (origLine === currSlice[j - 1]) {
+          dp[rowOffset + j] = dp[prevRowOffset + j - 1] + 1;
         } else {
-          dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+          const up = dp[prevRowOffset + j];
+          const left = dp[rowOffset + j - 1];
+          dp[rowOffset + j] = up >= left ? up : left;
         }
       }
     }
@@ -250,11 +306,11 @@ export function computeModifiedLines(currentLines: string[], originalLines?: str
     let i = 0;
     let j = 0;
     while (i < n && j < m) {
-      if (origSlice[i] === currSlice[j] && dp[i + 1][j + 1] === dp[i][j] + 1) {
+      if (origSlice[i] === currSlice[j] && dp[(i + 1) * cols + (j + 1)] === dp[i * cols + j] + 1) {
         unchangedInCurr.add(start + j);
         i++;
         j++;
-      } else if (dp[i][j + 1] >= dp[i + 1][j]) {
+      } else if (dp[i * cols + (j + 1)] >= dp[(i + 1) * cols + j]) {
         j++;
       } else {
         i++;

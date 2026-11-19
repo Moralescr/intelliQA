@@ -12,16 +12,30 @@ export interface ReportItem extends DiagnosticItem {
   scopeKey: string;
 }
 
+const SINGLE_INSTANCE_FILE_RULES = new Set(['CTL-001', 'FMT-001', 'CPY-002', 'SQL-005']);
+
 export class RpgReportProvider {
   private panel: vscode.WebviewPanel | undefined;
   private sessionHistory = new Map<string, ReportItem>();
+  private keyCounter = 0;
+
+  private normalizeUri(uri: vscode.Uri): string {
+    if (uri.scheme === 'member' && typeof uri.path === 'string') {
+      return `member:${uri.path.toLowerCase()}`;
+    }
+    return uri.toString().toLowerCase();
+  }
 
   private getDiagnosticKey(item: DiagnosticItem): string {
-    return `${item.uri.toString()}::${item.rule}::${item.message}`;
+    return `${this.normalizeUri(item.uri)}::${item.rule}::${item.line}:${item.column}::${item.message}`;
   }
 
   clearSessionHistory(): void {
     this.sessionHistory.clear();
+  }
+
+  isOpen(): boolean {
+    return !!this.panel;
   }
 
   async showReport(
@@ -29,20 +43,25 @@ export class RpgReportProvider {
     diagnostics: vscode.Diagnostic[],
     extensionPath: string,
     diagnosticCollection?: vscode.DiagnosticCollection,
-    activeFilter?: FilterScope
+    activeFilter?: FilterScope,
+    uriFilter?: (uri: vscode.Uri) => boolean
   ): Promise<void> {
     if (this.panel) {
-      this.panel.dispose();
+      const oldPanel = this.panel;
+      this.panel = undefined;
+      oldPanel.dispose();
     }
 
-    const filterTag = activeFilter ? `${activeFilter.type}::${activeFilter.projectId || activeFilter.label || ''}` : 'ALL';
-    const scopeKey = document ? `${document.uri.toString()}::${filterTag}` : `__global__::${filterTag}`;
+    const filterTag = activeFilter && activeFilter.type !== 'ALL'
+      ? `${activeFilter.type}::${activeFilter.projectId || activeFilter.label || ''}`
+      : 'ALL';
+    const scopeKey = document ? `${this.normalizeUri(document.uri)}::${filterTag}` : `__global__::${filterTag}`;
 
     const title = document
       ? `📋 Reporte RPG: ${path.basename(document.fileName)}`
       : `📋 Reporte Global de Problemas`;
 
-    this.panel = vscode.window.createWebviewPanel(
+    const panel = vscode.window.createWebviewPanel(
       'intelliQAReport',
       title,
       vscode.ViewColumn.Beside,
@@ -52,6 +71,14 @@ export class RpgReportProvider {
         localResourceRoots: [vscode.Uri.file(path.join(extensionPath, 'resources'))]
       }
     );
+    this.panel = panel;
+    if (typeof (panel as any).onDidDispose === 'function') {
+      (panel as any).onDidDispose(() => {
+        if (this.panel === panel) {
+          this.panel = undefined;
+        }
+      });
+    }
 
     const currentActiveItems: DiagnosticItem[] = document
       ? diagnostics.flatMap(d => {
@@ -73,25 +100,116 @@ export class RpgReportProvider {
 
         return [mainItem];
       })
-      : (diagnosticCollection ? getAllDiagnostics(diagnosticCollection) : []);
+      : (diagnosticCollection ? getAllDiagnostics(diagnosticCollection, uriFilter) : []);
 
-    // 1. Sync current active items with session history under this exact scopeKey
-    const activeKeys = new Set<string>();
-    for (const item of currentActiveItems) {
-      const itemKey = `${scopeKey}::${this.getDiagnosticKey(item)}`;
-      activeKeys.add(itemKey);
+    // 1. Sync current active items with session history under this exact scopeKey (1-to-1 matching)
+    const previousInScope: ReportItem[] = [];
+    for (const item of this.sessionHistory.values()) {
+      if (item.scopeKey === scopeKey) {
+        previousInScope.push(item);
+      }
+    }
 
-      if (this.sessionHistory.has(itemKey)) {
-        const existing = this.sessionHistory.get(itemKey)!;
-        existing.line = item.line;
-        existing.column = item.column;
+    const matchedCurrent = new Array<ReportItem | undefined>(currentActiveItems.length);
+    const usedPrevKeys = new Set<string>();
+
+    // Pass 1: Exact match (normalized URI + rule + line + message)
+    for (let i = 0; i < currentActiveItems.length; i++) {
+      const curr = currentActiveItems[i];
+      const currUri = this.normalizeUri(curr.uri);
+      const match = previousInScope.find(prev =>
+        !usedPrevKeys.has(prev.key) &&
+        this.normalizeUri(prev.uri) === currUri &&
+        prev.rule === curr.rule &&
+        prev.line === curr.line &&
+        prev.message === curr.message
+      );
+      if (match) {
+        usedPrevKeys.add(match.key);
+        matchedCurrent[i] = match;
+      }
+    }
+
+    // Pass 2: Same line & rule, updated dynamic message (e.g. CTL-001, BLK-001, NES-001, SQL-003, TAG-001)
+    for (let i = 0; i < currentActiveItems.length; i++) {
+      if (matchedCurrent[i]) continue;
+      const curr = currentActiveItems[i];
+      const currUri = this.normalizeUri(curr.uri);
+      const match = previousInScope.find(prev =>
+        !usedPrevKeys.has(prev.key) &&
+        this.normalizeUri(prev.uri) === currUri &&
+        prev.rule === curr.rule &&
+        prev.line === curr.line
+      );
+      if (match) {
+        usedPrevKeys.add(match.key);
+        matchedCurrent[i] = match;
+      }
+    }
+
+    // Pass 3: Shifted line (same normalized URI + rule + message, closest line distance)
+    for (let i = 0; i < currentActiveItems.length; i++) {
+      if (matchedCurrent[i]) continue;
+      const curr = currentActiveItems[i];
+      const currUri = this.normalizeUri(curr.uri);
+      let bestMatch: ReportItem | undefined;
+      let bestDist = Infinity;
+      for (const prev of previousInScope) {
+        if (usedPrevKeys.has(prev.key)) continue;
+        if (
+          this.normalizeUri(prev.uri) === currUri &&
+          prev.rule === curr.rule &&
+          prev.message === curr.message
+        ) {
+          const dist = Math.abs(prev.line - curr.line);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestMatch = prev;
+          }
+        }
+      }
+      if (bestMatch) {
+        usedPrevKeys.add(bestMatch.key);
+        matchedCurrent[i] = bestMatch;
+      }
+    }
+
+    // Pass 4: File-level rules (CTL-001, FMT-001, CPY-002, SQL-005) where both line and message changed in the same file
+    for (let i = 0; i < currentActiveItems.length; i++) {
+      if (matchedCurrent[i]) continue;
+      const curr = currentActiveItems[i];
+      if (!SINGLE_INSTANCE_FILE_RULES.has(curr.rule)) continue;
+      const currUri = this.normalizeUri(curr.uri);
+      const match = previousInScope.find(prev =>
+        !usedPrevKeys.has(prev.key) &&
+        this.normalizeUri(prev.uri) === currUri &&
+        prev.rule === curr.rule
+      );
+      if (match) {
+        usedPrevKeys.add(match.key);
+        matchedCurrent[i] = match;
+      }
+    }
+
+    for (let i = 0; i < currentActiveItems.length; i++) {
+      const curr = currentActiveItems[i];
+      const existing = matchedCurrent[i];
+      if (existing) {
+        existing.uri = curr.uri;
+        existing.fileName = curr.fileName;
+        existing.line = curr.line;
+        existing.column = curr.column;
+        existing.message = curr.message;
+        existing.severity = curr.severity;
+        existing.severityText = curr.severityText;
         if (existing.status === 'RESOLVED') {
           existing.status = 'ACTIVE';
           existing.statusText = 'Sin iniciar';
         }
       } else {
+        const itemKey = `${scopeKey}::${this.normalizeUri(curr.uri)}::${curr.rule}::${curr.line}:${curr.column}::${++this.keyCounter}`;
         this.sessionHistory.set(itemKey, {
-          ...item,
+          ...curr,
           status: 'ACTIVE',
           statusText: 'Sin iniciar',
           key: itemKey,
@@ -100,11 +218,28 @@ export class RpgReportProvider {
       }
     }
 
-    // 2. Mark items in history that no longer appear in active diagnostics as RESOLVED (Fixed in code) strictly for this scope
-    for (const [key, item] of this.sessionHistory.entries()) {
-      if (item.scopeKey === scopeKey && !activeKeys.has(key)) {
-        item.status = 'RESOLVED';
-        item.statusText = 'Corregido';
+    // 2. Mark items in history that no longer appear in active diagnostics as RESOLVED,
+    //    unless another active diagnostic for the same line+rule (or file-scope rule) still exists
+    const activeLineRules = new Set(
+      currentActiveItems.map(c => `${this.normalizeUri(c.uri)}::${c.rule}::${c.line}`)
+    );
+    const activeFileSingleRules = new Set(
+      currentActiveItems
+        .filter(c => SINGLE_INSTANCE_FILE_RULES.has(c.rule))
+        .map(c => `${this.normalizeUri(c.uri)}::${c.rule}`)
+    );
+
+    for (const prev of previousInScope) {
+      if (!usedPrevKeys.has(prev.key)) {
+        const normUri = this.normalizeUri(prev.uri);
+        const lineRuleKey = `${normUri}::${prev.rule}::${prev.line}`;
+        const fileRuleKey = `${normUri}::${prev.rule}`;
+        if (activeLineRules.has(lineRuleKey) || activeFileSingleRules.has(fileRuleKey)) {
+          this.sessionHistory.delete(prev.key);
+        } else {
+          prev.status = 'RESOLVED';
+          prev.statusText = 'Corregido';
+        }
       }
     }
 
@@ -213,7 +348,7 @@ export class RpgReportProvider {
       } else if (msg.command === 'clearHistory') {
         this.clearSessionHistory();
         if (this.panel) {
-          this.showReport(document, diagnostics, extensionPath, diagnosticCollection, activeFilter);
+          this.showReport(document, diagnostics, extensionPath, diagnosticCollection, activeFilter, uriFilter);
         }
       } else if (msg.command === 'exportExcel' || msg.command === 'exportCSV') {
         await exportDiagnosticsToCSV(itemsToReport);
@@ -224,9 +359,10 @@ export class RpgReportProvider {
   async showGlobalReport(
     diagnosticCollection: vscode.DiagnosticCollection,
     extensionPath: string,
-    activeFilter?: FilterScope
+    activeFilter?: FilterScope,
+    uriFilter?: (uri: vscode.Uri) => boolean
   ): Promise<void> {
-    await this.showReport(undefined, [], extensionPath, diagnosticCollection, activeFilter);
+    await this.showReport(undefined, [], extensionPath, diagnosticCollection, activeFilter, uriFilter);
   }
 
   private escapeHtml(str: string): string {
@@ -319,17 +455,17 @@ export class RpgReportProvider {
         d.severity === vscode.DiagnosticSeverity.Warning ? '🟡' : '🔵';
       const line = d.line;
       const col = d.column;
-      const fileTd = showFileCol ? `<td><strong>${this.escapeHtml(d.fileName)}</strong></td>` : '';
+      const fileTd = showFileCol ? `<td class="file-cell"><strong>${this.escapeHtml(d.fileName)}</strong></td>` : '';
       const key = d.key || this.getDiagnosticKey(d);
 
       return `
         <tr class="diag-row ${isResolved ? 'is-resolved' : ''} ${isChecked ? 'is-reviewed' : ''}" data-severity="${d.severityText.toLowerCase()}" data-status="${d.status.toLowerCase()}" data-reviewed="${isChecked ? 'true' : 'false'}" data-uri="${this.escapeHtml(d.uri.toString())}" data-line="${line - 1}" data-col="${col - 1}" data-message="${this.escapeHtml(d.message)}" data-rule="${this.escapeHtml(d.rule)}">
           <td class="chk-cell"><input type="checkbox" class="review-chk" data-key="${this.escapeHtml(key)}" ${isChecked ? 'checked' : ''} ${isResolved ? 'disabled' : ''} title="${isResolved ? 'Corregido en el código fuente' : 'Marcar como revisado'}" /></td>
-          <td>${icon} <span class="sev-${d.severityText.toLowerCase()}">${d.severityText}</span></td>
-          <td>${statusBadge}</td>
+          <td class="sev-cell">${icon} <span class="sev-${d.severityText.toLowerCase()}">${d.severityText}</span></td>
+          <td class="status-cell">${statusBadge}</td>
           ${fileTd}
-          <td><code>${this.escapeHtml(d.rule)}</code></td>
-          <td>Línea ${line}:${col}</td>
+          <td class="rule-cell"><code>${this.escapeHtml(d.rule)}</code></td>
+          <td class="loc-cell">Línea ${line}:${col}</td>
           <td class="msg-cell">${this.escapeHtml(d.message)}</td>
         </tr>`;
     }).join('');
