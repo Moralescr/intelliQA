@@ -332,7 +332,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
   ```rpgle
   dcl-ds dsCliente qualified;
     idCliente  packed(9:0);
-    nomCliente char(50); // ℹ️ Subcampo "nomCliente" no se usa en el programa
+    nomCliente char(50); // Subcampo "nomCliente" no se usa en el programa
   end-ds;
 
   dsCliente.idCliente = 100;
@@ -344,7 +344,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
     nomCliente char(50);
   end-ds;
 
-  clear dsCliente; // ✅ La DS se usa completa, por lo que no se marcan subcampos
+  clear dsCliente; // La DS se usa completa, por lo que no se marcan subcampos
   ```
 
 ---
@@ -529,7 +529,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
     dow not %eof(ARCHIVO);       // Nivel 2
       if condicionA;             // Nivel 3
         if condicionB;           // Nivel 4
-          if condicionC;         // ❌ Nivel 5 - Excede el máximo de 4
+          if condicionC;         // Nivel 5 - Excede el máximo de 4
             // Lógica...
           endif;
         endif;
@@ -542,7 +542,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
   for i = 1 to 100;              // Bucle 1
     dow condicion1;              // Bucle 2
       dou condicion2;            // Bucle 3
-        for j = 1 to 50;         // ❌ Bucle 4 - Excede el máximo de 3
+        for j = 1 to 50;         // Bucle 4 - Excede el máximo de 3
           // Lógica O(N⁴)...
         endfor;
       enddo;
@@ -627,7 +627,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
     linea13;
     linea14;
     linea15;
-    linea16;       // ❌ Excede el máximo de 15 líneas
+    linea16;       // [Incorrecto] Excede el máximo de 15 líneas
   end-for;
   ```
 * **Ejemplo Correcto (IF/ELSE evaluados por sección):**
@@ -643,7 +643,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
     // ...10 líneas de código...
     linea10;
   endif;
-  // ✅ Válido: cada sección tiene 10 líneas (≤ 15)
+  // [Correcto] Válido: cada sección tiene 10 líneas (<= 15)
   ```
 
 ---
@@ -660,7 +660,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
     descuento = 0.20;
   elseif tipoCliente = 'B';
     descuento = 0.10;
-  endif; // ❌ Falta cláusula ELSE para manejar otros tipos de cliente
+  endif; // [Incorrecto] Falta cláusula ELSE para manejar otros tipos de cliente
   ```
 * **Ejemplo Correcto:**
   ```rpgle
@@ -669,14 +669,14 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
   elseif tipoCliente = 'B';
     descuento = 0.10;
   else;
-    descuento = 0.00; // ✅ Captura defensiva de cualquier otro tipo
+    descuento = 0.00; // [Correcto] Captura defensiva de cualquier otro tipo
   endif;
   ```
 * **Ejemplo Correcto (IF simple sin ELSEIF):**
   ```rpgle
   if esValido;
     procesar();
-  endif; // ✅ Válido: IF simple no requiere ELSE
+  endif; // [Correcto] Válido: IF simple no requiere ELSE
   ```
 
 ---
@@ -693,14 +693,14 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
   dcl-s total packed(5:2); // Insuficiente para guardar la suma máxima (requiere 6:2)
   dcl-s codigo packed(2:0);
 
-  total = val1 + val2; // ❌ Alerta ARI-001: Riesgo de desbordamiento numérico
-  codigo = 1000;       // ❌ Alerta ARI-001: Literal 1000 (4 dígitos) excede capacidad (2 dígitos)
+  total = val1 + val2; // [Incorrecto] Alerta ARI-001: Riesgo de desbordamiento numérico
+  codigo = 1000;       // [Incorrecto] Alerta ARI-001: Literal 1000 (4 dígitos) excede capacidad (2 dígitos)
   ```
 * **Ejemplo Correcto:**
   ```rpgle
   dcl-s val1 packed(5:2);
   dcl-s val2 packed(5:2);
-  dcl-s total packed(6:2); // ✅ Capacidad suficiente para almacenar el resultado máximo
+  dcl-s total packed(6:2); // [Correcto] Capacidad suficiente para almacenar el resultado máximo
   dcl-s codigo packed(4:0);
 
   total = val1 + val2;
@@ -725,7 +725,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
       join tablaB b on b.id = a.id   -- JOIN 1
       join tablaC c on c.id = a.id   -- JOIN 2
       join tablaD d on d.id = a.id   -- JOIN 3
-      join tablaE e on e.id = a.id;  -- \u274c JOIN 4 — supera el límite
+      join tablaE e on e.id = a.id;  -- [Incorrecto] JOIN 4 — supera el límite
   ```
 * **Ejemplo Correcto** (consulta dividida o usando una vista):
   ```sqlrpgle
@@ -735,7 +735,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
       into :wCampo1, :wCampo2, :wCampo3
       from tablaA a
       join tablaB b on b.id = a.id
-      join vistaCD vc on vc.id = a.id;  // ✅ Solo 2 JOINs
+      join vistaCD vc on vc.id = a.id;  // [Correcto] Solo 2 JOINs
   ```
 
 ---
@@ -805,7 +805,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Aplica a:** Todos los archivos de fuente RPGLE/SQLRPGLE.
 * **Justificación:** Garantiza el rastreo completo de modificaciones por proyecto/tarea en repositorios compartidos, asegurando que cada línea alterada o agregada durante una sesión de trabajo incluya una etiqueta de control de cambios (`CLxx`) correspondiente.
 * **Descripción:** Emite una advertencia cuando una línea de código es editada durante la sesión activa sin documentar su etiqueta de cambio:
-  * **Modo con Filtro Activo:** Si el desarrollador seleccionó un proyecto/tarea específico (`Qxxxx` / `CLxx`), la regla exige **específicamente la etiqueta del proyecto activo** (ej. `CL03`) y ofrece la Acción Rápida (QuickFix 💡) para insertarla automáticamente.
+  * **Modo con Filtro Activo:** Si el desarrollador seleccionó un proyecto/tarea específico (`Qxxxx` / `CLxx`), la regla exige **específicamente la etiqueta del proyecto activo** (ej. `CL03`) y ofrece la Acción Rápida (QuickFix) para insertarla automáticamente.
   * **Modo Automático (Sin Filtro):** Si no hay filtro seleccionado, la regla vigila que toda línea editada contenga **alguna etiqueta de cambio (`CLxx`)**. Si la línea no tiene ningún tag, emite la advertencia para que el desarrollador documente a qué cambio pertenece (sin auto-completar automáticamente con QuickFix).
 * **Ejemplo Incorrecto:**
   ```rpgle
@@ -834,8 +834,9 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.cUnsafeFunctions`
 * **Severidad:** Advertencia (Warning)
 * **Aplica a:** Archivos C/C++ (`.c`, `.cpp`, `.h`, `.hpp`, `.sqlc`, `.sqlcpp`).
+* **Alcance de análisis en C/C++:** Para programas y archivos de cabecera en lenguaje C/C++, IntelliQA ejecuta de forma exclusiva las reglas pertinentes (`C-001`, `CPY-002` y `TAG-001`), evitando la activación de reglas que son exclusivas del lenguaje RPG o SQLRPGLE.
 * **Justificación:** Funciones clásicas de la biblioteca estándar de C que no acotan la longitud del búfer o que reciben cadenas de formato dinámicas representan riesgos críticos de seguridad (*buffer overflow*, corrupción de memoria y vulnerabilidades de *format string*).
-* **Descripción:** Detecta llamadas a las siguientes funciones (ignorando comentarios `//`, comentarios de bloque `/* ... */`, literales `"..."`/`'...'` y accesos a miembros `.` / `->`):
+* **Descripción:** Detecta llamadas a las 17 funciones inseguras detalladas en la tabla siguiente. La regla ignora comentarios de una sola línea (`//`), comentarios de bloque (`/* ... */`), cadenas de texto y literales de caracteres (`"..."`, `'...'`), así como llamadas a métodos o miembros de estructuras y clases mediante operadores `.` o `->` (ejemplo: `logger.printf(...)` o `handler->strcpy(...)`).
 
 | Categoría | Función | Recomendación Segura |
 |:---|:---|:---|
@@ -854,6 +855,31 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 | Salida con formato | `printf` | El formato debe ser siempre un literal: `printf("%s", txt)`. Para texto simple use `puts` o `fputs` |
 | Salida con formato | `fprintf` | El formato debe ser siempre un literal: `fprintf(f, "%s", txt)`. Para texto simple use `fputs` |
 | Salida con formato | `vprintf`, `vfprintf` | El formato debe ser un literal o un parámetro fijo no controlado por el usuario; nunca pase datos externos como formato |
+
+* **Ejemplo Incorrecto:**
+  ```c
+  char buffer[64];
+  char destino[64];
+  char mensaje[128];
+
+  gets(buffer);                         // [Incorrecto] C-001: función vulnerable a buffer overflow
+  strcpy(destino, buffer);              // [Incorrecto] C-001: copia sin límite de longitud
+  sprintf(mensaje, "Usuario: %s", buffer); // [Incorrecto] C-001: formateo sin validación de tamaño
+  printf(userInput);                    // [Incorrecto] C-001: riesgo crítico de format string
+  ```
+* **Ejemplo Correcto:**
+  ```c
+  char buffer[64];
+  char destino[64];
+  char mensaje[128];
+
+  if (fgets(buffer, sizeof(buffer), stdin) != NULL) {
+      buffer[strcspn(buffer, "\n")] = '\0'; // [Correcto] Lectura segura con límite
+  }
+  snprintf(destino, sizeof(destino), "%s", buffer); // [Correcto] Acotado al tamaño del destino
+  snprintf(mensaje, sizeof(mensaje), "Usuario: %s", buffer); // [Correcto] Control estricto de longitud
+  printf("%s", userInput);              // [Correcto] Cadena de formato constante literal
+  ```
 
 ---
 
@@ -878,33 +904,41 @@ Mediante el comando **`RPG: Exportar problemas a CSV`** o desde el botón **`Exp
 IntelliQA permite acotar el análisis estático a las líneas de código modificadas o creadas por un **proyecto o tarea específica**, evitando que el panel de problemas se llene de advertencias sobre código heredado no relacionado con el cambio actual.
 
 ### 1. Detección Automática en Cabecera
-El sistema escanea las primeras 250 líneas del archivo buscando el historial de modificaciones:
+El sistema escanea hasta las primeras **500 líneas** del archivo buscando el historial de modificaciones:
 ```rpgle
 //======================================================================
 // CL00  Juan Perez          Creación inicial            Q854         //
 // CL01  Maria Lopez         Ajuste de validación        Q1190        //
 // CL02  Adrian Morales      Módulo de pagos             Q000001190   //
+// CL04  Adrian Morales      Ampliación de campos        Q1190        //
 //======================================================================
 ```
-* Asocia automáticamente el código de proyecto (ej: `Q1190`) con su etiqueta de cambio (ej: `CL01`), descripción y número de secuencia.
-* **Sin dependencia de formato de fechas:** El análisis se basa estrictamente en la etiqueta `CLxx` y el código de proyecto `Qxxxx`, admitiendo cualquier formato libre de descripción.
-* **Normalización de Ceros en Códigos Q:** Permite buscar y relacionar proyectos con diferente cantidad de ceros a la izquierda (ej: `Q1190`, `Q000001190`, `Q001190` y `1190` son tratados como el mismo proyecto).
+* **Formatos y delimitadores flexibles:** Admite bloques de historial con comentarios de estilo libre (`//`, `*`, `A*` DDS) y entre bordes decorativos (`//=======...`).
+* **Etiquetas y códigos en cualquier columna:** Soporta cabeceras con etiquetas de formato `CL04 // ... Q1190` o `CL04 * ... Q1190`, así como códigos `Qxxxx` ubicados en cualquier posición de la línea o en líneas continuadas de descripción.
+* **Normalización de ceros en códigos Q:** Permite buscar y relacionar proyectos con diferente cantidad de ceros a la izquierda (ej: `Q1190`, `Q000001190` y `Q001190` son identificados como el mismo proyecto).
+* **Aislamiento de alias numéricos:** Evita que números de proyecto puros (ej: `10`, `1`, `1190`) colisionen con especificaciones o tipos de datos dentro del código (como `char(10)` frente a `Q010`), previniendo falsos positivos durante el filtrado.
+* **Agrupación de múltiples etiquetas CL:** Cuando un mismo proyecto registra varias etiquetas de cambio (ejemplo: `CL01` y `CL04` para `Q1190`), el sistema las agrupa automáticamente en una sola opción en el menú de filtrado.
 
 ### 2. Análisis por Proyecto en Archivo Individual
-Ejecutando **`RPG: Analizar por Proyecto / Tarea (Qxxxx / CLxx)`** o haciendo clic en el indicador de la **Barra de Estado** (`$(shield) IntelliQA: Todo` / `$(filter) IntelliQA: Q1190 (CL01)`):
+Ejecutando **`RPG: Analizar por Proyecto / Tarea (Qxxxx / CLxx)`** o haciendo clic en el indicador de la **Barra de Estado** (`IntelliQA: Todo` / `IntelliQA: Q1190 (CL01, CL04)`):
 * Muestra un menú de selección rápida con:
-  - 🌐 **Todo el archivo (Sin filtro)**
-  - 🔖 **Proyectos detectados en cabecera** (ordenados desde el más reciente)
-  - ⏳ **Rangos de cambios** (ej: *"Desde CL01 en adelante"*)
-  - ✏️ **Entrada manual** (permite ingresar un código `Qxxxx` o `CLxx` personalizado)
+  - **Todo el archivo (Sin filtro)**
+  - **Proyectos detectados en cabecera** (ordenados desde el más reciente y con sus etiquetas agrupadas)
+  - **Rangos de cambios** (ej: *"Desde CL01 en adelante"*)
+  - **Entrada manual** (permite ingresar un código `Qxxxx` o `CLxx` personalizado)
 
 ### 3. Criterio de Filtrado en Líneas
 * **Líneas evaluadas:** Se muestran únicamente los problemas generados en líneas asociadas al proyecto o etiqueta `CLxx` seleccionada (ej: `CL01 *in50 = '0';`).
+* **Identificación estricta de prefijos de línea:** Si una línea inicia en las columnas 1 a 5 con una etiqueta específica (ej: `CL02`), el análisis respeta dicha pertenencia estricta y no coincide con otra etiqueta (como `CL04`), aun si comentarios posteriores mencionan `CL04`.
+* **Directivas y sentencias con prefijo:** Reconoce directivas y código con etiquetas pegadas o separadas por espacios (ejemplo: `CL04   /copy LDADRIANE/QTXTSRC,AZ2778` y `CL04/copy`).
+* **Sentencias multilínea continuadas:** En sentencias de múltiples líneas (`DCL-S`, `EXEC SQL`, etc.), si la etiqueta `CLxx` está documentada en una línea de continuación, la sentencia completa se asocia y evalúa dentro del proyecto seleccionado.
 * **Regla Especial para `CL00` (Creación Inicial):**
   - Al filtrar por `CL00` o por el proyecto de creación inicial:
     - **Se incluyen:** Todas las líneas base sin etiqueta y las marcadas con `CL00`.
     - **Se excluyen:** Todas las líneas marcadas con etiquetas de cambios posteriores (`CL01`, `CL02`, `CL03`, etc.).
-* **Reglas globales de archivo:** Las reglas de alcance general (`CTL-001`, `FMT-001`, `CPY-002`, `SQL-005`) se conservan siempre visibles para garantizar que el archivo cumpla con los estándares obligatorios de compilación y licenciamiento.
+* **Reglas globales de archivo (`fileScope: true`):** Las reglas de alcance general (`CTL-001`, `FMT-001`, `CPY-002`, `SQL-005` y `TAG-001`) se conservan siempre visibles y se reportan independientemente del filtro activo, para asegurar que el archivo cumpla con los estándares obligatorios de compilación, copyright, directivas de formato y trazabilidad.
+* **Aislamiento de análisis y cambio de contexto:** Al analizar un archivo con filtro de proyecto o al abrir un fuente de otro proyecto y solicitar su análisis, IntelliQA limpia de inmediato los diagnósticos anteriores (`startFreshFileAnalysis()`), asegurando que no se arrastren problemas del archivo o proyecto anterior y enfocándose al 100% en el fuente actual.
+* **Trazabilidad 1-a-1 en Historial de Sesión:** El reporte interactivo y la exportación a CSV realizan el seguimiento de incidencias mediante emparejamiento exacto por archivo, línea y columna. Esto previene que variaciones en mensajes dinámicos marquen falsos estados de "Corregido" y evita colapsar múltiples infracciones de una misma regla en una sola línea.
 * **Diagnósticos Directos (Modo Plano):** Todos los problemas se reportan directamente línea por línea en el panel de Problemas de VS Code, facilitando la navegación inmediata y las acciones de corrección rápida (QuickFix).
 * **Persistencia:** El filtro se mantiene activo durante la edición del archivo y se limpia al cerrarlo.
 * **Reporte HTML:** Si se genera el reporte interactivo con un filtro activo, incluye un **banner destacado** con el nombre y código del proyecto filtrado.
@@ -913,13 +947,26 @@ Ejecutando **`RPG: Analizar por Proyecto / Tarea (Qxxxx / CLxx)`** o haciendo cl
 
 ## Mecanismos de Exclusión e Ignorado de Reglas
 
-Para situaciones donde una regla no deba aplicar a una línea o archivo específico, IntelliQA provee dos mecanismos de exclusión:
+Para situaciones donde una regla no deba aplicar a un archivo o contexto específico, IntelliQA provee mecanismos limpios y controlados que no contaminan el código fuente.
 
-### 1. Acción Rápida de Corrección (QuickFix / Bombilla 💡)
-Al situar el cursor sobre cualquier advertencia o error en el editor y presionar `Ctrl+.` (o clic en el ícono de la bombilla 💡), se ofrece la opción **`Ignorar regla [REGLA] temporalmente para este archivo`**, silenciando la regla durante la sesión de trabajo sin necesidad de modificar el código fuente.
+### 1. Eliminación de Directivas en Código Fuente (Comentarios Ignorados)
+Se ha **eliminado completamente** del motor de análisis el soporte de directivas de exclusión mediante comentarios en el código fuente:
+* `// intelliqa-ignore`
+* `// intelliqa-ignore-line`
+* `// intelliqa-ignore-next-line`
+* `// intelliqa-ignore-file`
 
-### 2. Configuración Permanente (`settings.json`)
-Es posible definir exclusiones persistentes por archivo en la configuración de VS Code:
+**Justificación:** Esta eliminación garantiza la limpieza y estandarización del código fuente en los repositorios corporativos de IBM i y Git, evitando comentarios propietarios o marcas no estándar en programas de producción compartidos.
+
+### 2. Mecanismos Oficiales Vigentes
+
+#### A. Acción Rápida de Corrección (QuickFix en Sesión)
+Al situar el cursor sobre cualquier advertencia o error en el editor y presionar `Ctrl+.` (o clic en el ícono de la bombilla de corrección), se ofrece la opción **`Ignorar regla [REGLA] temporalmente para este archivo`**.
+* Esta acción silencia la regla exclusivamente durante la sesión de trabajo activa en memoria.
+* **No modifica ni altera el código fuente**, manteniendo el archivo completamente limpio.
+
+#### B. Configuración Permanente por Archivo (`settings.json`)
+Es posible definir exclusiones persistentes y controladas por archivo a través del archivo de configuración de VS Code (`.vscode/settings.json` o configuración de usuario):
 ```json
 "intelliQA.ignoreList": {
   "src/AM2600.rpgle": ["DEF-001", "OPC-001"]
