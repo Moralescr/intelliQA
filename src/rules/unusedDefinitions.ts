@@ -1,9 +1,14 @@
 import * as vscode from 'vscode';
+import * as path from 'path';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
-import { getSeverity, stripInlineComment, maskStrings } from '../helpers';
-import { parseDataStructures, DsInfo, IDENT_CHARS, escapeRegExp } from '../dsParser';
+import { getSeverity, stripInlineComment, maskStrings, parseStatements, isCopybook } from '../helpers';
+import { parseDataStructures, DsInfo, IDENT_CHARS } from '../dsParser';
 
-const RE_DCL = /\bDCL-(S|C|PR|DS)\s+([a-zA-Z0-9_@#$]+)/i;
+const RE_DCL = /^\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?DCL-(S|C|PR|DS)\s+([a-zA-Z0-9_@#$]+)([\s\S]*)/i;
+const RE_DECL_HEADER = /^\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?DCL-(?:S|C|PR|DS)\s+[A-Z0-9_@#$]+/i;
+const RE_TEMPLATE = /(?<![A-Z0-9_@#$])TEMPLATE(?![A-Z0-9_@#$])/i;
+const RE_PSDS = /(?<![A-Z0-9_@#$])PSDS(?![A-Z0-9_@#$])/i;
+const RE_EXPORT = /(?<![A-Z0-9_@#$])EXPORT(?![A-Z0-9_@#$])/i;
 const RE_IDENT_TOKENS = new RegExp(`[${IDENT_CHARS}]+`, 'g');
 
 export const unusedDefinitionsRule: Rule = {
@@ -11,11 +16,13 @@ export const unusedDefinitionsRule: Rule = {
   configKey: 'rules.unusedDefinitions',
   checkDocument(lines: LineMetadata[], config: vscode.WorkspaceConfiguration, filename: string = '', cachedStatements?: Statement[]): LintResult[] {
     const results: LintResult[] = [];
-    if (filename.toLowerCase().endsWith('.txt')) {
+    if (filename.toLowerCase().endsWith('.txt') || isCopybook(filename)) {
       return results;
     }
 
     const severity = getSeverity(config.get<string>('severity.unusedDefinitions', 'information'));
+    const baseName = filename ? path.basename(filename).toUpperCase() : '';
+    const isExportableModuleFile = baseName.startsWith('AM') || baseName.startsWith('AW');
 
     interface DefinitionInfo {
       name: string;
@@ -26,24 +33,31 @@ export const unusedDefinitionsRule: Rule = {
     }
 
     const definitions = new Map<string, DefinitionInfo>();
+    const statements = cachedStatements || parseStatements(lines);
 
-    // Collect all definitions
-    for (const line of lines) {
-      if (line.isComment) continue;
-
-      const match = line.text.match(RE_DCL);
+    // Collect all declarations from clean, string-masked statements (ignoring inline comments and strings)
+    for (const stmt of statements) {
+      const maskedText = maskStrings(stmt.text);
+      const match = maskedText.match(RE_DCL);
       if (match) {
         const type = match[1].toUpperCase();
-        const name = match[2].toUpperCase();
+        const rawNameMatch = maskStrings(stripInlineComment(stmt.startLineText)).match(/\bDCL-(?:S|C|PR|DS)\s+([a-zA-Z0-9_@#$]+)/i);
+        const rawName = rawNameMatch ? rawNameMatch[1] : match[2];
+        const name = rawName.toUpperCase();
+        const restOfDecl = match[3] || '';
 
-        const column = line.text.toUpperCase().indexOf(name);
+        const column = stmt.startLineText.toUpperCase().indexOf(name);
+        const isExempt =
+          RE_TEMPLATE.test(restOfDecl) ||
+          RE_PSDS.test(restOfDecl) ||
+          (isExportableModuleFile && RE_EXPORT.test(restOfDecl));
 
         definitions.set(name, {
-          name: match[2],
+          name: rawName,
           type,
-          line: line.index,
+          line: stmt.startLine,
           column: column !== -1 ? column : 0,
-          isUsed: false
+          isUsed: isExempt
         });
       }
     }
@@ -54,7 +68,7 @@ export const unusedDefinitionsRule: Rule = {
     const dsMap = new Map<string, DsInfo>();
     for (const [, d] of definitions) {
       if (d.type === 'DS') {
-        for (const ds of parseDataStructures(lines, cachedStatements)) {
+        for (const ds of parseDataStructures(lines, statements)) {
           if (ds.upperName && !dsMap.has(ds.upperName)) {
             dsMap.set(ds.upperName, ds);
           }
@@ -67,7 +81,7 @@ export const unusedDefinitionsRule: Rule = {
     const subfieldToDsDefs = new Map<string, { info: DefinitionInfo; ds: DsInfo }[]>();
     for (const [name, info] of definitions) {
       const ds = info.type === 'DS' ? dsMap.get(name) : undefined;
-      if (ds?.isExternal) {
+      if (ds?.isExternal || ds?.isTemplate) {
         info.isUsed = true;
         continue;
       }
@@ -102,9 +116,7 @@ export const unusedDefinitionsRule: Rule = {
               info.isUsed = true;
             }
           } else if (line.index === info.line) {
-            const declRe = new RegExp(`DCL-${info.type}\\s+${escapeRegExp(tok)}`);
-            const textWithoutDecl = upperText.replace(declRe, '');
-            const remainingTokens = textWithoutDecl.match(RE_IDENT_TOKENS);
+            const remainingTokens = upperText.replace(RE_DECL_HEADER, '').match(RE_IDENT_TOKENS);
             if (remainingTokens && remainingTokens.includes(tok)) {
               info.isUsed = true;
             }

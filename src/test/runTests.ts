@@ -27,7 +27,6 @@ import { sqlSetOptionDatfmtRule } from '../rules/sqlSetOptionDatfmt';
 import { blockLengthRule } from '../rules/blockLength';
 import { nestingDepthRule } from '../rules/nestingDepth';
 import { requireIfElseRule } from '../rules/requireIfElse';
-import { requireChangeTagRule } from '../rules/requireChangeTag';
 import { cUnsafeFunctionsRule } from '../rules/cUnsafeFunctions';
 import {
   parseProjectChangeLog,
@@ -35,12 +34,11 @@ import {
   createForwardRangeFilter,
   isLineMatchingFilter,
   isFilterScopeMatching,
-  findProjectInChangeLog,
-  FilterScope
+  findProjectInChangeLog
 } from '../projectFilter';
 import { IntelliQA } from '../intelliQA';
 import { RpgReportProvider } from '../reportProvider';
-import { isComment, isRpgFile, isCFile, computeModifiedLines, parseStatements } from '../helpers';
+import { isComment, isRpgFile, isCFile, parseStatements } from '../helpers';
 import { LineMetadata } from '../types';
 import { getAllDiagnostics } from '../exporter';
 import * as vscode from 'vscode';
@@ -223,6 +221,30 @@ function testRequireInz() {
     const lines = createLineMetadata(code);
     const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Should pass when variable definition is VARCHAR without INZ');
+  }
+
+  // Test Case 15: String literals containing DCL-S or DCL-PR must not trigger VAR-001
+  {
+    const code = `
+      snd-msg 'Error en DCL-S de variable';
+      msg = 'DCL-PR sin END-PR';
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'String literals with DCL-S/DCL-PR must not trigger VAR-001');
+  }
+
+  // Test Case 16: CTDATA and OBJECT exemptions pass, while var named $inz or dim# without INZ still fails
+  {
+    const code = `
+      dcl-s arrCt char(10) dim(5) ctdata;
+      dcl-s objJava object(*java:'java.lang.String');
+      dcl-s $inz char(10);
+      dcl-s dim# packed(5:0);
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireInzRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 2, 'CTDATA/OBJECT should pass, while $inz and dim# without INZ must flag VAR-001');
   }
 }
 
@@ -530,6 +552,62 @@ function testFileUsage() {
     const lines = createLineMetadata(code);
     const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Literal keys with spaces and DCL- substring must be recognized correctly');
+  }
+
+  // Test Case 26: CHAIN with nested parentheses and BIFs inside key list
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) keyed;
+      chain (%trim(k1) : %dec(k2:5:0)) CLIENTES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'CHAIN with nested parentheses/BIFs in key list must be recognized');
+  }
+
+  // Test Case 27: CHAIN with array element and nested BIF outside outer parentheses
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) keyed;
+      dcl-f SUCURSALES usage(*input) keyed;
+      chain arrClaves(i) CLIENTES;
+      chain %subst(%trim(k):1:5) SUCURSALES;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'CHAIN with array element or nested BIF key must be recognized');
+  }
+
+  // Test Case 28: QUALIFIED file combined with RENAME and EXTDESC
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input) qualified rename(RCLI:RCLIENTES);
+      dcl-f ADHCPL9 usage(*update) extdesc('MYLIB/ADHCP') extfile(*extdesc) keyed;
+      read CLIENTES.RCLIENTES;
+      if %found(ADHCPL9);
+        update RADHCP;
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'QUALIFIED+RENAME and EXTDESC formats must be recognized');
+  }
+
+  // Test Case 29: String literal containing opcode/file name and DS subfield named like opcode must NOT trigger false positives
+  {
+    const code = `
+      dcl-f CLIENTES usage(*input);
+      dcl-s msg varchar(100);
+      dcl-ds ds qualified;
+        update int(10);
+      end-ds;
+      read CLIENTES;
+      msg = 'Error en UPDATE CLIENTES';
+      ds.update = 1;
+    `;
+    const lines = createLineMetadata(code);
+    const results = fileUsageRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Strings with UPDATE CLIENTES and ds.update subfield must not trigger false positives');
   }
 
   console.log('    \x1b[32m✔ All fileUsage tests passed\x1b[0m');
@@ -1032,6 +1110,45 @@ function testSqlInjection() {
     assert.strictEqual(results[0].rule, 'SQL-001');
     assert.strictEqual(results[0].line, 1);
   }
+
+  // Test Case 8: UI/Log messages containing words UPDATE, SELECT, DELETE, INSERT, WHERE must NOT trigger SQL-001
+  {
+    const code = [
+      "msg = 'Error en UPDATE del cliente ' + cliente;",
+      "msg = 'Please select option ' + opcion;",
+      "msg = 'Delete record ' + id + ' failed';",
+      "msg = 'Where status is ' + errCode;"
+    ].join('\n');
+    const lines = createLineMetadata(code);
+    const results = sqlInjectionRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Log/UI messages with SQL English words must not trigger SQL-001');
+  }
+
+  // Test Case 9: EXECUTE IMMEDIATE in SQL comment (--) or string literal must NOT trigger SQL-001
+  {
+    const code = [
+      "exec sql",
+      "  -- execute immediate :wSql",
+      "  select 1 into :wVar from sysibm.sysdummy1;",
+      "msg = 'exec sql execute immediate ' + x;"
+    ].join('\n');
+    const lines = createLineMetadata(code);
+    const results = sqlInjectionRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Commented or string EXECUTE IMMEDIATE must not trigger SQL-001');
+  }
+
+  // Test Case 10: Arithmetic '+' in unrelated call argument alongside static SQL string -> should pass,
+  // while dynamic concat on the SQL argument itself -> should fail
+  {
+    const code = [
+      "ejecutar(i + 1 : 'SELECT * FROM USERS WHERE ID = ?');",
+      "ejecutar(i + 1 : 'SELECT * FROM USERS WHERE ID = ' + %char(id));"
+    ].join('\n');
+    const lines = createLineMetadata(code);
+    const results = sqlInjectionRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 1, 'Only dynamic concatenation on the SQL argument must trigger SQL-001');
+    assert.strictEqual(results[0].line, 1);
+  }
 }
 
 function testSelectAsterisk() {
@@ -1053,6 +1170,37 @@ function testSelectAsterisk() {
     const lines = createLineMetadata(code);
     const results = lines.flatMap(line => selectAsteriskRule.checkLine!(line, config, 'test.rpgle'));
     assert.strictEqual(results.length, 0, 'Should pass when fields are specified');
+  }
+
+  // Test Case 3: SELECT * inside string literal -> should pass
+  {
+    const code = `msg = 'Evite usar SELECT * en SQL';`;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => selectAsteriskRule.checkLine!(line, config, 'test.sqlrpgle'));
+    assert.strictEqual(results.length, 0, 'SELECT * inside string literal must not trigger SQL-002');
+  }
+
+  // Test Case 4: SQL comment (-- select *) and RPG SELECT *IN50 -> should pass
+  {
+    const code = [
+      `  -- select * from myTable`,
+      `  select *in50;`,
+      `    when *on;`
+    ].join('\n');
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => selectAsteriskRule.checkLine!(line, config, 'test.sqlrpgle'));
+    assert.strictEqual(results.length, 0, 'SQL -- comments and RPG select *in50 must not trigger SQL-002');
+  }
+
+  // Test Case 5: SELECT DISTINCT * and SELECT DISTINCT a.* -> should fail
+  {
+    const code = [
+      `exec sql select distinct * from myTable;`,
+      `exec sql select distinct a.* from myTable a;`
+    ].join('\n');
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => selectAsteriskRule.checkLine!(line, config, 'test.sqlrpgle'));
+    assert.strictEqual(results.length, 2, 'SELECT DISTINCT * and SELECT DISTINCT a.* must trigger SQL-002');
   }
 }
 
@@ -1103,6 +1251,33 @@ function testBifAssignment() {
     const lines = createLineMetadata(code);
     const results = lines.flatMap(line => bifAssignmentRule.checkLine!(line, config, 'test.rpgle'));
     assert.strictEqual(results.length, 0, 'Should pass when %equal or not %eof is used inside control structure directly');
+  }
+
+  // Test Case 5: Multiline conditional continuations (AND/OR), RETURN expressions, and call comparisons -> should pass
+  {
+    const code = `
+      if condicionA = *on
+        and flag = %found(myFile)
+        or ok = not %eof(myFile);
+      endif;
+      return flag = %eof(myFile);
+      assertOk(flag = %found(myFile));
+    `;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => bifAssignmentRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 0, 'AND/OR continuations, RETURN, and call comparisons must not trigger BIF-001');
+  }
+
+  // Test Case 6: String literal containing '= %eof' -> pass, while real CLxx / eval / *in50 assignments -> fail
+  {
+    const code = `
+      msg = 'Error: flag = %eof(myFile)';
+      CL01 *in50 = %found(myFile);
+      eval eofVar = %eof;
+    `;
+    const lines = createLineMetadata(code);
+    const results = lines.flatMap(line => bifAssignmentRule.checkLine!(line, config, 'test.rpgle'));
+    assert.strictEqual(results.length, 2, 'Literal with = %eof must pass, while real CL01/*in50/eval assignments must trigger BIF-001');
   }
 }
 
@@ -1223,6 +1398,47 @@ function testUnusedDefinitions() {
     const results = unusedDefinitionsRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Variable referenced in LIKE within DS should count as used');
   }
+
+  // Test Case 10: Declarations inside inline comments or string literals -> should pass
+  {
+    const code = `
+      dcl-s x int(10) inz(0); // dcl-s vieja char(10);
+      dcl-s msg char(50) inz('dcl-s fake char(10);');
+      x = 1;
+      dsply msg;
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedDefinitionsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'Inline-commented or string-literal DCL statements must not trigger DEF-001');
+  }
+
+  // Test Case 11: Copybooks, TEMPLATE, PSDS, and EXPORT in AM*/AW* modules pass; unused EXPORT in AZ* fails
+  {
+    const templatePsdsCode = `
+      dcl-ds cliente_t qualified template;
+        id packed(9:0);
+      end-ds;
+      dcl-ds pgmSts psds;
+        pgmName char(10) pos(1);
+      end-ds;
+      dcl-s exportVar char(1) inz(' ') export;
+    `;
+    assert.strictEqual(
+      unusedDefinitionsRule.checkDocument!(createLineMetadata(templatePsdsCode), config, 'qcopysrc/hdr.rpgle').length,
+      0,
+      'Copybooks must be skipped by DEF-001'
+    );
+    assert.strictEqual(
+      unusedDefinitionsRule.checkDocument!(createLineMetadata(templatePsdsCode), config, 'AM2700.rpgle').length,
+      0,
+      'TEMPLATE, PSDS, and AM* EXPORT definitions must pass DEF-001'
+    );
+    assert.strictEqual(
+      unusedDefinitionsRule.checkDocument!(createLineMetadata(templatePsdsCode), config, 'AZ0100.rpgle').length,
+      1,
+      'Unused EXPORT variable in regular AZ* program must still report DEF-001'
+    );
+  }
 }
 
 function testUnusedSubfields() {
@@ -1312,6 +1528,22 @@ function testUnusedSubfields() {
     // baseField is target of OVERLAY, subPart1 is used, subPart2 is unused
     assert.strictEqual(results.length, 1, 'Should only report subPart2, not baseField');
     assert.ok(results[0].message.includes('subPart2'));
+  }
+
+  // Test Case 7: DS array with nested parentheses dsArr(%int(i)).campo1 and string literal ignoring 'campo2'
+  {
+    const code = `
+      dcl-ds dsArr dim(10) qualified;
+        campo1 packed(5:0);
+        campo2 char(10);
+      end-ds;
+      dsArr(%int(i)).campo1 = 1;
+      msg = 'campo2';
+    `;
+    const lines = createLineMetadata(code);
+    const results = unusedSubfieldsRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 1, 'dsArr(%int(i)).campo1 should mark campo1 used and report only campo2 (ignoring string literal)');
+    assert.ok(results[0].message.includes('campo2'));
   }
 }
 
@@ -1481,6 +1713,39 @@ function testDeprecatedOpcodes() {
     const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'MYPROG.RPGLE'));
     assert.strictEqual(results.length, 1, 'DUMP opcode should fail in RPGLE files');
     assert.strictEqual(results[0].rule, 'OPC-001');
+  }
+
+  // Test Case 13: RPG identifiers with $, #, @ (e.g. #dump, $goto, seton$) -> should pass
+  {
+    const code = [
+      `dcl-s #dump char(1) inz('N');`,
+      `$goto = 1;`,
+      `seton$ = *on;`,
+      `@overlay = 'X';`
+    ].join('\n');
+    const lines = createLineMetadata(code, 'MYPROG.RPGLE');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'MYPROG.RPGLE'));
+    assert.strictEqual(results.length, 0, 'RPG identifiers containing $, #, @ must not trigger OPC-001');
+  }
+
+  // Test Case 14: Literal containing 'https://' before real goto on same line -> should fail; SQL '--' comment -> should pass
+  {
+    const code = [
+      `url = 'https://clai.com'; goto fin;`,
+      `  -- goto fin`
+    ].join('\n');
+    const lines = createLineMetadata(code, 'MYPROG.SQLRPGLE');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'MYPROG.SQLRPGLE'));
+    assert.strictEqual(results.length, 1, 'Real goto after https:// literal must trigger OPC-001, while -- goto must pass');
+    assert.strictEqual(results[0].line, 0);
+  }
+
+  // Test Case 15: DB2 SQL OVERLAY(... PLACING ...) scalar function -> should pass
+  {
+    const code = `exec sql select overlay(col placing 'X' from 1 for 1) into :wRes from tabla;`;
+    const lines = createLineMetadata(code, 'MYPROG.SQLRPGLE');
+    const results = lines.flatMap(line => deprecatedOpcodesRule.checkLine!(line, config, 'MYPROG.SQLRPGLE'));
+    assert.strictEqual(results.length, 0, 'SQL OVERLAY scalar function must not trigger OPC-001');
   }
 }
 
@@ -1783,6 +2048,17 @@ CL04   end-dcl;
     const results = unusedProceduresRule.checkDocument!(lines, config, 'AW2677.rpgle');
     assert.strictEqual(results.length, 0, 'AW* member with EXPORT procedure should pass');
   }
+
+  // Test Case 7: String literal containing dcl-proc and copybook files -> should pass
+  {
+    const code = `
+      msg = 'dcl-proc fakeProc';
+    `;
+    const lines = createLineMetadata(code);
+    assert.strictEqual(unusedProceduresRule.checkDocument!(lines, config, 'AZ0120.rpgle').length, 0, 'String literal dcl-proc must not trigger PRC-001');
+    const copyProc = `dcl-proc helperProc; end-proc;`;
+    assert.strictEqual(unusedProceduresRule.checkDocument!(createLineMetadata(copyProc), config, 'qcopysrc/procs.rpgle').length, 0, 'Copybooks must be skipped by PRC-001');
+  }
 }
 
 function testBlankLiteral() {
@@ -1914,6 +2190,23 @@ CL04     endsl;`;
   const lines5 = createLineMetadata(code5);
   const r5 = requireSelectOtherRule.checkDocument!(lines5, config);
   assert.strictEqual(r5.length, 0, 'SEL-001 T5: SELECT with indicator assignment in OTHER should pass');
+
+  // Test 6: SELECT expr with WHEN-IS / WHEN(cond) and calls named exsr select / clear other -> SHOULD PASS
+  const code6 = `
+    exsr select;
+    clear other;
+    select wTipo;
+      when-is 'A';
+        wVal = 1;
+      when(wTipo = 'B');
+        wVal = 2;
+      other;
+        wVal = 0;
+    endsl;
+  `;
+  const lines6 = createLineMetadata(code6);
+  const r6 = requireSelectOtherRule.checkDocument!(lines6, config);
+  assert.strictEqual(r6.length, 0, 'SEL-001 T6: SELECT expr with WHEN-IS/WHEN(cond) and clear other must pass');
 }
 
 function testArithmeticOverflow() {
@@ -2102,6 +2395,42 @@ function testSqlMaxJoins() {
     const results = sqlMaxJoinsRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'Should not report SQL-003 in non-sqlrpgle files');
   }
+
+  // Test Case 4: 2 active JOINs + 2 commented JOINs (-- ...) with max 3 -> passes
+  {
+    const code = `
+      **FREE
+      exec sql
+        select a.f1
+          into :w1
+          from tableA a
+          join tableB b on b.id = a.id
+          -- left join tableC c on c.id = a.id
+          -- inner join tableD d on d.id = a.id
+          left join tableE e on e.id = a.id;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlMaxJoinsRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Commented SQL JOINs (--) must not count toward maxSqlJoins');
+  }
+
+  // Test Case 5: 2 real JOINs + string literals containing 'JOIN' / 'LEFT JOIN' -> passes
+  {
+    const code = `
+      **FREE
+      exec sql
+        select a.f1
+          into :w1
+          from tableA a
+          join tableB b on b.id = a.id
+          join tableC c on c.id = a.id
+         where a.tipo = 'LEFT JOIN'
+           and b.desc = 'INNER JOIN';
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlMaxJoinsRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'JOIN keywords inside string literals must not count toward maxSqlJoins');
+  }
 }
 
 function testAvoidDynamicSql() {
@@ -2238,6 +2567,33 @@ function testAvoidDynamicSql() {
     const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
     assert.strictEqual(results.length, 0, 'Commented dynamic SQL should pass');
   }
+
+  // Test Case 11: SQL '--' comments containing PREPARE ... FROM / EXECUTE IMMEDIATE -> passes
+  {
+    const code = `
+      **FREE
+      exec sql
+        -- prepare dynStmt from :wSql
+        -- execute immediate :wSql
+        select 1 into :wVal from sysibm.sysdummy1;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'SQL -- comments with PREPARE/EXECUTE IMMEDIATE must not trigger SQL-004');
+  }
+
+  // Test Case 12: String literals mentioning PREPARE FROM or EXECUTE IMMEDIATE -> passes
+  {
+    const code = `
+      **FREE
+      exec sql
+        insert into audit_log (msg)
+        values ('Avoid PREPARE stmt FROM or EXECUTE IMMEDIATE in logs');
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = avoidDynamicSqlRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'String literals containing PREPARE FROM or EXECUTE IMMEDIATE must not trigger SQL-004');
+  }
 }
 
 function testSqlSetOptionDatfmt() {
@@ -2356,6 +2712,47 @@ function testSqlSetOptionDatfmt() {
     const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'qcopysrc/headers.sqlrpgle');
     assert.strictEqual(results.length, 0, 'Copybook files should be ignored');
   }
+
+  // Test Case 10: SET OPTION DATFMT = '*ISO' (with single quotes) -> passes
+  {
+    const code = `
+      **FREE
+      exec sql set option datfmt = '*ISO';
+      exec sql select current_date into :wFecha from sysibm.sysdummy1;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, "SET OPTION DATFMT = '*ISO' with quotes must be accepted");
+  }
+
+  // Test Case 11: SQL '--' comments and string literals with date keywords -> passes
+  {
+    const code = `
+      **FREE
+      exec sql
+        -- select current_date, date(x), '2026-01-01'
+        insert into audit_log (msg)
+        values ('CURRENT DATE YEAR(2026)');
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'SQL -- comments and text literals must not trigger SQL-005');
+  }
+
+  // Test Case 12: Inline-commented date var and host var with $/suffix (:wFecha$1) -> passes
+  {
+    const code = `
+      **FREE
+      x = 1; // dcl-s wFec date;
+      dcl-s wFecha date inz;
+      dcl-s wFecha$1 char(10) inz;
+      exec sql select :wFec into :wOut from sysibm.sysdummy1;
+      exec sql select :wFecha$1 into :wOut from sysibm.sysdummy1;
+    `;
+    const lines = createLineMetadata(code, 'test.sqlrpgle');
+    const results = sqlSetOptionDatfmtRule.checkDocument!(lines, config, 'test.sqlrpgle');
+    assert.strictEqual(results.length, 0, 'Inline-commented date var and :wFecha$1 must not falsely match wFecha');
+  }
 }
 
 function testFileOpenClose() {
@@ -2456,6 +2853,35 @@ chain idCliente CLIENTES;`;
     assert.strictEqual(results.length, 1, 'Should find 1 error only for USROPN file missing CLOSE');
     assert.ok(results[0].message.includes('CLOSE'), 'Error should mention CLOSE');
     assert.ok(results[0].message.includes('CLIENTES'), 'Error should mention the file name');
+  }
+
+  // Test 10: CLOSE(E) *ALL with opcode extender should satisfy CLOSE for USROPN files
+  {
+    const code = `dcl-f CLIENTES usage(*input) usropn;
+open(e) CLIENTES;
+chain idCliente CLIENTES;
+close(e) *all;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'OPEN(E) and CLOSE(E) *ALL must satisfy USROPN requirement');
+  }
+
+  // Test 11: TEMPLATE file with USROPN must be ignored
+  {
+    const code = `dcl-f CLIENTES_T usage(*input) usropn template;`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'TEMPLATE file with USROPN must be ignored');
+  }
+
+  // Test 12: String literals containing DCL-F/USROPN or OPEN/CLOSE must not trigger false positives or false satisfactions
+  {
+    const code = `dcl-f CLIENTES usage(*input) usropn;
+msg = 'dcl-f FAKE usage(*input) usropn';
+msg = 'open CLIENTES; close CLIENTES;';`;
+    const lines = createLineMetadata(code);
+    const results = fileOpenCloseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 2, 'Strings must not declare fake USROPN files nor satisfy real OPEN/CLOSE');
   }
 
   console.log('    \x1b[32m✔ All fileOpenClose tests passed\x1b[0m');
@@ -2580,6 +3006,41 @@ function testBlockLength() {
     assert.strictEqual(results.length, 0, 'BLK-001 T4: Nested SELECT should isolate scopes properly');
   }
 
+  // Test 5: Multiline condition header (3 lines) + 14-line body and when(cond) without space -> should pass
+  {
+    const code = `
+      if(cond1 = 1
+        and cond2 = 2
+        and cond3 = 3);
+        x1 = 1;
+        x2 = 2;
+        x3 = 3;
+        x4 = 4;
+        x5 = 5;
+        x6 = 6;
+        x7 = 7;
+        x8 = 8;
+        x9 = 9;
+        x10 = 10;
+        x11 = 11;
+        x12 = 12;
+        x13 = 13;
+        x14 = 14;
+      endif;
+      select;
+        when(cond = 'A');
+          x1 = 1;
+        when(cond = 'B');
+          x2 = 2;
+        other;
+          x3 = 3;
+      endsl;
+    `;
+    const lines = createLineMetadata(code);
+    const results = blockLengthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'BLK-001 T5: Multiline IF header + 14 body lines and when(cond) must pass');
+  }
+
   console.log('    \x1b[32m✔ All blockLength tests passed\x1b[0m');
 }
 
@@ -2694,6 +3155,24 @@ function testNestingDepth() {
     const lines = createLineMetadata(code);
     const results = nestingDepthRule.checkDocument!(lines, config, 'test.rpgle');
     assert.strictEqual(results.length, 0, 'NES-001 T5: Subroutines should isolate nesting scopes cleanly');
+  }
+
+  // Test 6: Conditions without space if(cond); / dow(cond); and variables named like keywords -> should pass cleanly
+  {
+    const code = `
+      if(cond1);
+        dow(cond2);
+          x = 1;
+        enddo;
+      endif;
+      x = for + if;
+      for-each item in lista;
+        y = item;
+      endfor;
+    `;
+    const lines = createLineMetadata(code);
+    const results = nestingDepthRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'NES-001 T6: if(cond), dow(cond), for-each, and keyword-named variables must not false-positive');
   }
 
   console.log('    \x1b[32m✔ All nestingDepth tests passed\x1b[0m');
@@ -2936,69 +3415,6 @@ function testProjectFilter() {
     assert.ok(scope.tags.has('CL02'), 'Should contain CL02');
     assert.ok(scope.tags.has('CL05'), 'Should contain CL05');
     assert.ok(scope.tags.has('Q868'), 'Should contain Q868');
-  }
-
-  // Test Case 12: TAG-001 untagged session line rule check
-  {
-    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
-    const linter = new IntelliQA(mockCollection);
-    const mockUri = { toString: () => 'test_tag001.rpgle', scheme: 'file', fsPath: 'test_tag001.rpgle' } as any;
-
-    const sourceCode = `
-      // CL03  Adrian M.   27-FEB-2023    Q868   //
-      **FREE
-      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
-      
-      CL03       x = 1;
-                 y = 2;
-    `;
-
-    // Set baseline to simulate an existing file with CL tags
-    linter.setOriginalLines(mockUri, sourceCode.split('\n'));
-
-    // Track line index 6 ('y = 2;') as modified in session
-    linter.trackModifiedLine(mockUri, 6);
-
-    const cl03Filter = resolveUserFilterInput('Q868', [
-      { clTag: 'CL03', clNumber: 3, description: 'Adrian', projectId: 'Q868', rawLine: '' }
-    ]);
-
-    const results = linter.analyzeTextContent(mockUri, sourceCode, cl03Filter);
-    const tagRule = results.find(r => r.rule === 'TAG-001');
-    assert.ok(tagRule, 'Should flag TAG-001 for line 6 modified in session without CL03 tag');
-  }
-
-  // Test Case 13: TAG-001 automatic mode (no filter active) alerts generic undocumented modification
-  {
-    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
-    const linter = new IntelliQA(mockCollection);
-    const mockUri = { toString: () => 'test_autotag.rpgle', scheme: 'file', fsPath: 'test_autotag.rpgle' } as any;
-
-    const sourceCode = `
-      // CL01  Initial setup       10-ENE-2023    Q001   //
-      // CL02  Maria Lopez         15-MAR-2023    Q002   //
-      // CL03  Adrian Morales      27-FEB-2026    Q868   //
-      **FREE
-      ctl-opt dftactgrp(*no) alwnull(*usrctl) option(*srcstmt) datfmt(*iso) actgrp(*caller) copyright('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.');
-      
-      CL02       x = 1;
-                 y = 2;
-    `;
-
-    // Set baseline to simulate an existing file with CL tags
-    linter.setOriginalLines(mockUri, sourceCode.split('\n'));
-
-    // Line 7 ('CL02 x = 1;') has a tag -> should NOT be flagged in auto mode
-    // Line 8 ('y = 2;') has NO tag -> SHOULD be flagged in auto mode
-    linter.trackModifiedLine(mockUri, 7);
-    linter.trackModifiedLine(mockUri, 8);
-
-    // Analyze WITHOUT passing any filter
-    const results = linter.analyzeTextContent(mockUri, sourceCode);
-    const tagRules = results.filter(r => r.rule === 'TAG-001');
-    assert.strictEqual(tagRules.length, 1, 'Should flag exactly 1 untagged line in auto mode');
-    assert.strictEqual(tagRules[0].line, 8, 'Should flag line 8');
-    assert.ok(tagRules[0].message.includes('sin documentar la etiqueta de cambio (CLxx)'), `Message: ${tagRules[0].message}`);
   }
 
   // Test Case 14: Isolation of errors strictly to the filtered project (Qxxxx / CLxx)
@@ -3328,7 +3744,6 @@ function testHelpersAndEncapsulation() {
   // Test Session Ignores encapsulation in IntelliQA
   const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
   const linter = new IntelliQA(mockCollection);
-  const testUri = { toString: () => 'my_program.rpgle', fsPath: 'my_program.rpgle' } as any;
 
   assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'DEF-001'), false);
   linter.addSessionIgnore('my_program.rpgle', 'DEF-001');
@@ -3338,125 +3753,6 @@ function testHelpersAndEncapsulation() {
 
   linter.clearSessionIgnores('my_program.rpgle');
   assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'DEF-001'), false);
-
-  // Test adjustModifiedLines (shifting line indices on Enter or delete)
-  linter.trackModifiedLine(testUri, 10);
-  linter.trackModifiedLine(testUri, 20);
-
-  // Insert a line at line 15 (line 20 shifts to 21, line 10 stays 10)
-  linter.adjustModifiedLines(testUri, 15, 1);
-  const shiftedSet = linter.sessionModifiedLines.get(testUri.toString())!;
-  assert.ok(shiftedSet.has(10), 'Line 10 should remain 10');
-  assert.ok(shiftedSet.has(21), 'Line 20 should shift to 21');
-  assert.ok(!shiftedSet.has(20), 'Line 20 should no longer exist in set');
-
-  // Test computeModifiedLines (baseline diffing)
-  const origLines = ['line0', 'line1', 'line2'];
-
-  // Scenario 1: User pressed Enter between line1 and line2 (creating blank line2)
-  const afterEnterLines = ['line0', 'line1', '', 'line2'];
-  const diff1 = computeModifiedLines(afterEnterLines, origLines);
-  assert.strictEqual(diff1.size, 1, 'Only 1 line should be marked as modified');
-  assert.ok(diff1.has(2), 'New blank line 2 should be the only modified index');
-  assert.ok(!diff1.has(1), 'Previous line 1 must NOT be marked as modified');
-
-  // Scenario 2: User types code on the new line
-  const afterTypingLines = ['line0', 'line1', 'x = 1;', 'line2'];
-  const diff2 = computeModifiedLines(afterTypingLines, origLines);
-  assert.strictEqual(diff2.size, 1, 'Only 1 line should be marked as modified');
-  assert.ok(diff2.has(2), 'New line 2 should be marked as modified');
-  assert.ok(!diff2.has(1), 'Previous line 1 must NOT be marked as modified');
-
-  // Scenario 3: End-to-end IntelliQA analyze with baseline
-  const baselineDoc = [
-    '// CL01  Setup    10-ENE-2023   Q001 //',
-    '**FREE',
-    'ctl-opt dftactgrp(*no);',
-    '',
-    'wResultado = calcular();'
-  ];
-  linter.setOriginalLines(testUri, baselineDoc);
-
-  // User presses Enter after 'wResultado = calcular();'
-  const docAfterEnter = [
-    '// CL01  Setup    10-ENE-2023   Q001 //',
-    '**FREE',
-    'ctl-opt dftactgrp(*no);',
-    '',
-    'wResultado = calcular();',
-    '' // new empty line 5
-  ];
-  const resultsAfterEnter = linter.analyzeTextContent(testUri, docAfterEnter.join('\n'));
-  const tagRuleAfterEnter = resultsAfterEnter.filter(r => r.rule === 'TAG-001');
-  assert.strictEqual(tagRuleAfterEnter.length, 0, 'Zero TAG-001 errors should occur when pressing Enter to add a blank line');
-
-  // User now types untagged code on line 5
-  const docAfterTyping = [
-    '// CL01  Setup    10-ENE-2023   Q001 //',
-    '**FREE',
-    'ctl-opt dftactgrp(*no);',
-    '',
-    'wResultado = calcular();',
-    'y = 2;' // new code without tag
-  ];
-  const resultsAfterTyping = linter.analyzeTextContent(testUri, docAfterTyping.join('\n'));
-  const tagRuleAfterTyping = resultsAfterTyping.filter(r => r.rule === 'TAG-001');
-  assert.strictEqual(tagRuleAfterTyping.length, 1, 'Should flag exactly line 5');
-  assert.strictEqual(tagRuleAfterTyping[0].line, 5, 'Should flag line index 5, NOT line 4');
-
-  // Scenario 4: User saves the document after typing untagged code (baseline must persist)
-  // Re-analyzing the saved text without resetting originalDocumentLines
-  const resultsAfterSave = linter.analyzeTextContent(testUri, docAfterTyping.join('\n'));
-  const tagRuleAfterSave = resultsAfterSave.filter(r => r.rule === 'TAG-001');
-  assert.strictEqual(tagRuleAfterSave.length, 1, 'TAG-001 warning must persist after saving document');
-  assert.strictEqual(tagRuleAfterSave[0].line, 5, 'Should still flag line index 5 after save');
-
-  // Scenario 5: User adds CLxx tag to the modified line and saves
-  const docWithTag = [
-    '// CL01  Setup    10-ENE-2023   Q001 //',
-    '**FREE',
-    'ctl-opt dftactgrp(*no);',
-    '',
-    'wResultado = calcular();',
-    'y = 2; // CL01'
-  ];
-  const resultsWithTag = linter.analyzeTextContent(testUri, docWithTag.join('\n'));
-  const tagRuleWithTag = resultsWithTag.filter(r => r.rule === 'TAG-001');
-  assert.strictEqual(tagRuleWithTag.length, 0, 'TAG-001 warning must resolve once CLxx tag is added');
-
-  // Scenario 6: Copy-paste of a consecutive identical line
-  const origCopyPaste = [
-    'dcl-s num1 packed(5);',
-    'dcl-s num2 packed(5);',
-    'dcl-s num3 packed(5);'
-  ];
-  // User copies line 1 ("dcl-s num2 packed(5);") and pastes it right below (line 2)
-  const afterCopyPaste = [
-    'dcl-s num1 packed(5);',
-    'dcl-s num2 packed(5);',
-    'dcl-s num2 packed(5);', // new pasted copy at index 2
-    'dcl-s num3 packed(5);'
-  ];
-  const copyPasteDiff = computeModifiedLines(afterCopyPaste, origCopyPaste);
-  assert.strictEqual(copyPasteDiff.size, 1, 'Only 1 line should be marked modified when copying and pasting');
-  assert.ok(copyPasteDiff.has(2), 'The pasted line at index 2 must be marked modified');
-  assert.ok(!copyPasteDiff.has(1), 'The original line at index 1 must NOT be marked modified');
-
-  // Scenario 7: User edits the pasted line with CL03 (active filter is CL03)
-  const testUriFilter = { toString: () => 'test_filter_copy.rpgle', scheme: 'file', fsPath: 'test_filter_copy.rpgle' } as any;
-  const filterScope = { type: 'SINGLE_PROJECT', label: 'CL03', tags: new Set(['CL03']) } as any;
-  linter.setOriginalLines(testUriFilter, origCopyPaste);
-  linter.setActiveFilter(testUriFilter, filterScope);
-
-  const afterCopyPasteTagged = [
-    'dcl-s num1 packed(5);',
-    'dcl-s num2 packed(5);',        // original (untagged or older tag)
-    'dcl-s num2 packed(5); // CL03', // newly pasted & tagged with active project
-    'dcl-s num3 packed(5);'
-  ];
-  const filterResults = linter.analyzeTextContent(testUriFilter, afterCopyPasteTagged.join('\n'), filterScope);
-  const filterTagErrors = filterResults.filter(r => r.rule === 'TAG-001');
-  assert.strictEqual(filterTagErrors.length, 0, 'Original line at index 1 must not trigger TAG-001 when line 2 was pasted and tagged');
 
   console.log('    \x1b[32m✔ All helpers and encapsulation tests passed\x1b[0m');
 }
@@ -3672,185 +3968,25 @@ function testRequireIfElse() {
     assert.strictEqual(results.length, 0, 'Should skip copybooks');
   }
 
+  // Test Case 6: Nested if(b = 2); / elseif(b = 3); without space before '(' inside simple if(a = 1); -> should pass
+  {
+    const code = `
+      if(a = 1);
+        if(b = 2);
+          x = 1;
+        elseif(b = 3);
+          x = 2;
+        else;
+          x = 0;
+        endif;
+      endif;
+    `;
+    const lines = createLineMetadata(code);
+    const results = requireIfElseRule.checkDocument!(lines, config, 'test.rpgle');
+    assert.strictEqual(results.length, 0, 'if(cond)/elseif(cond) without space before ( must not desynchronize IF-001 stack');
+  }
+
   console.log('    \x1b[32m✔ All requireIfElse tests passed\x1b[0m');
-}
-
-function testRequireChangeTag() {
-  console.log('  Running requireChangeTag (TAG-001) tests...');
-  const config = createMockConfig();
-
-  // Test Case 1: No modified lines in session -> should pass
-  {
-    const code = `dcl-s myVar char(10);`;
-    const lines = createLineMetadata(code);
-    const results = requireChangeTagRule.checkDocument!(lines, config, 'test.rpgle', undefined, undefined, new Set());
-    assert.strictEqual(results.length, 0, 'Should not report anything when no lines were modified');
-  }
-
-  // Test Case 2: Modified line in automatic mode without tag -> should report TAG-001
-  {
-    const code = `
-      dcl-s myVar char(10);
-      myVar = 'HELLO';
-    `;
-    const lines = createLineMetadata(code);
-    const modifiedLines = new Set([2]);
-    const results = requireChangeTagRule.checkDocument!(lines, config, 'test.rpgle', undefined, undefined, modifiedLines);
-    assert.strictEqual(results.length, 1, 'Should report modified line without tag in automatic mode');
-    assert.strictEqual(results[0].rule, 'TAG-001');
-    assert.strictEqual(results[0].line, 2);
-  }
-
-  // Test Case 3: Modified line in automatic mode with CLxx tag -> should pass
-  {
-    const code = `
-      dcl-s myVar char(10);
-      myVar = 'HELLO'; // CL01
-    `;
-    const lines = createLineMetadata(code);
-    const modifiedLines = new Set([2]);
-    const results = requireChangeTagRule.checkDocument!(lines, config, 'test.rpgle', undefined, undefined, modifiedLines);
-    assert.strictEqual(results.length, 0, 'Should pass when line has CLxx tag in automatic mode');
-  }
-
-  // Test Case 4: Modified line under active project filter with matching tag -> should pass
-  {
-    const code = `
-      dcl-s myVar char(10);
-      myVar = 'HELLO'; // CL03
-    `;
-    const lines = createLineMetadata(code);
-    const modifiedLines = new Set([2]);
-    const filterScope: FilterScope = {
-      type: 'SINGLE_PROJECT',
-      label: 'Q1190 (CL03)',
-      tags: new Set(['CL03']),
-      projectId: 'Q1190'
-    };
-    const results = requireChangeTagRule.checkDocument!(lines, config, 'test.rpgle', undefined, filterScope, modifiedLines);
-    assert.strictEqual(results.length, 0, 'Should pass when modified line has active project tag');
-  }
-
-  // Test Case 5: Modified line under active project filter with non-matching tag -> should fail
-  {
-    const code = `
-      dcl-s myVar char(10);
-      myVar = 'HELLO'; // CL01
-    `;
-    const lines = createLineMetadata(code);
-    const modifiedLines = new Set([2]);
-    const filterScope: FilterScope = {
-      type: 'SINGLE_PROJECT',
-      label: 'Q1190 (CL03)',
-      tags: new Set(['CL03']),
-      projectId: 'Q1190'
-    };
-    const results = requireChangeTagRule.checkDocument!(lines, config, 'test.rpgle', undefined, filterScope, modifiedLines);
-    assert.strictEqual(results.length, 1, 'Should fail when line has different project tag');
-    assert.strictEqual(results[0].rule, 'TAG-001');
-    assert.ok(results[0].message.includes('CL03'));
-  }
-  // Test Case 6: TAG-001 should NOT fire on new files without CL tags in baseline
-  // (IntelliQA engine-level test — baseline has no CLxx)
-  {
-    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
-    const linter = new IntelliQA(mockCollection);
-    const testUri = { toString: () => 'new_program.rpgle', scheme: 'file', fsPath: 'new_program.rpgle' } as any;
-
-    // Baseline: empty file (new file)
-    linter.setOriginalLines(testUri, ['']);
-
-    // User writes code
-    const currentDoc = [
-      '**FREE',
-      'ctl-opt dftactgrp(*no);',
-      'dcl-s myVar char(10);'
-    ];
-    const results = linter.analyzeTextContent(testUri, currentDoc.join('\n'));
-    const tagErrors = results.filter(r => r.rule === 'TAG-001');
-    assert.strictEqual(tagErrors.length, 0, 'TAG-001 should NOT fire on new files without CL tags in baseline');
-  }
-
-  // Test Case 7: TAG-001 should NOT fire when user writes CL00 header + code in new file
-  // (baseline was empty, user adds CL00 during session)
-  {
-    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
-    const linter = new IntelliQA(mockCollection);
-    const testUri = { toString: () => 'new_with_cl00.rpgle', scheme: 'file', fsPath: 'new_with_cl00.rpgle' } as any;
-
-    // Baseline: empty file (no CL tags existed when file was first opened)
-    linter.setOriginalLines(testUri, ['']);
-
-    // User writes CL00 header + code below
-    const currentDoc = [
-      '// CL00  Creacion inicial    22-SEP-2026    Q999',
-      '**FREE',
-      'ctl-opt dftactgrp(*no);',
-      'dcl-s myVar char(10);',
-      'myVar = \'HELLO\';'
-    ];
-    const results = linter.analyzeTextContent(testUri, currentDoc.join('\n'));
-    const tagErrors = results.filter(r => r.rule === 'TAG-001');
-    assert.strictEqual(tagErrors.length, 0, 'TAG-001 should NOT fire when CL00 is written in a new file — all code is part of the initial creation');
-  }
-
-  // Test Case 8: TAG-001 SHOULD fire on existing files with CL tags in baseline
-  {
-    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
-    const linter = new IntelliQA(mockCollection);
-    const testUri = { toString: () => 'existing_program.rpgle', scheme: 'file', fsPath: 'existing_program.rpgle' } as any;
-
-    // Baseline: existing file WITH CL tags
-    const baselineDoc = [
-      '// CL00  Creacion    10-ENE-2023   Q001',
-      '**FREE',
-      'ctl-opt dftactgrp(*no);',
-      'dcl-s myVar char(10);'
-    ];
-    linter.setOriginalLines(testUri, baselineDoc);
-
-    // User adds new untagged line
-    const currentDoc = [
-      '// CL00  Creacion    10-ENE-2023   Q001',
-      '**FREE',
-      'ctl-opt dftactgrp(*no);',
-      'dcl-s myVar char(10);',
-      'myVar = \'HELLO\';'  // new line without CLxx
-    ];
-    const results = linter.analyzeTextContent(testUri, currentDoc.join('\n'));
-    const tagErrors = results.filter(r => r.rule === 'TAG-001');
-    assert.strictEqual(tagErrors.length, 1, 'TAG-001 SHOULD fire on existing files with CL tags in baseline');
-    assert.strictEqual(tagErrors[0].line, 4);
-  }
-
-  // Test Case 9: TAG-001 should NOT fire when modified line has CLxx on existing file
-  {
-    const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
-    const linter = new IntelliQA(mockCollection);
-    const testUri = { toString: () => 'existing_tagged.rpgle', scheme: 'file', fsPath: 'existing_tagged.rpgle' } as any;
-
-    const baselineDoc = [
-      '// CL00  Creacion    10-ENE-2023   Q001',
-      '**FREE',
-      'ctl-opt dftactgrp(*no);',
-      'dcl-s myVar char(10);'
-    ];
-    linter.setOriginalLines(testUri, baselineDoc);
-
-    // User adds new line WITH proper CL tag
-    const currentDoc = [
-      '// CL00  Creacion    10-ENE-2023   Q001',
-      '**FREE',
-      'ctl-opt dftactgrp(*no);',
-      'dcl-s myVar char(10);',
-      'CL01   myVar = \'HELLO\';'
-    ];
-    const results = linter.analyzeTextContent(testUri, currentDoc.join('\n'));
-    const tagErrors = results.filter(r => r.rule === 'TAG-001');
-    assert.strictEqual(tagErrors.length, 0, 'TAG-001 should NOT fire when modified line has CLxx tag');
-  }
-
-  console.log('    \x1b[32m✔ All requireChangeTag tests passed\x1b[0m');
 }
 
 function testFunctionalFixes() {
@@ -4250,12 +4386,14 @@ function testCUnsafeFunctions() {
 
   // 1. Extension detection helpers
   assert.strictEqual(isCFile('module.c'), true, '.c should be recognized as C file');
-  assert.strictEqual(isCFile('MODULE.CPP'), true, '.CPP should be recognized as C file');
+  assert.strictEqual(isCFile('MODULE.CPP'), false, '.CPP should not be recognized as C file (C++ not supported)');
   assert.strictEqual(isCFile('header.h'), true, '.h should be recognized as C file');
+  assert.strictEqual(isCFile('header.hpp'), false, '.hpp should not be recognized as C file (C++ not supported)');
   assert.strictEqual(isCFile('query.sqlc'), true, '.sqlc should be recognized as C file');
   assert.strictEqual(isCFile('prog.rpgle'), false, '.rpgle should not be recognized as C file');
   assert.strictEqual(isRpgFile('module.c'), true, '.c should be supported by isRpgFile');
   assert.strictEqual(isRpgFile('query.sqlc'), true, '.sqlc should be supported by isRpgFile');
+  assert.strictEqual(isRpgFile('MODULE.CPP'), false, '.CPP should not be supported by isRpgFile');
 
   // 2. All 17 unsafe functions must be detected in .c files with their specific recommendations
   {
@@ -4403,7 +4541,6 @@ async function runAllTests() {
     testBlockLength();
     testNestingDepth();
     testRequireIfElse();
-    testRequireChangeTag();
     testCUnsafeFunctions();
     testProjectFilter();
     testHelpersAndEncapsulation();

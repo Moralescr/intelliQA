@@ -1,11 +1,16 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
-import { getSeverity, parseStatements } from '../helpers';
-import { identRegex } from '../dsParser';
+import { getSeverity, parseStatements, maskStrings } from '../helpers';
+import { escapeRegExp } from '../dsParser';
 
-const RE_DCL_F = /\bDCL-F\s+([\w$#@]+)/i;
+const RE_DCL_F = /^\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?DCL-F\s+([\w$#@]+)/i;
+const RE_SKIP_FILE = /\b(?:PRINTER|WORKSTN|TEMPLATE)\b/i;
+const RE_USROPN = /\bUSROPN\b/i;
 const RE_EXEC_SQL = /\bEXEC\s+SQL\b/i;
-const RE_CLOSE_ALL = /(?:^|\s|;)\s*CLOSE\s+\*ALL\b/i;
+const RE_DCL_SKIP = /^\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?DCL-/i;
+const RE_OPEN_STMT = /(?:^|;)\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?OPEN(?:\s*\([a-z]{1,3}\))?\s+/i;
+const RE_CLOSE_STMT = /(?:^|;)\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?CLOSE(?:\s*\([a-z]{1,3}\))?\s+/i;
+const RE_CLOSE_ALL = /(?:^|;)\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?CLOSE(?:\s*\([a-z]{1,3}\))?\s+\*ALL\b/i;
 
 /**
  * Rule FIL-002: Validates that files declared with USROPN (User Open)
@@ -23,7 +28,8 @@ export const fileOpenCloseRule: Rule = {
       line: number;
       hasOpen: boolean;
       hasClose: boolean;
-      fileNameRegex: RegExp;
+      openFileRegex: RegExp;
+      closeFileRegex: RegExp;
     }
 
     const usropnFiles = new Map<string, UsropnFile>();
@@ -33,22 +39,31 @@ export const fileOpenCloseRule: Rule = {
 
     // Identify DCL-F declarations with USROPN
     for (const stmt of statements) {
-      const dclfMatch = stmt.text.match(RE_DCL_F);
+      const maskedStmt = maskStrings(stmt.text);
+      const dclfMatch = maskedStmt.match(RE_DCL_F);
       if (dclfMatch) {
-        // Skip PRINTER and WORKSTN (display) files
-        if (/\b(?:PRINTER|WORKSTN)\b/i.test(stmt.text)) {
+        // Skip PRINTER, WORKSTN (display), and TEMPLATE files
+        if (RE_SKIP_FILE.test(maskedStmt)) {
           continue;
         }
 
         // Check if USROPN is present
-        if (/\bUSROPN\b/i.test(stmt.text)) {
+        if (RE_USROPN.test(maskedStmt)) {
           const fileName = dclfMatch[1].toUpperCase();
+          const escaped = escapeRegExp(fileName);
           usropnFiles.set(fileName, {
             name: fileName,
             line: stmt.startLine,
             hasOpen: false,
             hasClose: false,
-            fileNameRegex: identRegex(fileName)
+            openFileRegex: new RegExp(
+              `(?:^|;)\\s*(?:(?:CL\\d{2,4}|\\d{1,6})\\s+)?OPEN(?:\\s*\\([a-z]{1,3}\\))?\\s+${escaped}(?:[^A-Za-z0-9_@#$]|$)`,
+              'i'
+            ),
+            closeFileRegex: new RegExp(
+              `(?:^|;)\\s*(?:(?:CL\\d{2,4}|\\d{1,6})\\s+)?CLOSE(?:\\s*\\([a-z]{1,3}\\))?\\s+${escaped}(?:[^A-Za-z0-9_@#$]|$)`,
+              'i'
+            )
           });
         }
       }
@@ -57,18 +72,14 @@ export const fileOpenCloseRule: Rule = {
     if (usropnFiles.size === 0) return results;
 
     // Scan for OPEN and CLOSE instructions referencing the files
-    const dclSkipRegex = /\bDCL-/;
-    const openRegex = /(?:^|\s|;)\s*OPEN\b/i;
-    const closeRegex = /(?:^|\s|;)\s*CLOSE\b/i;
-
     for (const stmt of statements) {
-      const text = stmt.text;
+      const text = maskStrings(stmt.text);
 
       // Skip declaration and SQL statements
-      if (dclSkipRegex.test(text) || RE_EXEC_SQL.test(text)) continue;
+      if (RE_DCL_SKIP.test(text) || RE_EXEC_SQL.test(text)) continue;
 
-      const hasOpenStmt = openRegex.test(text);
-      const hasCloseStmt = closeRegex.test(text);
+      const hasOpenStmt = RE_OPEN_STMT.test(text);
+      const hasCloseStmt = RE_CLOSE_STMT.test(text);
       if (!hasOpenStmt && !hasCloseStmt) continue;
 
       if (hasCloseStmt && RE_CLOSE_ALL.test(text)) {
@@ -77,13 +88,14 @@ export const fileOpenCloseRule: Rule = {
         }
       }
 
+      const upperText = text.toUpperCase();
       for (const [, info] of usropnFiles) {
-        if (!info.fileNameRegex.test(text)) continue;
+        if (!upperText.includes(info.name)) continue;
 
-        if (hasOpenStmt) {
+        if (hasOpenStmt && info.openFileRegex.test(text)) {
           info.hasOpen = true;
         }
-        if (hasCloseStmt) {
+        if (hasCloseStmt && info.closeFileRegex.test(text)) {
           info.hasClose = true;
         }
       }

@@ -66,11 +66,6 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (shouldAutoAnalyze(doc)) {
-        const rawLines: string[] = [];
-        for (let i = 0; i < doc.lineCount; i++) {
-          rawLines.push(doc.lineAt(i).text);
-        }
-        linter.updateBaseline(doc.uri, rawLines);
         linter.analyze(doc, true);
       }
     })
@@ -395,10 +390,10 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Register Code Actions Provider for RPGLE and C/C++ files (supporting all schemes like file, member, etc.)
+  // Register Code Actions Provider for RPGLE and C files (supporting all schemes like file, member, etc.)
   context.subscriptions.push(
     vscode.languages.registerCodeActionsProvider(
-      [{ language: 'rpgle' }, { language: 'c' }, { language: 'cpp' }],
+      [{ language: 'rpgle' }, { language: 'c' }],
       new IntelliQACodeActionProvider(),
       {
         providedCodeActionKinds: IntelliQACodeActionProvider.providedCodeActionKinds

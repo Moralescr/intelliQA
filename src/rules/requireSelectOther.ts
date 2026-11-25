@@ -9,6 +9,14 @@ interface SelectBlock {
   hasOtherLogic: boolean;
 }
 
+const STMT_PREFIX = '^\\s*(?:(?:CL\\d{2,4}|\\d{1,6})\\s+)?';
+const RE_EXEC_SQL = /\bEXEC\s+SQL\b/i;
+const RE_SCOPE_BOUNDARY = new RegExp(`${STMT_PREFIX}(?:BEGSR|ENDSR|DCL-PROC|END-PROC|END-DCL)\\b`, 'i');
+const RE_SELECT_STMT = new RegExp(`${STMT_PREFIX}SELECT(?:\\s+[^;]+)?\\s*;`, 'i');
+const RE_WHEN_STMT = new RegExp(`${STMT_PREFIX}WHEN(?:-(?:IS|IN))?(?:\\s+|\\s*\\()`, 'i');
+const RE_OTHER_STMT = new RegExp(`${STMT_PREFIX}OTHER\\s*;`, 'i');
+const RE_ENDSL_STMT = new RegExp(`${STMT_PREFIX}(?:ENDSL|END-SL)\\s*;`, 'i');
+
 export const requireSelectOtherRule: Rule = {
   name: 'SEL-001',
   configKey: 'rules.requireSelectOther',
@@ -27,8 +35,19 @@ export const requireSelectOtherRule: Rule = {
     for (const stmt of statements) {
       const text = maskStrings(stmt.text);
 
-      // Detect SELECT; (excluding SQL SELECT statements)
-      if (/\bSELECT\s*;/i.test(text) && !/\bEXEC\s+SQL\b/i.test(text)) {
+      // Fast skip for SQL statements
+      if (RE_EXEC_SQL.test(text)) {
+        continue;
+      }
+
+      // Isolate scopes across subroutine and procedure boundaries
+      if (RE_SCOPE_BOUNDARY.test(text)) {
+        stack.length = 0;
+        continue;
+      }
+
+      // Detect SELECT; or SELECT expr; (excluding SQL SELECT statements)
+      if (RE_SELECT_STMT.test(text)) {
         // If there's an active parent block that has OTHER, mark that parent OTHER as having logic
         if (stack.length > 0) {
           const top = stack[stack.length - 1];
@@ -47,7 +66,7 @@ export const requireSelectOtherRule: Rule = {
       }
 
       // Detect OTHER;
-      if (/\bOTHER\s*;/i.test(text)) {
+      if (RE_OTHER_STMT.test(text)) {
         if (stack.length > 0) {
           const top = stack[stack.length - 1];
           top.hasOther = true;
@@ -56,8 +75,8 @@ export const requireSelectOtherRule: Rule = {
         continue;
       }
 
-      //  Detect ENDSL; or END-SL;
-      if (/\b(ENDSL|END-SL)\s*;/i.test(text)) {
+      // Detect ENDSL; or END-SL;
+      if (RE_ENDSL_STMT.test(text)) {
         if (stack.length > 0) {
           const top = stack.pop()!;
           if (!top.hasOther) {
@@ -88,7 +107,7 @@ export const requireSelectOtherRule: Rule = {
       // Any other non-WHEN statement inside a SELECT block
       if (stack.length > 0) {
         const top = stack[stack.length - 1];
-        if (top.hasOther && !/\bWHEN\s+/i.test(text)) {
+        if (top.hasOther && !RE_WHEN_STMT.test(text)) {
           top.hasOtherLogic = true;
         }
       }

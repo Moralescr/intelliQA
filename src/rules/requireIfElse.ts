@@ -14,12 +14,13 @@ interface IfControlBlock {
 }
 
 // Pre-compiled regexes for maximum performance and zero re-allocation overhead
+const STMT_PREFIX = '^\\s*(?:(?:CL\\d{2,4}|\\d{1,6})\\s+)?';
 const RE_EXEC_SQL = /\bEXEC\s+SQL\b/i;
-const RE_IF_WORD = /\bIF\b/i;
-const RE_ELSEIF_WORD = /\b(ELSEIF|ELSE\s*IF)\b/i;
-const RE_IF_STMT = /\bIF\s+.+;/i;
-const RE_ELSE_STMT = /\bELSE\s*;/i;
-const RE_ENDIF_STMT = /\b(ENDIF|END-IF)\s*;/i;
+const RE_SCOPE_BOUNDARY = new RegExp(`${STMT_PREFIX}(?:BEGSR|ENDSR|DCL-PROC|END-PROC|END-DCL)\\b`, 'i');
+const RE_IF_STMT = new RegExp(`${STMT_PREFIX}IF(?:\\s+|\\s*\\().+;`, 'i');
+const RE_ELSEIF_STMT = new RegExp(`${STMT_PREFIX}(?:ELSEIF|ELSE\\s*IF)(?:\\s+|\\s*\\()`, 'i');
+const RE_ELSE_STMT = new RegExp(`${STMT_PREFIX}ELSE\\s*;`, 'i');
+const RE_ENDIF_STMT = new RegExp(`${STMT_PREFIX}(?:ENDIF|END-IF)\\s*;`, 'i');
 const RE_IF_WORD_SEARCH = /\bIF\b/i;
 
 export const requireIfElseRule: Rule = {
@@ -45,8 +46,14 @@ export const requireIfElseRule: Rule = {
         continue;
       }
 
+      // Isolate blocks across subroutine and procedure boundaries
+      if (RE_SCOPE_BOUNDARY.test(text)) {
+        stack.length = 0;
+        continue;
+      }
+
       // Detect opening IF (excluding ELSEIF and ELSE IF)
-      if (RE_IF_WORD.test(text) && !RE_ELSEIF_WORD.test(text) && RE_IF_STMT.test(text)) {
+      if (RE_IF_STMT.test(text)) {
         stack.push({
           startLine: stmt.startLine,
           startLineText: stmt.startLineText,
@@ -57,7 +64,7 @@ export const requireIfElseRule: Rule = {
       }
 
       // Detect ELSEIF / ELSE IF
-      if (RE_ELSEIF_WORD.test(text)) {
+      if (RE_ELSEIF_STMT.test(text)) {
         if (stack.length > 0) {
           stack[stack.length - 1].hasElseIf = true;
         }

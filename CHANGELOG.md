@@ -2,13 +2,43 @@
 
 Todas las novedades y cambios notables del proyecto **IntelliQA RPG Linter** serán documentados en este archivo.
 
+## [Unreleased]
+
+### Agregado (Added)
+- **Soporte para lenguaje C en IBM i (`C-001`)**:
+  - Detección de 17 funciones C inseguras o propensas a *buffer overflow* y *format string* (`gets`, `scanf`, `fscanf`, `sscanf`, `vscanf`, `vfscanf`, `vsscanf`, `strcpy`, `strcat`, `wcscpy`, `wcscat`, `sprintf`, `vsprintf`, `printf`, `fprintf`, `vprintf`, `vfprintf`) en archivos `.c`, `.h` y `.sqlc`.
+  - Integración de `C-001` y `CPY-002` en análisis individual, exportación CSV, reporte webview y análisis por lotes de miembros IBM i.
+- **Regla de subcampos sin usar (`DEF-002`)**:
+  - Detección de subcampos declarados en estructuras de datos (`DCL-DS`) internas que no se referencian en la lógica del programa, con salvaguardas para uso global de la estructura, `OVERLAY`, `*N` y arreglos de DS (`dsArr(i).subcampo`).
+
+### Modificado y Mejorado (Changed & Improved)
+- **Filtrado por proyecto y aislamiento de reporte**:
+  - Aislamiento de diagnósticos y limpieza de filtros previos al ejecutar análisis individual explícito (`startFreshFileAnalysis`).
+  - Emparejamiento exacto 1 a 1 de hallazgos en historial de sesión para evitar falsos estados de "Corregido" en el reporte.
+  - Soporte para reglas de alcance de archivo (`fileScope`: `FMT-001`, `CTL-001`, `CPY-002`, `SQL-005`) bajo filtro de proyecto.
+  - Ampliación de lectura del historial de modificaciones de encabezado hasta 500 líneas.
+- **Correcciones de precisión y rendimiento en reglas**:
+  - Mejoras anti-falsos positivos y optimización de expresiones regulares en `FIL-001`, `FIL-002`, `SQL-001` a `SQL-005`, `VAR-001`, `BIF-001`, `OPC-001`, `BLK-001`, `NES-001`, `IF-001`, `SEL-001`, `DEF-001`, `DEF-002` y `PRC-001`.
+- **Alineación de severidad de `OPC-001`**:
+  - Alineada la severidad por defecto de `deprecatedOpcodes` a `Warning` en manual, configuración y fallback de motor.
+
+### Eliminado (Removed)
+- **Eliminación de supresión por comentarios (`intelliqa-ignore`)**:
+  - Se removieron completamente las directivas `// intelliqa-ignore*` del código fuente; las acciones rápidas ahora registran supresiones temporales en sesión o exclusiones permanentes en `settings.json`.
+- **Eliminación de regla `TAG-001` (`requireChangeTag`)**:
+  - Se removió la regla `TAG-001`, su configuración en `package.json` y el rastreo de diferencias de sesión (`computeModifiedLines`, `originalDocumentLines`, `sessionModifiedLines`).
+- **Eliminación de soporte y referencias a C++**:
+  - Se removieron las extensiones y menciones a `.cpp`, `.hpp`, `.sqlcpp` y el evento de activación `onLanguage:cpp`, conservando soporte exclusivamente para C (`.c`, `.h`, `.sqlc`).
+
+---
+
 ## [1.0.0] - 2026-09-07
 
 ### Lanzamiento Inicial (General Availability)
 
 ---
 
-### 🔍 Para Revisión y Auditoría de QA (Quality Assurance)
+### Para Revisión y Auditoría de QA (Quality Assurance)
 
 Herramientas diseñadas para certificar entregables, auditar miembros en lote y registrar evidencias de control de calidad:
 
@@ -30,7 +60,7 @@ Herramientas diseñadas para certificar entregables, auditar miembros en lote y 
 
 ---
 
-### 💻 Para Desarrolladores (Developer Experience)
+### Para Desarrolladores (Developer Experience)
 
 Herramientas en tiempo de diseño orientadas a la productividad, corrección guiada y modernización de código:
 
@@ -43,31 +73,31 @@ Herramientas en tiempo de diseño orientadas a la productividad, corrección gui
   - Normalización de ceros a la izquierda (e.g. `Q1190` equivale a `Q000001190`).
   - Modo especial `CL00` para analizar la base de creación completa ignorando modificaciones posteriores.
   - Indicador dinámico en la **Barra de Estado** (`StatusBarItem`) que muestra el proyecto activo en todo momento.
-- **Validación de Líneas Modificadas en Sesión Activa (`TAG-001`)**:
-  - Detección precisa de líneas editadas en la sesión activa; alerta si una línea modificada no cuenta con su etiqueta de cambio (`CLxx`) o si no coincide con el proyecto activo.
 - **Asistente de IA Integrado (`@intelliQA`)**:
   - Participante de Chat persistente (*sticky*) especializado en desarrollo y estándares RPGLE.
   - Comando `/explicar`: Explica pedagógicamente la razón de la violación del estándar y sugiere la solución Full Free.
   - Comando `/refactorizar`: Convierte código tradicional (Fixed Format, opcodes obsoletos como `MOVE`, `GOTO`) a RPG Full Free moderno.
   - Comando `/assistant`: Asistente general con enrutamiento inteligente de consultas y resolución de habilidades en Markdown.
-- **Acciones Rápidas (QuickFix / 💡)**:
-  - Sugerencias rápidas (`Ctrl+.`) para suprimir reglas temporalmente a nivel de archivo (`// intelliqa-ignore: ...`) o por línea.
+- **Acciones Rápidas (QuickFix)**:
+  - Sugerencias rápidas (`Ctrl+.`) para suprimir temporalmente una regla en la sesión activa.
 
 ---
 
-### 📋 Catálogo de Reglas Técnicas (Linter Rulebook)
+### Catálogo de Reglas Técnicas (Linter Rulebook)
 
-El motor cuenta con 27 reglas automatizadas que validan estándares de código RPG Full Free para IBM i:
+El motor cuenta con 28 reglas automatizadas que validan estándares de código RPG Full Free, CLLE y C para IBM i:
 
 | Código | Descripción | Severidad por Defecto |
 | :--- | :--- | :--- |
 | `ARI-001` | Prevención de desbordamiento en operaciones aritméticas (`+`, `-`, `*`, `/`, `**`) | Warning |
 | `BIF-001` | Asignación de funciones integradas (`%found`, `%eof`, `%equal`) a variables/indicadores | Error |
 | `BLK-001` | Límite máximo de líneas por bloque de control de flujo | Warning |
-| `CPY-001` | Validación de librerías en directivas `/copy` e `/include` (`*LIBL`, `LIBFTP`) | Error |
+| `C-001` | Detección de funciones C inseguras o propensas a *buffer overflow* y *format string* | Warning |
+| `CPY-001` | Validación de librerías en directivas `/copy` e `/include` (`*LIBL`, `LIBFTP`, `CGIDEV2`) | Error |
 | `CPY-002` | Validación de avisos de copyright y formato de encabezado corporativo | Error |
 | `CTL-001` | Parámetros obligatorios en directivas `CTL-OPT` (`DFTACTGRP`, `ALWNULL`, etc.) | Error |
 | `DEF-001` | Detección de variables, constantes, prototipos o estructuras de datos sin usar | Information |
+| `DEF-002` | Detección de subcampos de estructuras de datos (`DCL-DS`) sin usar | Information |
 | `FIL-001` | Validación de operaciones y modos de uso (`USAGE`) contra la declaración de archivos | Warning |
 | `FIL-002` | Exigencia de `OPEN` y `CLOSE` explícitos en archivos declarados con `USROPN` | Warning |
 | `FMT-001` | Requerir directiva `**FREE` al inicio obligatorio del archivo | Warning |
@@ -75,7 +105,7 @@ El motor cuenta con 27 reglas automatizadas que validan estándares de código R
 | `IND-002` | Prohibición de literales `'0'` o `'1'` en variables indicadoras (uso de `*OFF`/`*ON`) | Warning |
 | `NES-001` | Límite de nivel de anidamiento de estructuras de control (general y bucles) | Warning |
 | `NOM-001` | Convención de nombres en mayúsculas para identificadores constantes (`DCL-C`) | Information |
-| `OPC-001` | Detección de opcodes obsoletos (`SETON`, `GOTO`, `OCCURS`) y APIs heredadas | Information |
+| `OPC-001` | Detección de opcodes obsoletos (`SETON`, `GOTO`, `OCCURS`, `OVERLAY`, `DUMP`, etc.) y APIs heredadas | Warning |
 | `OPC-002` | Prohibición de `%KDS` en operaciones de búsqueda de registros | Warning |
 | `PRC-001` | Procedimientos (`DCL-PROC`) declarados que nunca son invocados | Information |
 | `SEL-001` | Cláusula `OTHER` con lógica ejecutable obligatoria en bloques `SELECT` | Warning |
@@ -85,6 +115,5 @@ El motor cuenta con 27 reglas automatizadas que validan estándares de código R
 | `SQL-004` | Evitar ejecución de SQL dinámico a partir de cadenas (`PREPARE` / `EXECUTE IMMEDIATE`) | Warning |
 | `SQL-005` | Requerir `EXEC SQL SET OPTION DATFMT = *ISO;` en programas SQLRPGLE con fechas | Warning |
 | `SUB-001` | Subrutinas declaradas que nunca son invocadas | Information |
-| `TAG-001` | Exigir etiqueta de control de cambios (`CLxx`) en líneas modificadas | Warning |
 | `VAR-001` | Variables independientes sin inicialización explícita mediante `INZ` | Warning |
 | `VAR-002` | Prohibición de literales vacíos (`''` o `' '`); exigir `*BLANKS` o `CLEAR` | Information |

@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata } from '../types';
-import { getSeverity, maskStrings } from '../helpers';
+import { getSeverity, maskStrings, stripInlineComment } from '../helpers';
 
-const FORBIDDEN_IN_COMMENTS: string[] = ['AUTORIZA7', 'AS/400', 'AS400', 'POWER I'];
+const FORBIDDEN_IN_COMMENTS = new Set(['AUTORIZA7', 'AS/400', 'AS400', 'POWER I']);
 
 const DEPRECATED_OPCODES: Record<string, string> = {
   'SETON': 'Use variables INDICATOR con asignación directa',
@@ -37,25 +37,31 @@ function escapeRegExp(str: string): string {
 const pattern = new RegExp(
   `(${Object.keys(DEPRECATED_OPCODES).map(k => {
     const esc = escapeRegExp(k);
-    const prefix = /^\w/.test(k) ? '\\b' : '(?<!\\w)';
-    const suffix = /\w$/.test(k) ? '\\b' : '(?!\\w)';
+    const prefix = /^\w/.test(k) ? '(?<![A-Za-z0-9_@#$])' : '(?<!\\w)';
+    const suffix = /\w$/.test(k) ? '(?![A-Za-z0-9_@#$])' : '(?!\\w)';
     return `${prefix}${esc}${suffix}`;
   }).join('|')})`,
   'gi'
 );
 
-function isMatchInComment(lineText: string, matchIndex: number): boolean {
-  // Check for inline free-format comment //
-  const doubleSlashIndex = lineText.indexOf('//');
-  if (doubleSlashIndex !== -1 && matchIndex >= doubleSlashIndex) {
-    return true;
+const RE_EXEC_SQL = /\bEXEC\s+SQL\b/i;
+const RE_SQL_OVERLAY = /\bOVERLAY\s*\([^)]*\bPLACING\b/i;
+
+function stripSqlLineComment(text: string): string {
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "'") {
+      if (inString && text[i + 1] === "'") {
+        i++;
+        continue;
+      }
+      inString = !inString;
+    } else if (!inString && ch === '-' && text[i + 1] === '-') {
+      return text.substring(0, i);
+    }
   }
-  // Check for inline CLLE/C-style comment /*
-  const cCommentIndex = lineText.indexOf('/*');
-  if (cCommentIndex !== -1 && matchIndex >= cCommentIndex) {
-    return true;
-  }
-  return false;
+  return text;
 }
 
 export const deprecatedOpcodesRule: Rule = {
@@ -66,27 +72,39 @@ export const deprecatedOpcodesRule: Rule = {
 
     let match;
     let severity: vscode.DiagnosticSeverity | undefined;
+    let codeBeforeComment: string | undefined;
     let maskedLine: string | undefined;
     pattern.lastIndex = 0;
     while ((match = pattern.exec(line.text)) !== null) {
       const opcode = match[1].toUpperCase();
       if (DEPRECATED_OPCODES[opcode]) {
+        const lowerFn = filename.toLowerCase();
         if (opcode === 'COMP') {
-          const isLfOrPf = filename.toLowerCase().endsWith('.lf') || filename.toLowerCase().endsWith('.pf');
-          if (!isLfOrPf) {
+          if (!lowerFn.endsWith('.lf') && !lowerFn.endsWith('.pf')) {
             continue;
           }
         }
-        if (opcode === 'OVERLAY') {
-          if (filename.toLowerCase().endsWith('.dspf')) {
-            continue;
-          }
-        }
-        const isCommentOrInsideComment = line.isComment || isMatchInComment(line.text, match.index);
-        if (isCommentOrInsideComment && !FORBIDDEN_IN_COMMENTS.includes(opcode)) {
+        if (opcode === 'OVERLAY' && lowerFn.endsWith('.dspf')) {
           continue;
         }
-        if (!isCommentOrInsideComment && !FORBIDDEN_IN_COMMENTS.includes(opcode)) {
+
+        if (codeBeforeComment === undefined) {
+          codeBeforeComment = stripSqlLineComment(stripInlineComment(line.text));
+        }
+
+        const isCommentOrInsideComment = line.isComment || match.index >= codeBeforeComment.length;
+        const isForbiddenInComments = FORBIDDEN_IN_COMMENTS.has(opcode);
+        if (isCommentOrInsideComment && !isForbiddenInComments) {
+          continue;
+        }
+
+        if (!isCommentOrInsideComment && opcode === 'OVERLAY') {
+          if (RE_EXEC_SQL.test(codeBeforeComment) || RE_SQL_OVERLAY.test(codeBeforeComment)) {
+            continue;
+          }
+        }
+
+        if (!isCommentOrInsideComment && !isForbiddenInComments) {
           if (maskedLine === undefined) {
             maskedLine = maskStrings(line.text);
           }
@@ -97,7 +115,7 @@ export const deprecatedOpcodesRule: Rule = {
         }
 
         if (severity === undefined) {
-          severity = getSeverity(config.get<string>('severity.deprecatedOpcodes', 'information'));
+          severity = getSeverity(config.get<string>('severity.deprecatedOpcodes', 'warning'));
         }
 
         results.push({

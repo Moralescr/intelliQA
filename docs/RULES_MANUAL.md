@@ -1,44 +1,43 @@
 # Manual de Reglas de Calidad de Código de IntelliQA
 
-**IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)**, **CLLE** y **C/C++** en sistemas **IBM i**. 
+**IntelliQA** es una extensión de VS Code diseñada para realizar análisis estático automático y asegurar estándares de calidad de código de **RPGLE (RPG Full Free)**, **CLLE** y **C** en sistemas **IBM i**. 
 
-Este manual describe en detalle las **29 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
+Este manual describe en detalle las **28 reglas** implementadas en la extensión, organizadas por su categoría e identificador.
 
 ---
 
 ## Índice de Reglas
 
-| Identificador | Nombre Técnico | Severidad por Defecto | Descripción Corta |
-|:---|:---|:---:|:---|
-| [**FMT-001**](#fmt-001---formato-libre-obligatorio) | `requireFree` | Advertencia | Exige el uso de formato libre (**FREE) al inicio del archivo. |
-| [**CTL-001**](#ctl-001---parámetros-de-compilación-ctl-opt) | `ctlOptAz` | Error | Valida la presencia de parámetros obligatorios de compilación en `CTL-OPT`. |
-| [**NOM-001**](#nom-001---convención-de-nombres-para-constantes) | `namingConvention` | Información | Exige que las constantes (`DCL-C`) se definan en mayúsculas. |
-| [**IND-002**](#ind-002---literales-en-indicadores) | `indicatorLiteral` | Advertencia | Evita la asignación de `'0'` y `'1'` a indicadores booleanos. |
-| [**CPY-001**](#cpy-001---librerías-en-directivas-de-copia) | `copyLibrary` | Error | Prohíbe quemar librerías específicas distintas a `*LIBL` o `LIBFTP` en `/COPY`. |
-| [**CPY-002**](#cpy-002---aviso-de-copyright-en-comentarios) | `copyrightComment` | Error | Valida producto, razón social oficial y formato corporativo del copyright. |
-| [**SQL-001**](#sql-001---inyección-sql) | `sqlInjection` | Advertencia | Detecta concatenaciones o `EXECUTE IMMEDIATE` propensos a inyección SQL. |
-| [**SQL-002**](#sql-002---evitar-select-asterisco) | `selectAsterisk` | Advertencia | Prohíbe el uso de `SELECT *` en sentencias SQL embebidas. |
-| [**BIF-001**](#bif-001---asignación-de-funciones-incorporadas-bifs) | `bifAssignment` | Error | Prohíbe la asignación directa de `%FOUND`, `%EOF` y `%EQUAL` a variables. |
-| [**FIL-001**](#fil-001---validación-de-uso-de-archivos) | `fileUsage` | Advertencia | Comprueba privilegios y uso de archivos (`USAGE`) para evitar privilegios no usados. |
-| [**FIL-002**](#fil-002---archivos-con-usropn-requieren-open-y-close-explícitos) | `fileOpenClose` | Advertencia | Valida que archivos declarados con `USROPN` tengan `OPEN` y `CLOSE` explícitos. |
-| [**DEF-001**](#def-001---definiciones-sin-usar) | `unusedDefinitions` | Información | Detecta variables, constantes o prototipos declarados que no se utilizan. |
-| [**DEF-002**](#def-002---subcampos-de-estructuras-de-datos-sin-usar) | `unusedSubfields` | Información | Detecta subcampos de estructuras de datos (DS) declarados que nunca son utilizados. |
-| [**SUB-001**](#sub-001---subrutinas-sin-usar) | `unusedSubroutines` | Información | Detecta subrutinas (`BEGSR`) definidas que nunca son invocadas con `EXSR`. |
-| [**PRC-001**](#prc-001---procedimientos-sin-usar) | `unusedProcedures` | Información | Detecta procedimientos (`DCL-PROC`) definidos que nunca son invocados. |
-| [**OPC-001**](#opc-001---código-u-opcodes-obsoletos) | `deprecatedOpcodes` | Información | Identifica opcodes obsoletos y terminología antigua (incluso en comentarios). |
-| [**OPC-002**](#opc-002---evitar-kds-en-búsquedas) | `noKds` | Advertencia | Prohíbe el uso de estructuras de claves de búsqueda (`%KDS`). |
-| [**VAR-001**](#var-001---inicialización-explícita-de-variables) | `requireInz` | Advertencia | Exige inicialización explícita (`INZ`) para todas las variables declaradas. |
-| [**VAR-002**](#var-002---literales-de-espacios-en-blanco) | `blankLiteral` | Información | Prohíbe el uso de comillas vacías (`''`) o espacios (`' '`); exige `*BLANKS` o `CLEAR`. |
-| [**SEL-001**](#sel-001---cláusula-other-obligatoria-con-lógica-en-select) | `requireSelectOther` | Advertencia | Exige que todo bloque `SELECT` incluya la cláusula `OTHER` con lógica. |
-| [**NES-001**](#nes-001---profundidad-máxima-de-anidamiento-de-estructuras-de-control) | `nestingDepth` | Advertencia | Limita la profundidad de anidamiento total y de bucles entre sí. |
-| [**BLK-001**](#blk-001---máximo-de-líneas-por-bloque-de-control) | `blockLength` | Advertencia | Limita la cantidad de líneas de código dentro de bloques de control. |
-| [**IF-001**](#if-001---cláusula-else-obligatoria-en-estructuras-ifelseif) | `requireIfElse` | Advertencia | Exige cláusula `ELSE` en estructuras condicionales que usen `ELSEIF`. |
-| [**ARI-001**](#ari-001---prevención-de-desbordamiento-en-operaciones-aritméticas) | `arithmeticOverflow` | Advertencia | Detecta riesgo de desbordamiento de búfer/numérico en operaciones (`+`, `-`, `*`, `/`, `**`). |
-| [**SQL-003**](#sql-003---límite-de-joins-en-sentencias-sql) | `sqlMaxJoins` | Advertencia | Limita el número máximo de JOINs en sentencias SQL embebidas en programas `.sqlrpgle`. |
-| [**SQL-004**](#sql-004---evitar-sql-dinámico-desde-charvarchar) | `avoidDynamicSql` | Advertencia | Evita la ejecución de SQL dinámico (`PREPARE` / `EXECUTE IMMEDIATE`) desde variables `CHAR`/`VARCHAR`. |
-| [**SQL-005**](#sql-005---definir-set-option-datfmt--iso-con-fechas) | `sqlSetOptionDatfmt` | Advertencia | Exige `EXEC SQL SET OPTION DATFMT = *ISO;` en programas SQLRPGLE que utilicen fechas en SQL. |
-| [**TAG-001**](#tag-001---etiqueta-de-proyecto-obligatoria-en-líneas-modificadas) | `requireChangeTag` | Advertencia | Exige documentar la etiqueta de cambio (`CLxx`) en líneas modificadas en la sesión (o la del proyecto activo). |
-| [**C-001**](#c-001---funciones-inseguras-en-programas-c) | `cUnsafeFunctions` | Advertencia | Detecta llamadas a funciones C inseguras o propensas a *buffer overflow* y *format string* (`gets`, `scanf`, `strcpy`, `sprintf`, `printf`, etc.). |
+| Identificador | Nombre Técnico | Severidad por Defecto | Activa por Defecto | Descripción Corta |
+|:---|:---|:---:|:---:|:---|
+| [**FMT-001**](#fmt-001---formato-libre-obligatorio) | `requireFree` | Advertencia | No | Exige el uso de formato libre (**FREE) al inicio del archivo. |
+| [**CTL-001**](#ctl-001---parámetros-de-compilación-ctl-opt) | `ctlOptAz` | Error | Sí | Valida la presencia de parámetros obligatorios de compilación en `CTL-OPT`. |
+| [**NOM-001**](#nom-001---convención-de-nombres-para-constantes) | `namingConvention` | Información | No | Exige que las constantes (`DCL-C`) se definan en mayúsculas. |
+| [**IND-002**](#ind-002---literales-en-indicadores) | `indicatorLiteral` | Advertencia | Sí | Evita la asignación de `'0'` y `'1'` a indicadores booleanos. |
+| [**CPY-001**](#cpy-001---librerías-en-directivas-de-copia) | `copyLibrary` | Error | Sí | Prohíbe quemar librerías específicas distintas a `*LIBL`, `LIBFTP` o `CGIDEV2` en `/COPY`. |
+| [**CPY-002**](#cpy-002---aviso-de-copyright-en-comentarios) | `copyrightComment` | Error | No | Valida producto, razón social oficial y formato corporativo del copyright. |
+| [**SQL-001**](#sql-001---inyección-sql) | `sqlInjection` | Advertencia | Sí | Detecta concatenaciones o `EXECUTE IMMEDIATE` propensos a inyección SQL. |
+| [**SQL-002**](#sql-002---evitar-select-asterisco) | `selectAsterisk` | Advertencia | Sí | Prohíbe el uso de `SELECT *` o `SELECT alias.*` en sentencias SQL embebidas. |
+| [**BIF-001**](#bif-001---asignación-de-funciones-incorporadas-bifs) | `bifAssignment` | Error | Sí | Prohíbe la asignación directa de `%FOUND`, `%EOF` y `%EQUAL` a variables. |
+| [**FIL-001**](#fil-001---validación-de-uso-de-archivos) | `fileUsage` | Advertencia | Sí | Comprueba privilegios y uso de archivos (`USAGE`) para evitar privilegios no usados. |
+| [**FIL-002**](#fil-002---archivos-con-usropn-requieren-open-y-close-explícitos) | `fileOpenClose` | Advertencia | Sí | Valida que archivos declarados con `USROPN` tengan `OPEN` y `CLOSE` explícitos. |
+| [**DEF-001**](#def-001---definiciones-sin-usar) | `unusedDefinitions` | Información | Sí | Detecta variables, constantes, prototipos o estructuras de datos sin usar. |
+| [**DEF-002**](#def-002---subcampos-de-estructuras-de-datos-sin-usar) | `unusedSubfields` | Información | Sí | Detecta subcampos de estructuras de datos (DS) declarados que nunca son utilizados. |
+| [**SUB-001**](#sub-001---subrutinas-sin-usar) | `unusedSubroutines` | Información | Sí | Detecta subrutinas (`BEGSR`) definidas que nunca son invocadas con `EXSR` ni `INFSR`. |
+| [**PRC-001**](#prc-001---procedimientos-sin-usar) | `unusedProcedures` | Información | Sí | Detecta procedimientos (`DCL-PROC`) definidos que nunca son invocados. |
+| [**OPC-001**](#opc-001---código-u-opcodes-obsoletos) | `deprecatedOpcodes` | Advertencia | Sí | Identifica opcodes obsoletos y terminología antigua (incluso en comentarios). |
+| [**OPC-002**](#opc-002---evitar-kds-en-búsquedas) | `noKds` | Advertencia | Sí | Prohíbe el uso de estructuras de claves de búsqueda (`%KDS`). |
+| [**VAR-001**](#var-001---inicialización-explícita-de-variables) | `requireInz` | Advertencia | No | Exige inicialización explícita (`INZ`) para todas las variables declaradas. |
+| [**VAR-002**](#var-002---literales-de-espacios-en-blanco) | `blankLiteral` | Información | Sí | Prohíbe el uso de comillas vacías (`''`) o espacios (`' '`); exige `*BLANKS` o `CLEAR`. |
+| [**SEL-001**](#sel-001---cláusula-other-obligatoria-con-lógica-en-select) | `requireSelectOther` | Advertencia | Sí | Exige que todo bloque `SELECT` incluya la cláusula `OTHER` con lógica. |
+| [**NES-001**](#nes-001---profundidad-máxima-de-anidamiento-de-estructuras-de-control) | `nestingDepth` | Advertencia | No | Limita la profundidad de anidamiento total y de bucles entre sí. |
+| [**BLK-001**](#blk-001---máximo-de-líneas-por-bloque-de-control) | `blockLength` | Advertencia | No | Limita la cantidad de líneas de código dentro de bloques de control. |
+| [**IF-001**](#if-001---cláusula-else-obligatoria-en-estructuras-ifelseif) | `requireIfElse` | Advertencia | Sí | Exige cláusula `ELSE` en estructuras condicionales que usen `ELSEIF`. |
+| [**ARI-001**](#ari-001---prevención-de-desbordamiento-en-operaciones-aritméticas) | `arithmeticOverflow` | Advertencia | No | Detecta riesgo de desbordamiento de búfer/numérico en operaciones (`+`, `-`, `*`, `/`, `**`). |
+| [**SQL-003**](#sql-003---límite-de-joins-en-sentencias-sql) | `sqlMaxJoins` | Advertencia | No | Limita el número máximo de JOINs en sentencias SQL embebidas en programas `.sqlrpgle`. |
+| [**SQL-004**](#sql-004---evitar-sql-dinámico-desde-charvarchar) | `avoidDynamicSql` | Advertencia | No | Evita la ejecución de SQL dinámico (`PREPARE` / `EXECUTE IMMEDIATE`) desde variables `CHAR`/`VARCHAR`. |
+| [**SQL-005**](#sql-005---definir-set-option-datfmt--iso-con-fechas) | `sqlSetOptionDatfmt` | Advertencia | Sí | Exige `EXEC SQL SET OPTION DATFMT = *ISO;` en programas SQLRPGLE que utilicen fechas en SQL. |
+| [**C-001**](#c-001---funciones-inseguras-en-programas-c) | `cUnsafeFunctions` | Advertencia | Sí | Detecta llamadas a funciones C inseguras o propensas a *buffer overflow* y *format string* (`gets`, `scanf`, `strcpy`, `sprintf`, `printf`, etc.). |
 
 ---
 
@@ -48,7 +47,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.requireFree`
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** El formato fijo en RPG es considerado obsoleto y dificulta el mantenimiento del código por parte de nuevos desarrolladores. Esta regla promueve que todo nuevo código se escriba utilizando el estándar de formato libre completo.
-* **Descripción:** Comprueba que la primera línea útil del archivo comience estrictamente con la directiva `**FREE`. Se excluyen los archivos con extensión `.dspf`, `.clle`, `.prtf`, `.pf` y `.lf`.
+* **Descripción:** Comprueba que la primera línea útil del archivo comience estrictamente con la directiva `**FREE`. Se excluyen los archivos con extensión `.dspf`, `.clle`, `.prtf`, `.pf`, `.lf`, `.txt` y archivos en lenguaje C (`.c`, `.h`, `.sqlc`).
 * **Ejemplo Incorrecto:**
   ```rpgle
         ctl-opt dftactgrp(*no);
@@ -65,12 +64,12 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.ctlOptAz`
 * **Severidad:** Error
 * **Justificación:** Estandarizar las directivas de compilación garantiza que todos los programas se ejecuten en el grupo de activación adecuado, manejen fechas bajo el formato estándar ISO, soporten el depurador con nombres de variables reales, y cumplan con las políticas de licenciamiento corporativo.
-* **Descripción:** Aplica a archivos RPG (excluyendo archivos `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf` y `.txt`). Valida que exista un bloque de directivas de control (`CTL-OPT`) y que contenga obligatoriamente los siguientes parámetros corporativos:
-  1. `DFTACTGRP(*NO)` - Desactiva el grupo de activación por defecto (Nota: Esta validación se omite automáticamente para módulos/programas que inician con `AM`, como `AM2600`).
+* **Descripción:** Aplica a archivos RPG/SQLRPGLE (excluyendo copybooks y archivos `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt` y C). Soporta múltiples bloques `CTL-OPT` acumulados en el archivo y valida que contengan obligatoriamente los siguientes parámetros corporativos:
+  1. `DFTACTGRP(*NO)` - Desactiva el grupo de activación por defecto (Nota: Esta validación se omite automáticamente para módulos/programas cuyo nombre inicia con `AM`, como `AM2600`, y para módulos `NOMAIN`).
   2. `ALWNULL(*USRCTL)` - Permite el control de nulos por parte del usuario.
-  3. `OPTION(*SRCSTMT)` - Genera números de sentencia usando el número de línea fuente para depuración (debe especificarse estrictamente con este valor por defecto, sin opciones adicionales).
-  4. `DATFMT(*ISO)` - Establece el formato de fecha ISO estándar.
-  5. `ACTGRP(*CALLER)` o `ACTGRP(*NEW)` - Define el grupo de activación del programa (Nota: Esta validación se omite automáticamente para módulos/programas que inician con `AM`, como `AM2600`).
+  3. `OPTION(*SRCSTMT)` - Genera números de sentencia usando el número de línea fuente para depuración (debe especificarse estrictamente con este valor, reportando opciones adicionales dentro de `OPTION(...)`).
+  4. `DATFMT(*ISO)` - Establece el formato de fecha ISO estándar (exigido únicamente en fuentes `.sqlrpgle`).
+  5. `ACTGRP(*CALLER)` o `ACTGRP(*NEW)` - Define el grupo de activación del programa (Nota: Esta validación se omite automáticamente para módulos/programas cuyo nombre inicia con `AM`, como `AM2600`, y para módulos `NOMAIN`).
   6. `COPYRIGHT('AZ7 - Copyright CLAI Payments Technologies.(C) Since 1993.')` - Leyenda de propiedad intelectual obligatoria (se permiten variantes para los productos: EVERYCARD, PAYTESTER, AZ7, RECONPRIME y CRYPTGRID).
 * **Ejemplo Incorrecto:**
   ```rpgle
@@ -127,7 +126,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.copyLibrary`
 * **Severidad:** Error
 * **Justificación:** Escribir nombres de librerías específicos en el código fuente hace que los programas no sean portables y requieran ser recompilados o modificados al migrar entre ambientes de Desarrollo, Pruebas y Producción.
-* **Descripción:** Comprueba que en las directivas de inclusión de código `/COPY` o `/INCLUDE`, el prefijo de librería sea exclusivamente `*LIBL` (Library List) o la librería permitida corporativa `LIBFTP`.
+* **Descripción:** Comprueba que en las directivas de inclusión de código `/COPY` o `/INCLUDE`, el prefijo de librería sea exclusivamente `*LIBL` (Library List) o las librerías corporativas permitidas `LIBFTP` y `CGIDEV2`. Ignora rutas del sistema de archivos integrado (IFS) delimitadas entre comillas (ej. `/copy '/home/inc/defs.rpgle'`) y reconoce prefijos de etiqueta `CLxx` al inicio de la línea.
 * **Ejemplo Incorrecto:**
   ```rpgle
   /copy DESARROLLO/qrpglesrc,constantes
@@ -163,16 +162,19 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.sqlInjection`
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** Concatenar datos de entrada proporcionados por usuarios directamente en cadenas de consulta SQL abre la puerta a ataques de inyección de código SQL y a la fuga o alteración de información confidencial.
-* **Descripción:** Identifica la construcción dinámica de sentencias SQL mediante concatenación de texto con el operador `+` o a través del uso de la instrucción directa de alto riesgo `EXECUTE IMMEDIATE`.
+* **Descripción:** Identifica la construcción dinámica de sentencias SQL mediante concatenación de texto con el operador `+` (verificando estructura real de cláusula SQL como `SELECT ... FROM`, `INSERT INTO`, `UPDATE ... SET`, `DELETE FROM` para evitar falsos positivos en mensajes de log) o a través de la instrucción `EXECUTE IMMEDIATE`. Ignora coincidencias dentro de comentarios SQL (`--`) y comentarios RPG.
 * **Ejemplo Incorrecto:**
   ```rpgle
-  querySql = 'select * from usuarios where username = ''' + inputUser + '''';
-  exec sql execute immediate querySql;
+  querySql = 'select id, nombre from usuarios where username = ''' + inputUser + '''';
+  exec sql execute immediate :querySql;
   ```
-* **Ejemplo Correcto:**
+* **Ejemplo Correcto (SQL Estático con variables host):**
   ```rpgle
-  exec sql prepare stmt from 'select * from usuarios where username = ?';
-  exec sql execute stmt using :inputUser;
+  exec sql
+    select id, nombre
+      into :idUsuario, :nombreUsuario
+      from usuarios
+     where username = :inputUser;
   ```
 
 ---
@@ -181,7 +183,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.selectAsterisk`
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** El uso de `SELECT *` obliga al motor a extraer columnas innecesarias, consume más recursos de red/memoria y puede provocar fallas de compilación o runtime si la estructura física de la tabla cambia en la base de datos (adición o eliminación de columnas).
-* **Descripción:** Detecta el uso explícito de la palabra clave `SELECT *` dentro de sentencias SQL embebidas.
+* **Descripción:** Detecta el uso de `SELECT *`, `SELECT alias.*`, `SELECT DISTINCT *` o `SELECT ALL *` dentro de sentencias SQL embebidas. Ignora literales de texto entre comillas, comentarios SQL (`--`) y expresiones RPG como `select *in50;`.
 * **Ejemplo Incorrecto:**
   ```rpgle
   exec sql
@@ -227,8 +229,8 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.fileUsage`
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** Declarar privilegios de escritura, actualización o borrado en archivos que solo se van a leer viola el principio de mínimo privilegio y puede causar bloqueos innecesarios de registros a nivel de base de datos.
-* **Descripción:** Realiza dos análisis automáticos sobre los archivos de datos (`DCL-F`) que no sean de pantalla (`WORKSTN`) ni impresoras (`PRINTER`):
-  1. **Privilegios en exceso:** Advierte si se declara un privilegio en `USAGE` (como `*UPDATE`, `*OUTPUT` o `*DELETE`) pero el código fuente jamás realiza una instrucción que lo justifique (como `UPDATE`, `WRITE` o `DELETE`). Reconoce los nombres de los formatos de registro tanto explícitos mediante `RENAME`, convencionales (`R` + nombre de archivo), como los de archivos lógicos (ej. si se define `ADHCPL9` con `USAGE(*UPDATE)` y se ejecuta `UPDATE RADHCP`, la regla deduce que `RADHCP` es el formato físico base de `ADHCPL9` y valida correctamente el uso).
+* **Descripción:** Realiza dos análisis automáticos sobre los archivos de datos (`DCL-F`) que no sean de pantalla (`WORKSTN`), impresoras (`PRINTER`) ni plantillas (`TEMPLATE`):
+  1. **Privilegios en exceso:** Advierte si se declara un privilegio en `USAGE` (como `*UPDATE`, `*OUTPUT` o `*DELETE`) pero el código fuente jamás realiza una instrucción que lo justifique (como `UPDATE`, `WRITE` o `DELETE`). Reconoce los nombres de formato de registro declarados explícitamente mediante `RENAME`, definiciones externas con `EXTDESC`, nombres convencionales (`R` + nombre de archivo) y archivos lógicos (ej. si se define `ADHCPL9` con `USAGE(*UPDATE)` y se ejecuta `UPDATE RADHCP`, la regla deduce que `RADHCP` es el formato físico base de `ADHCPL9`). También soporta archivos `QUALIFIED` junto con `RENAME`, extensores de operación (`READ(N)`, `CHAIN(E)`, `UPDATE(E)`) y llaves compuestas con paréntesis anidados o arreglos.
   2. **Operación ilegal:** Bloquea operaciones en el código que no estén habilitadas en la declaración `USAGE` (por ejemplo, realizar un `UPDATE` en un archivo con `USAGE(*INPUT)`).
 * **Ejemplo Incorrecto (Sobrecarga de Privilegio):**
   ```rpgle
@@ -252,7 +254,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.fileOpenClose`
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** Cuando un archivo se declara con la palabra clave `USROPN` (User Open), el sistema RPG **no** lo abre automáticamente al inicio del programa. Esto significa que el programador es responsable de abrir (`OPEN`) y cerrar (`CLOSE`) el archivo de manera explícita. Si se omite el `OPEN`, cualquier operación de lectura/escritura sobre el archivo fallará con un error de runtime. Si se omite el `CLOSE`, pueden quedar registros bloqueados y recursos del sistema sin liberar.
-* **Descripción:** Analiza las declaraciones de archivos (`DCL-F`) que contengan la palabra clave `USROPN` y valida que existan instrucciones `OPEN` y `CLOSE` para cada uno de esos archivos en la lógica del programa. Se excluyen archivos de tipo pantalla (`WORKSTN`) e impresora (`PRINTER`). Las instrucciones `OPEN` y `CLOSE` dentro de bloques condicionales (`IF`, `MONITOR`, etc.) se consideran válidas. La BIF `%OPEN` referenciando al archivo se reconoce como verificación válida previa al `OPEN`.
+* **Descripción:** Analiza las declaraciones de archivos (`DCL-F`) que contengan la palabra clave `USROPN` y valida que existan instrucciones `OPEN` y `CLOSE` explícitas para cada archivo (incluyendo variantes con extensores `OPEN(E)`, `CLOSE(E)` y cierre global `CLOSE *ALL` / `CLOSE(E) *ALL`). Se excluyen archivos de tipo pantalla (`WORKSTN`), impresora (`PRINTER`) y plantillas (`TEMPLATE`), y se ignoran las sentencias `EXEC SQL OPEN` / `EXEC SQL CLOSE`. Las instrucciones `OPEN` y `CLOSE` dentro de bloques condicionales (`IF`, `MONITOR`, etc.) se consideran válidas. La BIF `%OPEN` referenciando al archivo se reconoce como verificación válida previa al `OPEN`.
 * **Ejemplo Incorrecto (USROPN sin OPEN ni CLOSE):**
   ```rpgle
   dcl-f CLIENTES usage(*input) usropn;
@@ -295,6 +297,11 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
   - **DS No Calificada:** Si cualquiera de sus subcampos se utiliza en el código (ej. `idCliente = 10;`), la estructura de datos se considera **utilizada** y no se reporta.
   - **DS Calificada (`QUALIFIED`):** Se considera utilizada si se accede a través del calificador (ej. `dsCliente.idCliente = 10;`) o si la DS completa se referencia.
   - **DS Externa (`EXTNAME`, `LIKEREC`, `EXT`):** Dado que sus subcampos provienen de archivos externos y son de uso habitual en operaciones de E/S (`READ`, `CHAIN`, `WRITE`), se consideran automáticamente **utilizadas** para prevenir falsos positivos.
+* **Exclusiones:**
+  - **Copybooks y archivos `.txt`:** No se evalúan para evitar falsos positivos sobre definiciones exportadas hacia otros fuentes.
+  - **Definiciones `TEMPLATE`:** Las variables o estructuras de datos plantilla no se marcan como no usadas.
+  - **Estructuras `PSDS`:** La estructura de estado de programa no se reporta cuando sus subcampos o la propia DS no se referencian en el código.
+  - **Definiciones `EXPORT` en módulos `AM*` / `AW*`:** En programas o módulos de servicio cuyo nombre inicia con `AM` o `AW`, las definiciones con palabra clave `EXPORT` se omiten por estar destinadas a uso externo.
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-s variableInutil char(50) inz('Prueba');
@@ -328,6 +335,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
   - **DS no utilizada:** Si la DS completa no se utiliza en absoluto, no se reportan sus subcampos (la regla `DEF-001` ya reporta la DS completa).
   - **DS externas y del sistema:** Se excluyen estructuras declaradas con `EXTNAME`, `LIKEREC`, `EXT`, `PSDS`, `INFDS`, `DTAARA`, `EXPORT`, `IMPORT`, `BASED` o `TEMPLATE`.
   - **Subcampos de soporte:** Se excluyen los subcampos que sirven como base de directivas `OVERLAY`, así como rellenos sin nombre (`*N`).
+  - **Arreglos de DS y literales:** Reconoce accesos con índices o expresiones anidadas (ejemplo: `dsArr(%int(i)).subcampo`) e ignora coincidencias dentro de cadenas de texto entre comillas.
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-ds dsCliente qualified;
@@ -353,7 +361,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.unusedSubroutines`
 * **Severidad:** Información (Info)
 * **Justificación:** Las subrutinas declaradas que nunca son llamadas representan código muerto que entorpece la legibilidad y eleva la probabilidad de conservar lógica obsoleta.
-* **Descripción:** Identifica todas las declaraciones de subrutinas (`BEGSR` ... `ENDSR`) que no tengan llamadas mediante `EXSR`. Se ignoran subrutinas automáticas de sistema como `*INZSR` (inicialización) y `*PSSR` (manejador de errores).
+* **Descripción:** Identifica todas las declaraciones de subrutinas (`BEGSR` ... `ENDSR`) que no tengan llamadas mediante `EXSR` ni referencias como manejador de errores de archivo mediante `INFSR(nombre)` en `DCL-F`. Se ignoran subrutinas automáticas de sistema como `*INZSR` (inicialización) y `*PSSR` (manejador de errores).
 * **Ejemplo Incorrecto:**
   ```rpgle
   begsr calcularTotal;
@@ -369,19 +377,21 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Severidad:** Información (Info)
 * **Justificación:** Los procedimientos locales definidos en el cuerpo del programa que nunca son llamados generan código muerto que incrementa la complejidad del archivo, el tiempo de mantenimiento y el tamaño del ejecutable.
 * **Descripción:** Detecta procedimientos internos (`DCL-PROC nombreProc` ... `END-PROC`) definidos que nunca son invocados en ninguna parte del programa.
-* **Excepciones:** Cuando el nombre del archivo/fuente inicia con las letras `AM` o `AW` (ejemplo `AM2700.rpgle`, `AW2677.rpgle`) y el procedimiento cuenta con la palabra clave `EXPORT` (`DCL-PROC getname EXPORT;`), no se reporta como problema ya que se considera un módulo de servicio que exporta procedimientos para uso externo.
+* **Excepciones:**
+  - **Copybooks y archivos `.txt`:** Se excluyen del análisis.
+  - **Módulos de servicio `AM*` / `AW*`:** Cuando el nombre del archivo/fuente inicia con las letras `AM` o `AW` (ejemplo `AM2700.rpgle`, `AW2677.rpgle`) y el procedimiento cuenta con la palabra clave `EXPORT` (`DCL-PROC getname EXPORT;`), no se reporta como problema ya que se considera un módulo de servicio que exporta procedimientos para uso externo.
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-proc getname;
     // Lógica del procedimiento
-  end-dcl;
+  end-proc;
   // El procedimiento solo está definido pero nunca se usa
   ```
 * **Ejemplo Correcto:**
   ```rpgle
   dcl-proc getname;
     // Lógica del procedimiento
-  end-dcl;
+  end-proc;
 
   getname(); // Se invoca en el código
   ```
@@ -390,17 +400,19 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 
 ### OPC-001 - Código u Opcodes Obsoletos
 * **Nombre de configuración:** `intelliQA.rules.deprecatedOpcodes`
-* **Severidad:** Información (Info)
+* **Severidad:** Advertencia (Warning)
 * **Justificación:** Mantener código moderno y libre de opcodes o APIs en desuso facilita las migraciones de sistema, mejora la compatibilidad y ayuda a estandarizar el desarrollo bajo las mejores prácticas modernas de IBM i.
-* **Descripción:** Detecta palabras clave u opcodes antiguos obsoletos en la lógica operativa del código, así como ciertas referencias prohibidas en comentarios.
+* **Descripción:** Detecta palabras clave u opcodes antiguos obsoletos en la lógica operativa del código, así como ciertas referencias prohibidas en comentarios. Respeta los límites completos de identificadores RPG (incluyendo `$`, `#` y `@`) e ignora cadenas de texto literales y comentarios SQL (`--`) salvo para términos prohibidos en comentarios.
 * **Mapeo de elementos obsoletos detectados:**
   * **`SETON` / `SETOF`:** Reemplazar por asignación lógica directa (`*ON` o `*OFF`).
   * **`GOTO`:** Usar estructuras de control estructuradas (`IF`, `DOW`, `FOR`, `ITER`).
   * **`OCCURS`:** Usar arreglos estructurados con la palabra clave `DIM`.
-  * **`OVERLAY`:** En estructuras de datos, usar la palabra clave `POS` para posicionar subcampos en lugar de `OVERLAY`.
+  * **`OVERLAY`:** En estructuras de datos, usar la palabra clave `POS` para posicionar subcampos en lugar de `OVERLAY` *(se excluye en archivos de pantalla `.dspf` y dentro de la función escalar SQL `OVERLAY(... PLACING ...)`).*
+  * **`COMP` (solo `.pf` y `.lf`):** No está permitido usar `COMP` en archivos físicos o lógicos.
+  * **`DUMP`:** No está permitido usar `DUMP` en programas/archivos.
+  * **`DEBUG(*YES)`:** No está permitido usar `DEBUG(*YES)`.
   * **APIs / Programas heredados prohibidos:** `AZ0375` (debe usar BIFs nativos como `%time`, `%date`), `AZ4676`, `AZ0000H`, `AZ0000`, `AZ2633P`, `AZ4501`, `AZ4500`, `AZ2656`, `AZ4507`, `AZ0393`, `AZ4505`.
-  * **`AUTORIZA7`:** Reemplazar por la abreviación oficial `AZ7`.
-  * **`AZ4TST`:** No está permitido referenciar librerías de prueba quemadas.
+  * **`AUTORIZA7` (también en comentarios):** Reemplazar por la abreviación oficial `AZ7`.
   * **`AS400` / `AS/400` / `POWER I` (también en comentarios):** Reemplazar por la nomenclatura oficial `IBM i`.
 * **Ejemplo Incorrecto:**
   ```rpgle
@@ -438,7 +450,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** Las variables locales o globales declaradas sin inicializar contienen basura informática o valores por defecto del sistema que pueden provocar comportamientos erráticos no deterministas y difíciles de reproducir en runtime.
 * **Descripción:** Exige que todas las declaraciones de variables independientes (`DCL-S`) cuenten con la directiva de inicialización explícita `INZ`.
-* **Excepciones:** Se excluyen del requerimiento las variables parametrizadas dentro de Prototipos (`DCL-PR` / `DCL-PI`), constantes, variables de tipo `VARCHAR` (o `VARYING`, las cuales el compilador inicializa por defecto con longitud 0), variables con `TEMPLATE`, `IMPORT`, `EXPORT`, `BASED()`, variables con `DIM`, variables asociadas a datos de tablas en tiempo de compilación (`CTDATA`), variables declaradas con la estructura clonada `LIKE()`, o variables de tipo puntero (`pointer`).
+* **Excepciones:** Se excluyen del requerimiento las variables parametrizadas dentro de Prototipos (`DCL-PR` / `DCL-PI`), constantes, variables de tipo `VARCHAR` (o `VARYING`, las cuales el compilador inicializa por defecto con longitud 0), variables con `TEMPLATE`, `IMPORT`, `EXPORT`, `BASED()`, variables con `DIM`, variables asociadas a datos de tablas en tiempo de compilación (`CTDATA`) o archivos externos (`FROMFILE`), variables declaradas con la estructura clonada `LIKE()`, o variables de tipo `POINTER` u `OBJECT(*JAVA:...)`.
 * **Ejemplo Incorrecto:**
   ```rpgle
   dcl-s contador int(10); // Error: valor inicial indefinido
@@ -481,7 +493,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.requireSelectOther`
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** Omitir la cláusula `OTHER` en un bloque condicional `SELECT` o dejarla vacía genera código propenso a fallas no contempladas cuando la condición evaluada no coincide con ninguna de las opciones descritas en los bloques `WHEN`. Incluir una cláusula `OTHER` con lógica explicita (como manejo de errores o envío de mensajes) garantiza la robustez y completitud del flujo de control.
-* **Descripción:** Verifica que todas las estructuras de control `SELECT` contengan la cláusula `OTHER` y que dicha cláusula posea instrucciones ejecutables o lógica de control antes de cerrar el bloque con `ENDSL`.
+* **Descripción:** Verifica que todas las estructuras de control `SELECT` (incluyendo la forma moderna `SELECT expr;` con `WHEN-IS` / `WHEN-IN` y sintaxis compacta `when(cond);`) contengan la cláusula `OTHER` y que dicha cláusula posea instrucciones ejecutables o lógica de control antes de cerrar el bloque con `ENDSL`.
 * **Ejemplo Incorrecto:**
   ```rpgle
   Select;
@@ -514,8 +526,8 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** El anidamiento excesivo de estructuras de control incrementa drásticamente la complejidad cognitiva del código, dificulta su revisión (según las guías de OWASP para código seguro) y aumenta la probabilidad de errores lógicos ocultos. Adicionalmente, el anidamiento excesivo de bucles genera problemas severos de rendimiento (complejidad O(N³) o superior).
 * **Descripción:** Esta regla aplica un **enfoque dual** de evaluación:
-  1. **Profundidad Total Combinada (`maxNestingDepth`)**: Cuenta el total de estructuras de control (`IF`, `DOW`, `DOU`, `FOR`) abiertas simultáneamente. Si supera el máximo configurado (por defecto **4**), se emite una advertencia. *(Nota: Las estructuras `SELECT...ENDSL` y `MONITOR...ENDMON` no computan en este conteo).*
-  2. **Profundidad de Bucles (`maxLoopNesting`)**: Cuenta únicamente la cantidad de bucles (`DOW`, `DOU`, `FOR`) anidados entre sí. Si supera el máximo configurado (por defecto **3**), se emite una advertencia específica de rendimiento.
+  1. **Profundidad Total Combinada (`maxNestingDepth`)**: Cuenta el total de estructuras de control (`IF`, `DOW`, `DOU`, `FOR`, `FOR-EACH`, incluyendo sintaxis compacta como `if(cond);` o `dow(cond);`) abiertas simultáneamente. Si supera el máximo configurado (por defecto **4**), se emite una advertencia. *(Nota: Las estructuras `SELECT...ENDSL` —incluido `SELECT expr;`— y `MONITOR...ENDMON` no computan en este conteo).*
+  2. **Profundidad de Bucles (`maxLoopNesting`)**: Cuenta únicamente la cantidad de bucles (`DOW`, `DOU`, `FOR`, `FOR-EACH`) anidados entre sí. Si supera el máximo configurado (por defecto **3**), se emite una advertencia específica de rendimiento.
 
 * **Parámetros Configurables:**
   | Parámetro | Tipo | Default | Descripción |
@@ -580,9 +592,9 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.blockLength`
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** Los bloques de control excesivamente largos dificultan la comprensión del código, aumentan la carga cognitiva y hacen que las revisiones de código sean más propensas a errores. Es preferible extraer la lógica a procedimientos auxiliares para mantener cada bloque enfocado en una única responsabilidad.
-* **Descripción:** Cuenta las líneas de código (excluyendo líneas en blanco y comentarios) dentro de cada sección de un bloque de control (`DOW`, `DOU`, `IF`, `ELSEIF`, `ELSE`, `WHEN`, `FOR`). Si la cantidad supera el máximo configurado (por defecto **15**), se emite una advertencia.
+* **Descripción:** Cuenta las líneas de código de cuerpo (excluyendo líneas en blanco, comentarios y líneas de continuación de condiciones multilínea en el encabezado del bloque) dentro de cada sección de un bloque de control (`DOW`, `DOU`, `IF`, `ELSEIF`, `ELSE`, `WHEN`, `WHEN-IS`, `WHEN-IN`, `FOR`, `FOR-EACH`, incluyendo sintaxis compactas como `if(cond);`, `dow(cond);` o `when(cond);`). Si la cantidad supera el máximo configurado (por defecto **15**), se emite una advertencia.
   - Para bloques `IF`/`ELSEIF`/`ELSE`, cada sección se evalúa de forma independiente.
-  - Para bloques `SELECT`/`WHEN`, cada rama `WHEN` se evalúa independientemente.
+  - Para bloques `SELECT`/`WHEN` (`WHEN`, `WHEN-IS`, `WHEN-IN`), cada rama se evalúa independientemente.
 
 * **Parámetros Configurables:**
   | Parámetro | Tipo | Default | Descripción |
@@ -652,7 +664,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Nombre de configuración:** `intelliQA.rules.requireIfElse`
 * **Severidad:** Advertencia (Warning)
 * **Justificación:** Al utilizar encadenamientos condicionales `IF...ELSEIF`, es una buena práctica de programación defensiva incluir una cláusula `ELSE` al final para manejar explícitamente escenarios no previstos o estados por defecto de la aplicación.
-* **Descripción:** Comprueba que cualquier bloque condicional que utilice al menos una rama `ELSEIF` (o `ELSE IF`) finalice con una cláusula `ELSE` antes del `ENDIF`. No aplica a estructuras `IF` simples sin ramas `ELSEIF`.
+* **Descripción:** Comprueba que cualquier bloque condicional que utilice al menos una rama `ELSEIF` (o `ELSE IF`, incluida sintaxis compacta como `if(cond);` y `elseif(cond);`) finalice con una cláusula `ELSE` antes del `ENDIF`. No aplica a estructuras `IF` simples sin ramas `ELSEIF`.
 
 * **Ejemplo Incorrecto:**
   ```rpgle
@@ -715,7 +727,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Severidad:** Advertencia (Warning)
 * **Aplica a:** Archivos `.sqlrpgle` únicamente (excluye `.rpgle`, `.clle`, copybooks).
 * **Justificación:** Un exceso de cláusulas JOIN en una sola sentencia SQL es una señal de alta complejidad: dificulta la lectura, el mantenimiento y el rendimiento en DB2 for i. Dividir la lógica en vistas, subconsultas o múltiples consultas más simples mejora la trazabilidad y permite al optimizador de consultas actuar de forma más eficiente.
-* **Descripción:** Analiza cada bloque `EXEC SQL ... ;` (incluyendo los que se extienden en múltiples líneas) y cuenta las ocurrencias de cualquier variante de JOIN: `JOIN`, `INNER JOIN`, `LEFT JOIN`, `LEFT OUTER JOIN`, `RIGHT JOIN`, `RIGHT OUTER JOIN`, `FULL JOIN`, `FULL OUTER JOIN` y `CROSS JOIN`. Si el total supera el valor de `maxSqlJoins`, se emite un diagnóstico apuntando a la primera línea del bloque SQL.
+* **Descripción:** Analiza cada bloque `EXEC SQL ... ;` (incluyendo los que se extienden en múltiples líneas) y cuenta las ocurrencias de cualquier variante de JOIN: `JOIN`, `INNER JOIN`, `LEFT JOIN`, `LEFT OUTER JOIN`, `RIGHT JOIN`, `RIGHT OUTER JOIN`, `FULL JOIN`, `FULL OUTER JOIN` y `CROSS JOIN`, excluyendo comentarios SQL (`--`) y literales de texto entre comillas. Si el total supera el valor de `maxSqlJoins`, se emite un diagnóstico apuntando a la primera línea del bloque SQL.
 * **Ejemplo Incorrecto** (con `maxSqlJoins = 3`):
   ```sqlrpgle
   exec sql
@@ -745,7 +757,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Severidad:** Advertencia (Warning)
 * **Aplica a:** Archivos `.sqlrpgle` únicamente (excluye `.rpgle`, `.clle`, copybooks).
 * **Justificación:** La ejecución de SQL dinámico a partir de variables de caracteres (`CHAR`, `VARCHAR`) o literales mediante `PREPARE` o `EXECUTE IMMEDIATE` degrada el rendimiento de la base de datos (requiere validación, análisis léxico/sintáctico y generación de planes de acceso en tiempo de ejecución), rompe la trazabilidad del sistema de dependencias de objetos en IBM i (`DSPPGMREF`) e incrementa los riesgos de seguridad y desbordamiento de búfer. Se debe priorizar el uso de SQL Estático.
-* **Descripción:** Identifica sentencias `EXEC SQL` que ejecuten SQL dinámico mediante las cláusulas `PREPARE ... FROM` o `EXECUTE IMMEDIATE`.
+* **Descripción:** Identifica sentencias `EXEC SQL` que ejecuten SQL dinámico mediante las cláusulas `PREPARE ... FROM` o `EXECUTE IMMEDIATE`, excluyendo coincidencias dentro de comentarios SQL (`--`) y literales de texto entre comillas.
 * **Ejemplo Incorrecto:**
   ```sqlrpgle
   dcl-s wSql varchar(1000);
@@ -773,7 +785,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 * **Severidad:** Advertencia (Warning)
 * **Aplica a:** Archivos `.sqlrpgle` únicamente (excluye `.rpgle`, `.clle`, copybooks).
 * **Justificación:** El precompilador de SQL de IBM i (`CRTSQLRPGI`) no hereda el formato de fecha definido en `CTL-OPT DATFMT(*ISO)` de RPG. Si en las sentencias SQL se utilizan funciones de fecha/hora (`DATE()`, `CURRENT DATE`, `TIMESTAMP()`, etc.), literales `'YYYY-MM-DD'` o variables host tipo `Date`, el precompilador asumirá el formato por defecto del trabajo (`*JOB`, como `*MDY` o `*DMY`). Esto ocasiona fallas críticas en tiempo de ejecución (`SQLCODE -181: The string representation of a datetime value is not valid` / `SQLSTATE 22007`).
-* **Descripción:** Comprueba que en los programas `.sqlrpgle` que hagan uso de operaciones, funciones, registros especiales (`CURRENT DATE`, `CURRENT TIMESTAMP`), literales o variables tipo `Date`/`Timestamp` dentro de sentencias `EXEC SQL`, exista la directiva `EXEC SQL SET OPTION DATFMT = *ISO;` al inicio del programa.
+* **Descripción:** Comprueba que en los programas `.sqlrpgle` que hagan uso de operaciones, funciones, registros especiales (`CURRENT DATE`, `CURRENT TIMESTAMP`), literales o variables tipo `Date`/`Timestamp` dentro de sentencias `EXEC SQL` (excluyendo comentarios SQL `--` y cadenas de texto no aplicables), exista la directiva `EXEC SQL SET OPTION DATFMT = *ISO;` (o `DATFMT = '*ISO'`) al inicio del programa.
 * **Ejemplo Incorrecto (Usa CURRENT_DATE pero no tiene SET OPTION):**
   ```sqlrpgle
   **FREE
@@ -799,44 +811,13 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 
 ---
 
-### TAG-001 - Etiqueta de Proyecto Obligatoria en Líneas Modificadas
-* **Nombre de configuración:** `intelliQA.rules.requireChangeTag`
-* **Severidad:** Advertencia (Warning)
-* **Aplica a:** Todos los archivos de fuente RPGLE/SQLRPGLE.
-* **Justificación:** Garantiza el rastreo completo de modificaciones por proyecto/tarea en repositorios compartidos, asegurando que cada línea alterada o agregada durante una sesión de trabajo incluya una etiqueta de control de cambios (`CLxx`) correspondiente.
-* **Descripción:** Emite una advertencia cuando una línea de código es editada durante la sesión activa sin documentar su etiqueta de cambio:
-  * **Modo con Filtro Activo:** Si el desarrollador seleccionó un proyecto/tarea específico (`Qxxxx` / `CLxx`), la regla exige **específicamente la etiqueta del proyecto activo** (ej. `CL03`) y ofrece la Acción Rápida (QuickFix) para insertarla automáticamente.
-  * **Modo Automático (Sin Filtro):** Si no hay filtro seleccionado, la regla vigila que toda línea editada contenga **alguna etiqueta de cambio (`CLxx`)**. Si la línea no tiene ningún tag, emite la advertencia para que el desarrollador documente a qué cambio pertenece (sin auto-completar automáticamente con QuickFix).
-* **Ejemplo Incorrecto:**
-  ```rpgle
-  // CL03  Adrian Morales      27-FEB-2026    Q003         //
-  **FREE
-  ctl-opt dftactgrp(*no);
-
-  CL03       x = 1;
-             y = 2;   // <-- Advertencia TAG-001: Modificada en sesión sin documentar etiqueta de cambio (CLxx)
-  ```
-* **Ejemplo Correcto:**
-  ```rpgle
-  // CL03  Adrian Morales      27-FEB-2026    Q003         //
-  **FREE
-  ctl-opt dftactgrp(*no);
-
-  CL03       x = 1;
-  CL03       y = 2;   // Correcto: Marcada con la etiqueta de cambio
-  ```
-
-
-
----
-
 ### C-001 - Funciones Inseguras en Programas C
 * **Nombre de configuración:** `intelliQA.rules.cUnsafeFunctions`
 * **Severidad:** Advertencia (Warning)
-* **Aplica a:** Archivos C/C++ (`.c`, `.cpp`, `.h`, `.hpp`, `.sqlc`, `.sqlcpp`).
-* **Alcance de análisis en C/C++:** Para programas y archivos de cabecera en lenguaje C/C++, IntelliQA ejecuta de forma exclusiva las reglas pertinentes (`C-001`, `CPY-002` y `TAG-001`), evitando la activación de reglas que son exclusivas del lenguaje RPG o SQLRPGLE.
+* **Aplica a:** Archivos C (`.c`, `.h`, `.sqlc`).
+* **Alcance de análisis en C:** Para programas y archivos de cabecera en lenguaje C, IntelliQA ejecuta de forma exclusiva las reglas pertinentes (`C-001` y `CPY-002`), evitando la activación de reglas que son exclusivas del lenguaje RPG o SQLRPGLE.
 * **Justificación:** Funciones clásicas de la biblioteca estándar de C que no acotan la longitud del búfer o que reciben cadenas de formato dinámicas representan riesgos críticos de seguridad (*buffer overflow*, corrupción de memoria y vulnerabilidades de *format string*).
-* **Descripción:** Detecta llamadas a las 17 funciones inseguras detalladas en la tabla siguiente. La regla ignora comentarios de una sola línea (`//`), comentarios de bloque (`/* ... */`), cadenas de texto y literales de caracteres (`"..."`, `'...'`), así como llamadas a métodos o miembros de estructuras y clases mediante operadores `.` o `->` (ejemplo: `logger.printf(...)` o `handler->strcpy(...)`).
+* **Descripción:** Detecta llamadas a las 17 funciones inseguras detalladas en la tabla siguiente. La regla ignora comentarios de una sola línea (`//`), comentarios de bloque (`/* ... */`), cadenas de texto y literales de caracteres (`"..."`, `'...'`), así como accesos a miembros de estructuras mediante operadores `.` o `->` (ejemplo: `logger.printf(...)` o `handler->strcpy(...)`).
 
 | Categoría | Función | Recomendación Segura |
 |:---|:---|:---|
@@ -888,7 +869,7 @@ Este manual describe en detalle las **29 reglas** implementadas en la extensión
 ### 1. Análisis de Archivos Físicos de Fuente Remotos (IBM i)
 Desde el explorador de objetos de la extensión **Code for IBM i**, es posible dar clic derecho sobre cualquier archivo físico de fuentes (ejemplo: `QRPGLESRC` o `QTEST`) y seleccionar **`RPG: Analizar miembros del archivo fuente`**.
 * Presenta un menú inicial para elegir si se desea analizar el archivo completo o **filtrar por un proyecto/tarea específico (`Qxxxx` / `CLxx`)**.
-* Examina todos los miembros remotos soportados (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`, `.c`, `.cpp`, `.h`, `.hpp`, `.sqlc`, `.sqlcpp`) en lotes paralelos.
+* Examina todos los miembros remotos soportados (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`, `.c`, `.h`, `.sqlc`) en lotes paralelos.
 * Consolida todos los hallazgos en el panel de Problemas de VS Code y emite un resumen interactivo al finalizar.
 
 ### 2. Exportación a CSV (`.csv`)
@@ -936,7 +917,7 @@ Ejecutando **`RPG: Analizar por Proyecto / Tarea (Qxxxx / CLxx)`** o haciendo cl
   - Al filtrar por `CL00` o por el proyecto de creación inicial:
     - **Se incluyen:** Todas las líneas base sin etiqueta y las marcadas con `CL00`.
     - **Se excluyen:** Todas las líneas marcadas con etiquetas de cambios posteriores (`CL01`, `CL02`, `CL03`, etc.).
-* **Reglas globales de archivo (`fileScope: true`):** Las reglas de alcance general (`CTL-001`, `FMT-001`, `CPY-002`, `SQL-005` y `TAG-001`) se conservan siempre visibles y se reportan independientemente del filtro activo, para asegurar que el archivo cumpla con los estándares obligatorios de compilación, copyright, directivas de formato y trazabilidad.
+* **Reglas globales de archivo (`fileScope: true`):** Las reglas de alcance general (`CTL-001`, `FMT-001`, `CPY-002` y `SQL-005`) se conservan siempre visibles y se reportan independientemente del filtro activo, para asegurar que el archivo cumpla con los estándares obligatorios de compilación, copyright y directivas de formato.
 * **Aislamiento de análisis y cambio de contexto:** Al analizar un archivo con filtro de proyecto o al abrir un fuente de otro proyecto y solicitar su análisis, IntelliQA limpia de inmediato los diagnósticos anteriores (`startFreshFileAnalysis()`), asegurando que no se arrastren problemas del archivo o proyecto anterior y enfocándose al 100% en el fuente actual.
 * **Trazabilidad 1-a-1 en Historial de Sesión:** El reporte interactivo y la exportación a CSV realizan el seguimiento de incidencias mediante emparejamiento exacto por archivo, línea y columna. Esto previene que variaciones en mensajes dinámicos marquen falsos estados de "Corregido" y evita colapsar múltiples infracciones de una misma regla en una sola línea.
 * **Diagnósticos Directos (Modo Plano):** Todos los problemas se reportan directamente línea por línea en el panel de Problemas de VS Code, facilitando la navegación inmediata y las acciones de corrección rápida (QuickFix).
@@ -977,7 +958,7 @@ Es posible definir exclusiones persistentes y controladas por archivo a través 
 
 ## Panel de Configuración y Severidades
 
-Es posible habilitar, deshabilitar o ajustar los niveles de severidad de cada una de las 29 reglas a través del archivo de configuración `settings.json` de VS Code o mediante el comando interactivo **`RPG: Configurar reglas de IntelliQA`**.
+Es posible habilitar, deshabilitar o ajustar los niveles de severidad de cada una de las 28 reglas a través del archivo de configuración `settings.json` de VS Code o mediante el comando interactivo **`RPG: Configurar reglas de IntelliQA`**.
 
 ### Ejemplo de Configuración Personalizada (`settings.json`):
 ```json

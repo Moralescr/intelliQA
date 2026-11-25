@@ -1,9 +1,12 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
-import { getSeverity, isCopybook } from '../helpers';
-import { parseDataStructures, DsInfo, IDENT_CHARS, escapeRegExp, codeUpper } from '../dsParser';
+import { getSeverity, isCopybook, stripInlineComment, maskStrings } from '../helpers';
+import { parseDataStructures, DsInfo, IDENT_CHARS, escapeRegExp } from '../dsParser';
 
 const RE_IDENT_TOKENS = new RegExp(`[${IDENT_CHARS}]+`, 'g');
+const PAREN_L1 = `\\([^()]*\\)`;
+const PAREN_L2 = `\\((?:[^()]|${PAREN_L1})*\\)`;
+const PAREN_GROUP = `\\((?:[^()]|${PAREN_L2})*\\)`;
 
 /**
  * Rule DEF-002: Reports subfields of a data structure that are never used.
@@ -43,7 +46,7 @@ export const unusedSubfieldsRule: Rule = {
     const codeLines = lines
       .filter(l => !l.isComment)
       .map(l => {
-        const upper = codeUpper(l);
+        const upper = maskStrings(stripInlineComment(l.text)).toUpperCase();
         const matches = upper.match(RE_IDENT_TOKENS);
         return {
           index: l.index,
@@ -69,14 +72,14 @@ function checkDataStructure(
   const used = new Set<string>();
   let usedWhole = false;
 
-  // Qualified access: DS.SUB or DS(i).SUB
+  // Qualified access: DS.SUB or DS(i).SUB or DS(%int(i)).SUB
   const qualifiedRe = new RegExp(
-    `(?:^|[^${IDENT_CHARS}])${escName}\\s*(?:\\([^)]*\\))?\\s*\\.\\s*([${IDENT_CHARS}]+)`,
+    `(?:^|[^${IDENT_CHARS}])${escName}\\s*(?:${PAREN_GROUP})?\\s*\\.\\s*([${IDENT_CHARS}]+)`,
     'g'
   );
-  // Whole usage: DS name not followed by "." (optionally after an index)
+  // Whole usage: DS name not followed by "." (optionally after an index with nested parens)
   const wholeRe = new RegExp(
-    `(?:^|[^${IDENT_CHARS}])${escName}(?:\\s*\\([^)]*\\))?(?!\\s*[.(${IDENT_CHARS}])`
+    `(?:^|[^${IDENT_CHARS}])${escName}(?:\\s*${PAREN_GROUP})?(?!\\s*[.(${IDENT_CHARS}])`
   );
 
   for (const { index, upper, tokens } of codeLines) {

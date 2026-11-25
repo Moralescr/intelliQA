@@ -1,7 +1,7 @@
 {
   "name": "intelliqa",
   "displayName": "IntelliQA RPG Linter",
-  "description": "Revisión de estándares de código RPG full free para IBM i",
+  "description": "Revisión de estándares de código RPG Full Free, CLLE y C para IBM i",
   "version": "1.0.0",
   "publisher": "moralescrDev",
   "license": "MIT",
@@ -19,8 +19,7 @@
     "onLanguage:clle",
     "onLanguage:dds",
     "onLanguage:cl",
-    "onLanguage:c",
-    "onLanguage:cpp"
+    "onLanguage:c"
   ],
   "categories": [
     "Linters",
@@ -95,34 +94,34 @@
       "editor/title": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|h|H|sqlc|SQLC)$/",
           "group": "navigation@1"
         },
         {
           "command": "intelliQA.runAnalysisByProject",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|h|H|sqlc|SQLC)$/",
           "group": "navigation@2"
         },
         {
           "command": "intelliQA.showReport",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|h|H|sqlc|SQLC)$/",
           "group": "navigation@3"
         },
         {
           "command": "intelliQA.showSettings",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|h|H|sqlc|SQLC)$/",
           "group": "navigation@4"
         }
       ],
       "editor/context": [
         {
           "command": "intelliQA.runAnalysis",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|h|H|sqlc|SQLC)$/",
           "group": "intelliQA@1"
         },
         {
           "command": "intelliQA.runAnalysisByProject",
-          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|cpp|CPP|h|H|hpp|HPP|sqlc|SQLC|sqlcpp|SQLCPP)$/",
+          "when": "resourceExtname =~ /\\.(rpgle|RPGLE|sqlrpgle|SQLRPGLE|clle|CLLE|pf|PF|lf|LF|prtf|PRTF|dspf|DSPF|c|C|h|H|sqlc|SQLC)$/",
           "group": "intelliQA@2"
         }
       ],
@@ -173,7 +172,7 @@
             "hint"
           ],
           "default": "warning",
-          "description": "Severidad para opcodes obsoletos (MOVE, MOVEL, etc.)"
+          "description": "Severidad para opcodes y terminología obsoleta (SETON, GOTO, OCCURS, OVERLAY, DUMP, APIs antiguas, etc.)"
         },
         "intelliQA.severity.copyLibrary": {
           "type": "string",
@@ -184,7 +183,7 @@
             "hint"
           ],
           "default": "error",
-          "description": "Severidad para uso de librerías distintas a *LIBL en /copy o /include"
+          "description": "Severidad para uso de librerías distintas a *LIBL, LIBFTP o CGIDEV2 en /copy o /include"
         },
         "intelliQA.severity.sqlInjection": {
           "type": "string",
@@ -217,7 +216,7 @@
             "hint"
           ],
           "default": "error",
-          "description": "Severidad para parámetros de compilación CTL-OPT faltantes en programas AZ"
+          "description": "Severidad para parámetros de compilación CTL-OPT faltantes o inválidos"
         },
         "intelliQA.severity.copyrightComment": {
           "type": "string",
@@ -439,17 +438,6 @@
           "default": "warning",
           "description": "Severidad para programas SQLRPGLE que usan fechas en SQL pero no definen EXEC SQL SET OPTION DATFMT = *ISO;"
         },
-        "intelliQA.severity.requireChangeTag": {
-          "type": "string",
-          "enum": [
-            "error",
-            "warning",
-            "information",
-            "hint"
-          ],
-          "default": "warning",
-          "description": "Severidad para líneas modificadas en la sesión activa sin la etiqueta del proyecto activo (Regla TAG-001)"
-        },
         "intelliQA.severity.cUnsafeFunctions": {
           "type": "string",
           "enum": [
@@ -494,7 +482,7 @@
         "intelliQA.rules.ctlOptAz": {
           "type": "boolean",
           "default": true,
-          "description": "Verificar parámetros de compilación CTL-OPT en programas que inicien con AZ"
+          "description": "Verificar parámetros de compilación CTL-OPT obligatorios en programas RPG/SQLRPGLE"
         },
         "intelliQA.rules.copyrightComment": {
           "type": "boolean",
@@ -616,11 +604,6 @@
           "type": "boolean",
           "default": true,
           "description": "Verificar que los programas SQLRPGLE que usen fechas en consultas SQL definan EXEC SQL SET OPTION DATFMT = *ISO;"
-        },
-        "intelliQA.rules.requireChangeTag": {
-          "type": "boolean",
-          "default": true,
-          "description": "Exigir que las líneas modificadas en la sesión activa durante un filtro de proyecto lleven la etiqueta del proyecto activo (Regla TAG-001)"
         },
         "intelliQA.rules.cUnsafeFunctions": {
           "type": "boolean",

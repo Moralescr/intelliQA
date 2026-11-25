@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
-import { getSeverity, parseStatements } from '../helpers';
+import { getSeverity, parseStatements, maskStrings } from '../helpers';
 
 /*
  * Rule FIL-001: Validates that files declared with USAGE(*INPUT/*UPDATE/*OUTPUT/*DELETE)
@@ -8,16 +8,24 @@ import { getSeverity, parseStatements } from '../helpers';
 */
 
 // Pre-compiled static regexes
-const RE_DCL_F = /\bDCL-F\s+([\w$#@]+)/i;
+const RE_DCL_F = /^\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?DCL-F\s+([\w$#@]+)/i;
 const RE_SKIP_FILE = /\b(?:PRINTER|WORKSTN|TEMPLATE)\b/i;
 const RE_USAGE = /USAGE\s*\(\s*([^)]+)\s*\)/i;
 const RE_QUALIFIED = /\bQUALIFIED\b/i;
 const RE_RENAME = /RENAME\s*\(\s*([\w$#@]+)\s*:\s*([\w$#@]+)\s*\)/gi;
-const RE_DCL_SKIP = /^\s*DCL-/i;
+const RE_EXTDESC = /\bEXTDESC\s*\(\s*'([^']+)'\s*\)/i;
+const RE_DCL_SKIP = /^\s*(?:(?:CL\d{2,4}|\d{1,6})\s+)?DCL-/i;
 const RE_EXEC_SQL = /\bEXEC\s+SQL\b/i;
+const RE_ANY_FILE_OP = /(?:\b(?:READ|READE|READP|READPE|CHAIN|SETLL|SETGT|WRITE|UPDATE|DELETE|EXFMT)\b|%(?:EQUAL|FOUND|EOF|OPEN)\b)/i;
 
 // Opcode extenders in RPG IV Free-Form: e.g. (N) No Lock, (E) Error, (EN), (NE), (A), (D), etc.
 const EXTENDER = `(?:\\s*\\([a-zA-Z]{1,3}\\))?`;
+
+// Balanced parenthesis groups up to 3 levels deep for nested BIF/array keys (e.g. chain (%trim(k):%dec(n:5:0)) file;)
+const PAREN_L1 = `\\([^()]*\\)`;
+const PAREN_L2 = `\\((?:[^()]|${PAREN_L1})*\\)`;
+const PAREN_GROUP = `\\((?:[^()]|${PAREN_L2})*\\)`;
+const STMT_START = `(?:^|;)\\s*(?:(?:CL\\d{2,4}|\\d{1,6})\\s+)?`;
 
 // Positional opcodes: the file/format is an operand (e.g. "READ myFile;")
 const POSITIONAL_OPS = new Set(['READ', 'READE', 'READP', 'READPE', 'CHAIN', 'SETLL', 'SETGT', 'WRITE', 'UPDATE', 'DELETE', 'EXFMT']);
@@ -44,22 +52,23 @@ function escapeRpgName(name: string): string {
  * Supports:
  *   - Direct: READ myFile;, UPDATE RADHCP;
  *   - Opcode extenders: READ(N) myFile;, CHAIN(E) idCliente myFile;, UPDATE(E) RADHCP;
- *   - Parenthesized key: CHAIN (key1:key2) myFile;
+ *   - Parenthesized & nested keys: CHAIN (%trim(k1):%dec(k2:5:0)) myFile;
  *   - Quoted literal key with spaces: CHAIN 'SAN JOSE' myFile;
- *   - BIF key: CHAIN %kds(ds) myFile;
+ *   - BIF & array keys: CHAIN %kds(ds) myFile;, CHAIN arr(i) myFile;, CHAIN %subst(%trim(k):1:5) myFile;
  *   - Single identifier/literal key: CHAIN idCliente myFile;, SETLL *loval myFile;
  */
 function buildPositionalRegex(op: string, format: string): RegExp {
   const escaped = escapeRpgName(format);
   const identEnd = '(?:[^A-Za-z0-9_@#$]|$)';
   if (KEYED_OPS.has(op)) {
+    const keyArg = `(?:${PAREN_GROUP}|'[^']*'|(?!${escaped}${identEnd})[^\\s;()']+(?:${PAREN_GROUP}[^\\s;()']*)*)`;
     return new RegExp(
-      `\\b${op}\\b${EXTENDER}(?:\\s+(?:\\([^)]*\\)|'[^']*'|%[a-zA-Z]+\\([^)]*\\)|(?!${escaped}${identEnd})[^\\s;()]+))?\\s+${escaped}${identEnd}`,
+      `${STMT_START}${op}\\b${EXTENDER}(?:\\s+${keyArg})?\\s+${escaped}${identEnd}`,
       'i'
     );
   }
   return new RegExp(
-    `\\b${op}\\b${EXTENDER}\\s+${escaped}${identEnd}`,
+    `${STMT_START}${op}\\b${EXTENDER}\\s+${escaped}${identEnd}`,
     'i'
   );
 }
@@ -138,11 +147,15 @@ for (const op of BIF_OPS) {
   }
 }
 
+const MAX_REGEX_CACHE_SIZE = 2000;
 const PRECISE_REGEX_CACHE = new Map<string, RegExp>();
 function getPreciseRegex(op: string, format: string): RegExp {
   const key = `${op}::${format}`;
   let regex = PRECISE_REGEX_CACHE.get(key);
   if (!regex) {
+    if (PRECISE_REGEX_CACHE.size >= MAX_REGEX_CACHE_SIZE) {
+      PRECISE_REGEX_CACHE.clear();
+    }
     regex = BIF_OPS.has(op) ? buildBifRegex(op, format) : buildPositionalRegex(op, format);
     PRECISE_REGEX_CACHE.set(key, regex);
   }
@@ -173,20 +186,21 @@ export const fileUsageRule: Rule = {
 
     // Identify DCL-F declarations
     for (const stmt of statements) {
-      const dclfMatch = stmt.text.match(RE_DCL_F);
+      const maskedStmt = maskStrings(stmt.text);
+      const dclfMatch = maskedStmt.match(RE_DCL_F);
       if (dclfMatch) {
         // Skip PRTF (Printer), DSPF (Workstation), and TEMPLATE (type definitions)
-        if (RE_SKIP_FILE.test(stmt.text)) {
+        if (RE_SKIP_FILE.test(maskedStmt)) {
           continue;
         }
 
         const fileName = dclfMatch[1].toUpperCase();
         const declaredUsages = new Set<string>();
         const recordFormats = new Set<string>();
-        const isQualified = RE_QUALIFIED.test(stmt.text);
+        const isQualified = RE_QUALIFIED.test(maskedStmt);
 
         // Extract USAGE (e.g.: USAGE(*INPUT:*UPDATE))
-        const usageMatch = stmt.text.match(RE_USAGE);
+        const usageMatch = maskedStmt.match(RE_USAGE);
         if (usageMatch) {
           const parts = usageMatch[1].split(':');
           parts.forEach(p => {
@@ -198,7 +212,7 @@ export const fileUsageRule: Rule = {
         }
 
         // Extract RENAME (if any) to track record formats
-        const renameMatches = stmt.text.matchAll(RE_RENAME);
+        const renameMatches = maskedStmt.matchAll(RE_RENAME);
         let hasRename = false;
         for (const rMatch of renameMatches) {
           hasRename = true;
@@ -207,16 +221,10 @@ export const fileUsageRule: Rule = {
           formatToFile.set(newName, fileName);
         }
 
-        if (hasRename) {
-          recordFormats.add(fileName);
-          formatToFile.set(fileName, fileName);
-        }
+        recordFormats.add(fileName);
+        formatToFile.set(fileName, fileName);
 
         if (!hasRename) {
-          // If no rename, we assume the file name can be used in opcodes
-          recordFormats.add(fileName);
-          formatToFile.set(fileName, fileName);
-
           const conventionalFormat = `R${fileName}`;
           recordFormats.add(conventionalFormat);
           formatToFile.set(conventionalFormat, fileName);
@@ -232,14 +240,29 @@ export const fileUsageRule: Rule = {
             formatToFile.set(baseFile, fileName);
           }
 
-          // For QUALIFIED files, also register dot-notation formats (e.g. CLIENTES.RCLIENTES)
-          if (isQualified) {
-            const qualifiedFormat = `${fileName}.${conventionalFormat}`;
-            recordFormats.add(qualifiedFormat);
-            formatToFile.set(qualifiedFormat, fileName);
-            const qualifiedSelf = `${fileName}.${fileName}`;
-            recordFormats.add(qualifiedSelf);
-            formatToFile.set(qualifiedSelf, fileName);
+          // Support EXTDESC('LIB/BASE') or EXTDESC('BASE')
+          const extDescMatch = stmt.text.match(RE_EXTDESC);
+          if (extDescMatch && extDescMatch[1]) {
+            const rawExt = extDescMatch[1].trim().toUpperCase();
+            const extObj = rawExt.includes('/') ? rawExt.split('/').pop()! : rawExt;
+            if (extObj) {
+              recordFormats.add(extObj);
+              formatToFile.set(extObj, fileName);
+              const extFormat = `R${extObj}`;
+              recordFormats.add(extFormat);
+              formatToFile.set(extFormat, fileName);
+            }
+          }
+        }
+
+        // For QUALIFIED files, register dot-notation formats for all known record formats (e.g. CLIENTES.RCLIENTES)
+        if (isQualified) {
+          for (const fmt of [...recordFormats]) {
+            if (!fmt.includes('.')) {
+              const qualifiedFormat = `${fileName}.${fmt}`;
+              recordFormats.add(qualifiedFormat);
+              formatToFile.set(qualifiedFormat, fileName);
+            }
           }
         }
 
@@ -260,13 +283,18 @@ export const fileUsageRule: Rule = {
     let lastOperatedFile: string | undefined;
 
     for (const stmt of statements) {
-      const text = stmt.text;
+      const text = maskStrings(stmt.text);
 
       // Skip declaration statements
       if (RE_DCL_SKIP.test(text)) continue;
 
       // Skip embedded SQL statements (FP-2 fix)
       if (RE_EXEC_SQL.test(text)) continue;
+
+      // Fast skip if the statement contains no file opcodes or file BIFs
+      if (!RE_ANY_FILE_OP.test(text)) continue;
+
+      const upperText = text.toUpperCase();
 
       for (const op of ALL_OPS) {
         if (!OP_DETECT_MAP.get(op)!.test(text)) continue;
@@ -277,6 +305,7 @@ export const fileUsageRule: Rule = {
           // BIF: check for explicit argument %FOUND(file) first
           let matched = false;
           for (const [format, fileName] of formatToFile) {
+            if (!upperText.includes(format)) continue;
             if (getPreciseRegex(op, format).test(text)) {
               const info = files.get(fileName);
               if (info) {
@@ -313,6 +342,7 @@ export const fileUsageRule: Rule = {
         } else {
           // Positional opcode: check for direct operand association
           for (const [format, fileName] of formatToFile) {
+            if (!upperText.includes(format)) continue;
             if (getPreciseRegex(op, format).test(text)) {
               const info = files.get(fileName);
               if (info) {

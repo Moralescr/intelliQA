@@ -10,19 +10,18 @@ interface NestingBlock {
 }
 
 // Pre-compiled regexes for maximum execution speed
+const STMT_PREFIX = '^\\s*(?:(?:CL\\d{2,4}|\\d{1,6})\\s+)?';
 const RE_EXEC_SQL = /\bEXEC\s+SQL\b/i;
-const RE_IF_WORD = /\bIF\b/i;
-const RE_ELSEIF_WORD = /\bELSE\s*IF\b/i;
-const RE_IF_STMT = /\bIF\s+.+;/i;
-const RE_DOW_STMT = /\bDOW\s+/i;
-const RE_DOU_STMT = /\bDOU\s+/i;
-const RE_FOR_STMT = /\bFOR\s+/i;
+const RE_IF_STMT = new RegExp(`${STMT_PREFIX}IF(?:\\s+|\\s*\\().+;`, 'i');
+const RE_DOW_STMT = new RegExp(`${STMT_PREFIX}DOW(?:\\s+|\\s*\\()`, 'i');
+const RE_DOU_STMT = new RegExp(`${STMT_PREFIX}DOU(?:\\s+|\\s*\\()`, 'i');
+const RE_FOR_STMT = new RegExp(`${STMT_PREFIX}FOR(?:-EACH)?(?:\\s+|\\s*\\()`, 'i');
 
-const RE_ENDIF_STMT = /\b(ENDIF|END-IF)\s*;/i;
-const RE_ENDDO_STMT = /\b(ENDDO|END-DO)\s*;/i;
-const RE_ENDFOR_STMT = /\b(ENDFOR|END-FOR)\s*;/i;
+const RE_ENDIF_STMT = new RegExp(`${STMT_PREFIX}(?:ENDIF|END-IF)\\s*;`, 'i');
+const RE_ENDDO_STMT = new RegExp(`${STMT_PREFIX}(?:ENDDO|END-DO)\\s*;`, 'i');
+const RE_ENDFOR_STMT = new RegExp(`${STMT_PREFIX}(?:ENDFOR|END-FOR)\\s*;`, 'i');
 const RE_BLOCK_WORD = /\b(IF|DOW|DOU|FOR)\b/i;
-const RE_SCOPE_BOUNDARY = /\b(BEGSR|ENDSR|DCL-PROC|END-PROC|END-DCL)\b/i;
+const RE_SCOPE_BOUNDARY = new RegExp(`${STMT_PREFIX}(?:BEGSR|ENDSR|DCL-PROC|END-PROC|END-DCL)\\b`, 'i');
 
 const LOOP_TYPES: Set<BlockType> = new Set(['DOW', 'DOU', 'FOR']);
 
@@ -61,10 +60,7 @@ export const nestingDepthRule: Rule = {
       // Detect opening structures 
 
       // IF
-      if (RE_IF_WORD.test(text)
-        && !RE_ELSEIF_WORD.test(text)
-        && RE_IF_STMT.test(text)) {
-
+      if (RE_IF_STMT.test(text)) {
         stack.push({ type: 'IF', line: stmt.startLine });
         checkAndReport(stack, maxNestingDepth, maxLoopNesting, stmt, severity, results, reportedLines);
         continue;

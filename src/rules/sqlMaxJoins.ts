@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from '../types';
-import { getSeverity, parseStatements, isCopybook } from '../helpers';
+import { getSeverity, parseStatements, isCopybook, stripInlineComment, maskStrings } from '../helpers';
 
 // Pre-compiled regexes for maximum performance and zero re-allocation overhead
 const RE_EXEC_SQL = /\bEXEC\s+SQL\b/i;
@@ -18,6 +18,34 @@ const RE_JOIN = /\b(?:(?:LEFT|RIGHT|FULL)\s+(?:OUTER\s+)?|INNER\s+|CROSS\s+)?JOI
  */
 function isSqlRpgle(filename: string): boolean {
   return filename.toLowerCase().endsWith('.sqlrpgle');
+}
+
+function stripSqlLineComment(text: string): string {
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "'") {
+      if (inString && text[i + 1] === "'") {
+        i++;
+        continue;
+      }
+      inString = !inString;
+    } else if (!inString && ch === '-' && text[i + 1] === '-') {
+      return text.substring(0, i);
+    }
+  }
+  return text;
+}
+
+function buildCleanSqlText(lines: LineMetadata[], stmt: Statement): string {
+  const parts: string[] = [];
+  for (let l = stmt.startLine; l <= stmt.endLine && l < lines.length; l++) {
+    const lineObj = lines[l];
+    if (!lineObj || lineObj.isComment) continue;
+    const noComment = stripSqlLineComment(stripInlineComment(lineObj.text));
+    parts.push(maskStrings(noComment));
+  }
+  return parts.join(' ');
 }
 
 export const sqlMaxJoinsRule: Rule = {
@@ -51,8 +79,18 @@ export const sqlMaxJoinsRule: Rule = {
         continue;
       }
 
-      // Count every JOIN clause in the full (possibly multi-line) statement
-      const joinMatches = stmt.text.match(RE_JOIN);
+      // Fast-path count: skip clean-text reconstruction unless raw JOIN count exceeds maxJoins
+      const rawJoinMatches = stmt.text.match(RE_JOIN);
+      if (!rawJoinMatches || rawJoinMatches.length <= maxJoins) {
+        continue;
+      }
+
+      // Re-count excluding SQL '--' comments and string literals
+      const cleanSql = buildCleanSqlText(lines, stmt);
+      if (!RE_EXEC_SQL.test(cleanSql)) {
+        continue;
+      }
+      const joinMatches = cleanSql.match(RE_JOIN);
       const joinCount = joinMatches ? joinMatches.length : 0;
 
       if (joinCount > maxJoins) {

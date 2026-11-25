@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import { FilterScope } from './projectFilter';
 
 // Shared types between all linter rules
 
@@ -28,9 +27,7 @@ export interface Rule {
     lines: LineMetadata[],
     config: vscode.WorkspaceConfiguration,
     filename?: string,
-    statements?: Statement[],
-    activeFilter?: FilterScope,
-    sessionModifiedLines?: Set<number>
+    statements?: Statement[]
   ) => LintResult[];
 }
 

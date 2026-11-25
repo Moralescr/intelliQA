@@ -30,7 +30,6 @@ const RULES = [
   { id: 'sqlMaxJoins', label: 'Límite de JOINs en sentencias SQL' },
   { id: 'avoidDynamicSql', label: 'Evitar SQL dinámico (PREPARE / EXECUTE IMMEDIATE)' },
   { id: 'sqlSetOptionDatfmt', label: 'Definir SET OPTION DATFMT = *ISO en SQLRPGLE con fechas' },
-  { id: 'requireChangeTag', label: 'Etiqueta de cambio (CLxx / Proyecto) en líneas modificadas' },
   { id: 'cUnsafeFunctions', label: 'Funciones inseguras en programas C (gets, strcpy, sprintf, scanf, printf...)' }
 ];
 

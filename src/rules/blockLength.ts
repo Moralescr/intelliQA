@@ -7,26 +7,28 @@ type SectionType = 'IF' | 'ELSEIF' | 'ELSE' | 'DOW' | 'DOU' | 'FOR' | 'SELECT' |
 interface BlockSection {
   type: SectionType;
   startLine: number;
+  headerEndLine: number;
   startLineText: string;
 }
 
 // Pre-compiled regexes for maximum execution performance
+const STMT_PREFIX = '^\\s*(?:(?:CL\\d{2,4}|\\d{1,6})\\s+)?';
 const RE_EXEC_SQL = /\bEXEC\s+SQL\b/i;
-const RE_IF_WORD = /\bIF\b/i;
-const RE_ELSEIF_WORD = /\b(ELSEIF|ELSE\s*IF)\b/i;
-const RE_IF_STMT = /\bIF\s+.+;/i;
-const RE_ELSE_STMT = /\bELSE\s*;/i;
-const RE_DOW_STMT = /\bDOW\s+/i;
-const RE_DOU_STMT = /\bDOU\s+/i;
-const RE_FOR_STMT = /\bFOR\s+/i;
-const RE_SELECT_STMT = /\bSELECT\s*;/i;
-const RE_WHEN_STMT = /\bWHEN\s+/i;
-const RE_OTHER_STMT = /\bOTHER\s*;/i;
+const RE_SCOPE_BOUNDARY = new RegExp(`${STMT_PREFIX}(?:BEGSR|ENDSR|DCL-PROC|END-PROC|END-DCL)\\b`, 'i');
+const RE_IF_STMT = new RegExp(`${STMT_PREFIX}IF(?:\\s+|\\s*\\().+;`, 'i');
+const RE_ELSEIF_STMT = new RegExp(`${STMT_PREFIX}(?:ELSEIF|ELSE\\s*IF)(?:\\s+|\\s*\\()`, 'i');
+const RE_ELSE_STMT = new RegExp(`${STMT_PREFIX}ELSE\\s*;`, 'i');
+const RE_DOW_STMT = new RegExp(`${STMT_PREFIX}DOW(?:\\s+|\\s*\\()`, 'i');
+const RE_DOU_STMT = new RegExp(`${STMT_PREFIX}DOU(?:\\s+|\\s*\\()`, 'i');
+const RE_FOR_STMT = new RegExp(`${STMT_PREFIX}FOR(?:-EACH)?(?:\\s+|\\s*\\()`, 'i');
+const RE_SELECT_STMT = new RegExp(`${STMT_PREFIX}SELECT(?:\\s+[^;]+)?\\s*;`, 'i');
+const RE_WHEN_STMT = new RegExp(`${STMT_PREFIX}WHEN(?:-(?:IS|IN))?(?:\\s+|\\s*\\()`, 'i');
+const RE_OTHER_STMT = new RegExp(`${STMT_PREFIX}OTHER\\s*;`, 'i');
 
-const RE_ENDIF_STMT = /\b(ENDIF|END-IF)\s*;/i;
-const RE_ENDDO_STMT = /\b(ENDDO|END-DO)\s*;/i;
-const RE_ENDFOR_STMT = /\b(ENDFOR|END-FOR)\s*;/i;
-const RE_ENDSL_STMT = /\b(ENDSL|END-SL)\s*;/i;
+const RE_ENDIF_STMT = new RegExp(`${STMT_PREFIX}(?:ENDIF|END-IF)\\s*;`, 'i');
+const RE_ENDDO_STMT = new RegExp(`${STMT_PREFIX}(?:ENDDO|END-DO)\\s*;`, 'i');
+const RE_ENDFOR_STMT = new RegExp(`${STMT_PREFIX}(?:ENDFOR|END-FOR)\\s*;`, 'i');
+const RE_ENDSL_STMT = new RegExp(`${STMT_PREFIX}(?:ENDSL|END-SL)\\s*;`, 'i');
 const RE_SECTION_WORD = /\b(IF|ELSEIF|ELSE|DOW|DOU|FOR|WHEN|OTHER)\b/i;
 
 export const blockLengthRule: Rule = {
@@ -61,24 +63,27 @@ export const blockLengthRule: Rule = {
         continue;
       }
 
+      // Isolate scopes across subroutines and procedures
+      if (RE_SCOPE_BOUNDARY.test(text)) {
+        stack.length = 0;
+        continue;
+      }
+
       // Opening & Branching structures 
 
       // IF
-      if (RE_IF_WORD.test(text)
-        && !RE_ELSEIF_WORD.test(text)
-        && RE_IF_STMT.test(text)) {
-
-        stack.push({ type: 'IF', startLine: stmt.startLine, startLineText: stmt.startLineText });
+      if (RE_IF_STMT.test(text)) {
+        stack.push({ type: 'IF', startLine: stmt.startLine, headerEndLine: stmt.endLine, startLineText: stmt.startLineText });
         continue;
       }
 
       // ELSEIF - closes previous IF/ELSEIF section, opens new section
-      if (RE_ELSEIF_WORD.test(text)) {
+      if (RE_ELSEIF_STMT.test(text)) {
         if (stack.length > 0) {
           const top = stack[stack.length - 1];
           if (top.type === 'IF' || top.type === 'ELSEIF') {
             checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
-            stack[stack.length - 1] = { type: 'ELSEIF', startLine: stmt.startLine, startLineText: stmt.startLineText };
+            stack[stack.length - 1] = { type: 'ELSEIF', startLine: stmt.startLine, headerEndLine: stmt.endLine, startLineText: stmt.startLineText };
           }
         }
         continue;
@@ -90,7 +95,7 @@ export const blockLengthRule: Rule = {
           const top = stack[stack.length - 1];
           if (top.type === 'IF' || top.type === 'ELSEIF') {
             checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
-            stack[stack.length - 1] = { type: 'ELSE', startLine: stmt.startLine, startLineText: stmt.startLineText };
+            stack[stack.length - 1] = { type: 'ELSE', startLine: stmt.startLine, headerEndLine: stmt.endLine, startLineText: stmt.startLineText };
           }
         }
         continue;
@@ -98,25 +103,25 @@ export const blockLengthRule: Rule = {
 
       // DOW
       if (RE_DOW_STMT.test(text)) {
-        stack.push({ type: 'DOW', startLine: stmt.startLine, startLineText: stmt.startLineText });
+        stack.push({ type: 'DOW', startLine: stmt.startLine, headerEndLine: stmt.endLine, startLineText: stmt.startLineText });
         continue;
       }
 
       // DOU
       if (RE_DOU_STMT.test(text)) {
-        stack.push({ type: 'DOU', startLine: stmt.startLine, startLineText: stmt.startLineText });
+        stack.push({ type: 'DOU', startLine: stmt.startLine, headerEndLine: stmt.endLine, startLineText: stmt.startLineText });
         continue;
       }
 
-      // FOR
+      // FOR / FOR-EACH
       if (RE_FOR_STMT.test(text)) {
-        stack.push({ type: 'FOR', startLine: stmt.startLine, startLineText: stmt.startLineText });
+        stack.push({ type: 'FOR', startLine: stmt.startLine, headerEndLine: stmt.endLine, startLineText: stmt.startLineText });
         continue;
       }
 
       // SELECT (container for WHEN/OTHER branches)
       if (RE_SELECT_STMT.test(text)) {
-        stack.push({ type: 'SELECT', startLine: stmt.startLine, startLineText: stmt.startLineText });
+        stack.push({ type: 'SELECT', startLine: stmt.startLine, headerEndLine: stmt.endLine, startLineText: stmt.startLineText });
         continue;
       }
 
@@ -126,7 +131,7 @@ export const blockLengthRule: Rule = {
           const top = stack.pop()!;
           checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
         }
-        stack.push({ type: 'WHEN', startLine: stmt.startLine, startLineText: stmt.startLineText });
+        stack.push({ type: 'WHEN', startLine: stmt.startLine, headerEndLine: stmt.endLine, startLineText: stmt.startLineText });
         continue;
       }
 
@@ -136,7 +141,7 @@ export const blockLengthRule: Rule = {
           const top = stack.pop()!;
           checkBlockLength(top, stmt.startLine, codeLinePrefix, lines.length, maxBlockLines, severity, results);
         }
-        stack.push({ type: 'OTHER', startLine: stmt.startLine, startLineText: stmt.startLineText });
+        stack.push({ type: 'OTHER', startLine: stmt.startLine, headerEndLine: stmt.endLine, startLineText: stmt.startLineText });
         continue;
       }
 
@@ -196,7 +201,7 @@ export const blockLengthRule: Rule = {
 };
 
 /**
- * Counts non-empty, non-comment lines between section.startLine and endLine (exclusive)
+ * Counts non-empty, non-comment body lines between section.headerEndLine and endLine (exclusive)
  * in O(1) using the precomputed prefix-sum array, and reports a diagnostic if the count exceeds maxBlockLines.
  */
 function checkBlockLength(
@@ -208,7 +213,7 @@ function checkBlockLength(
   severity: vscode.DiagnosticSeverity,
   results: LintResult[]
 ): void {
-  const start = section.startLine + 1;
+  const start = section.headerEndLine + 1;
   const end = endLine < totalLines ? endLine : totalLines;
   const codeLineCount = end > start ? codeLinePrefix[end] - codeLinePrefix[start] : 0;
 

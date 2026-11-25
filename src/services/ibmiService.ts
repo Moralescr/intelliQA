@@ -196,7 +196,7 @@ export async function runIBMiAnalysis(
     console.warn('IBM i node resolution debug info:', { library, sourceFile, node });
 
     vscode.window.showInformationMessage(
-      `No se encontraron miembros con extensiones soportadas (.rpgle, .sqlrpgle, .clle, .pf, .lf, .prtf, .dspf, .txt, .c, .cpp, .h, .hpp, .sqlc, .sqlcpp) para analizar.${detail}` +
+      `No se encontraron miembros con extensiones soportadas (.rpgle, .sqlrpgle, .clle, .pf, .lf, .prtf, .dspf, .txt, .c, .h, .sqlc) para analizar.${detail}` +
       (sample ? ` Muestras encontradas: ${sample}` : ' No se encontró ningún miembro.')
     );
     return;

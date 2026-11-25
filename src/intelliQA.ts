@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { LintResult, Rule, LineMetadata, Statement } from './types';
-import { isComment, parseStatements, isRpgFile, isCFile, computeModifiedLines } from './helpers';
+import { isComment, parseStatements, isRpgFile, isCFile } from './helpers';
 import { FilterScope, isLineMatchingFilter, isFilterScopeMatching } from './projectFilter';
 
 // Rules
@@ -31,14 +31,11 @@ import { arithmeticOverflowRule } from './rules/arithmeticOverflow';
 import { sqlMaxJoinsRule } from './rules/sqlMaxJoins';
 import { avoidDynamicSqlRule } from './rules/avoidDynamicSql';
 import { sqlSetOptionDatfmtRule } from './rules/sqlSetOptionDatfmt';
-import { requireChangeTagRule } from './rules/requireChangeTag';
 import { cUnsafeFunctionsRule } from './rules/cUnsafeFunctions';
 
 export { LintResult };
 
-const RE_CL_TAG = /\bCL\d{2,3}\b/i;
-const baselineClTagCache = new WeakMap<string[], boolean>();
-const C_COMPATIBLE_RULES = new Set(['C-001', 'CPY-002', 'TAG-001']);
+const C_COMPATIBLE_RULES = new Set(['C-001', 'CPY-002']);
 
 export const DEFAULT_RULES: Rule[] = [
   requireFreeRule,
@@ -68,14 +65,11 @@ export const DEFAULT_RULES: Rule[] = [
   sqlMaxJoinsRule,
   avoidDynamicSqlRule,
   sqlSetOptionDatfmtRule,
-  requireChangeTagRule,
   cUnsafeFunctionsRule
 ];
 
 export class IntelliQA {
   public isBatchAnalyzing: boolean = false;
-  public sessionModifiedLines = new Map<string, Set<number>>();
-  public originalDocumentLines = new Map<string, string[]>();
   private sessionIgnores = new Map<string, Set<string>>();
   private diagnosticCollection: vscode.DiagnosticCollection;
   private config!: vscode.WorkspaceConfiguration;
@@ -130,20 +124,6 @@ export class IntelliQA {
   clearSessionIgnores(uriOrPath: vscode.Uri | string): void {
     const filename = typeof uriOrPath === 'string' ? uriOrPath : vscode.workspace.asRelativePath(uriOrPath);
     this.sessionIgnores.delete(filename);
-  }
-
-  // Baseline Document Content for precise session change tracking
-  setOriginalLines(uri: vscode.Uri, lines: string[]): void {
-    this.originalDocumentLines.set(uri.toString(), [...lines]);
-  }
-
-  updateOriginalLines(uri: vscode.Uri, lines: string[]): void {
-    this.originalDocumentLines.set(uri.toString(), [...lines]);
-    this.sessionModifiedLines.delete(uri.toString());
-  }
-
-  clearOriginalLines(uri: vscode.Uri): void {
-    this.originalDocumentLines.delete(uri.toString());
   }
 
   private getFilterKey(uri: vscode.Uri): string {
@@ -233,44 +213,7 @@ export class IntelliQA {
     if (!this.batchProjectFilter && this.activeFilters.size === 0) {
       this.lastActiveFilter = undefined;
     }
-    this.sessionModifiedLines.delete(uri.toString());
-    this.originalDocumentLines.delete(uri.toString());
     this.clearSessionIgnores(uri);
-  }
-
-  updateBaseline(uri: vscode.Uri, lines: string[]): void {
-    const key = uri.toString();
-    this.originalDocumentLines.set(key, [...lines]);
-    this.sessionModifiedLines.delete(key);
-  }
-
-  trackModifiedLine(uri: vscode.Uri, lineIndex: number): void {
-    const key = uri.toString();
-    let set = this.sessionModifiedLines.get(key);
-    if (!set) {
-      set = new Set<number>();
-      this.sessionModifiedLines.set(key, set);
-    }
-    set.add(lineIndex);
-  }
-
-  adjustModifiedLines(uri: vscode.Uri, afterLine: number, delta: number): void {
-    const key = uri.toString();
-    const set = this.sessionModifiedLines.get(key);
-    if (!set || set.size === 0 || delta === 0) return;
-
-    const newSet = new Set<number>();
-    for (const line of set) {
-      if (line > afterLine) {
-        const shifted = line + delta;
-        if (shifted >= 0) {
-          newSet.add(shifted);
-        }
-      } else {
-        newSet.add(line);
-      }
-    }
-    this.sessionModifiedLines.set(key, newSet);
   }
 
   analyze(document: vscode.TextDocument, force: boolean = false, filter?: FilterScope): LintResult[] {
@@ -288,11 +231,6 @@ export class IntelliQA {
     const rawLines: string[] = [];
     for (let i = 0; i < document.lineCount; i++) {
       rawLines.push(document.lineAt(i).text);
-    }
-
-    // Save baseline snapshot when the document is first analyzed in session
-    if (!this.originalDocumentLines.has(uriStr)) {
-      this.originalDocumentLines.set(uriStr, [...rawLines]);
     }
 
     return this.analyzeLines(document.uri, rawLines, filter);
@@ -371,45 +309,11 @@ export class IntelliQA {
 
     // Parse statements once and share across all document rules
     const cachedStatements = parseStatements(linesMetadata);
-    const uriKey = uri.toString();
-    const activeFilterForDoc = filter || this.getActiveFilter(uri);
-
-    // TAG-001 optimization: check if the BASELINE (original document at session start)
-    // had any CL tags (cached via WeakMap per baseline array instance).
-    // Also compute LCS line diff lazily only when TAG-001 will actually run.
-    const baselineLines = this.originalDocumentLines.get(uriKey);
-    let baselineHasClTags = false;
-    if (baselineLines) {
-      const cachedHasTags = baselineClTagCache.get(baselineLines);
-      if (cachedHasTags !== undefined) {
-        baselineHasClTags = cachedHasTags;
-      } else {
-        baselineHasClTags = baselineLines.some(l => RE_CL_TAG.test(l));
-        baselineClTagCache.set(baselineLines, baselineHasClTags);
-      }
-    }
-
-    let modifiedLinesForDoc: Set<number> | undefined;
-    if (baselineHasClTags && documentRules.some(r => r.name === 'TAG-001')) {
-      modifiedLinesForDoc = this.sessionModifiedLines.get(uriKey);
-      if (baselineLines) {
-        const diffModified = computeModifiedLines(rawLines, baselineLines);
-        if (modifiedLinesForDoc && modifiedLinesForDoc.size > 0) {
-          modifiedLinesForDoc = new Set<number>([...modifiedLinesForDoc, ...diffModified]);
-        } else {
-          modifiedLinesForDoc = diffModified;
-        }
-      }
-    }
 
     for (const rule of documentRules) {
       if (rule.checkDocument) {
-        // Skip TAG-001 for documents whose baseline had no CL tags
-        if (rule.name === 'TAG-001' && !baselineHasClTags) {
-          continue;
-        }
         try {
-          results.push(...rule.checkDocument(linesMetadata, this.config, filename, cachedStatements, activeFilterForDoc, modifiedLinesForDoc));
+          results.push(...rule.checkDocument(linesMetadata, this.config, filename, cachedStatements));
         } catch (err) {
           console.error(`Error executing rule ${rule.name}:`, err);
         }
@@ -469,7 +373,7 @@ export class IntelliQA {
       }
 
       if (activeFilter && activeFilter.type !== 'ALL') {
-        if (ruleName === 'TAG-001' || fileScopeRules.has(ruleName)) {
+        if (fileScopeRules.has(ruleName)) {
           return true;
         }
         const lineText = linesMetadata[line]?.text || '';

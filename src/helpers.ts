@@ -189,10 +189,10 @@ export function isCopybook(filename: string): boolean {
 }
 
 /**
- * List of C/C++ file extensions supported by IntelliQA.
+ * List of C file extensions supported by IntelliQA.
  */
 export const C_EXTENSIONS = [
-  'c', 'cpp', 'h', 'hpp', 'sqlc', 'sqlcpp'
+  'c', 'h', 'sqlc'
 ] as const;
 
 /**
@@ -204,7 +204,7 @@ export const SUPPORTED_EXTENSIONS = [
 ] as const;
 
 /**
- * Determines if a filename or path corresponds to a C/C++ source or header file.
+ * Determines if a filename or path corresponds to a C source or header file.
  */
 export function isCFile(filename?: string): boolean {
   if (!filename) return false;
@@ -230,106 +230,12 @@ export function isRpgFile(target?: vscode.TextDocument | vscode.Uri | string): b
     fileName = target.fsPath || target.path || '';
   }
 
-  if (languageId === 'rpgle' || languageId === 'c' || languageId === 'cpp') {
+  if (languageId === 'rpgle' || languageId === 'c') {
     return true;
   }
 
   const lowerName = fileName.toLowerCase();
   return SUPPORTED_EXTENSIONS.some(ext => lowerName.endsWith(`.${ext}`));
-}
-
-/**
- * Compares current document lines against original lines to accurately determine
- * which lines were inserted, edited, or modified in the current editing session.
- * 
- * Uses fast common prefix/suffix matching and LCS (Longest Common Subsequence) diffing.
- */
-export function computeModifiedLines(currentLines: string[], originalLines?: string[]): Set<number> {
-  const modified = new Set<number>();
-  if (!originalLines || originalLines.length === 0) {
-    return modified;
-  }
-
-  // Fast path: find common prefix
-  let start = 0;
-  while (start < originalLines.length && start < currentLines.length && originalLines[start] === currentLines[start]) {
-    start++;
-  }
-
-  // Fast path: find common suffix
-  let origEnd = originalLines.length - 1;
-  let currEnd = currentLines.length - 1;
-  while (origEnd >= start && currEnd >= start && originalLines[origEnd] === currentLines[currEnd]) {
-    origEnd--;
-    currEnd--;
-  }
-
-  if (start > currEnd) {
-    // Only deletions occurred, no new/modified lines in currentLines
-    return modified;
-  }
-
-  if (start > origEnd) {
-    // Only insertions occurred between start and currEnd
-    for (let i = start; i <= currEnd; i++) {
-      modified.add(i);
-    }
-    return modified;
-  }
-
-  // For the middle range [start .. currEnd] vs [start .. origEnd], compute LCS
-  const origSlice = originalLines.slice(start, origEnd + 1);
-  const currSlice = currentLines.slice(start, currEnd + 1);
-
-  if (origSlice.length * currSlice.length <= 250000) {
-    const n = origSlice.length;
-    const m = currSlice.length;
-    const cols = m + 1;
-    const dp = new Int32Array((n + 1) * cols);
-    for (let i = 1; i <= n; i++) {
-      const rowOffset = i * cols;
-      const prevRowOffset = (i - 1) * cols;
-      const origLine = origSlice[i - 1];
-      for (let j = 1; j <= m; j++) {
-        if (origLine === currSlice[j - 1]) {
-          dp[rowOffset + j] = dp[prevRowOffset + j - 1] + 1;
-        } else {
-          const up = dp[prevRowOffset + j];
-          const left = dp[rowOffset + j - 1];
-          dp[rowOffset + j] = up >= left ? up : left;
-        }
-      }
-    }
-
-    // Forward traverse from (0, 0) to preserve top-down original line positions
-    const unchangedInCurr = new Set<number>();
-    let i = 0;
-    let j = 0;
-    while (i < n && j < m) {
-      if (origSlice[i] === currSlice[j] && dp[(i + 1) * cols + (j + 1)] === dp[i * cols + j] + 1) {
-        unchangedInCurr.add(start + j);
-        i++;
-        j++;
-      } else if (dp[i * cols + (j + 1)] >= dp[(i + 1) * cols + j]) {
-        j++;
-      } else {
-        i++;
-      }
-    }
-
-    for (let k = start; k <= currEnd; k++) {
-      if (!unchangedInCurr.has(k)) {
-        modified.add(k);
-      }
-    }
-  } else {
-    // Fallback for huge slice
-    for (let k = start; k <= currEnd; k++) {
-      modified.add(k);
-    }
-  }
-
-  return modified;
 }
 
 

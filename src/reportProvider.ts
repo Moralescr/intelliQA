@@ -130,7 +130,7 @@ export class RpgReportProvider {
       }
     }
 
-    // Pass 2: Same line & rule, updated dynamic message (e.g. CTL-001, BLK-001, NES-001, SQL-003, TAG-001)
+    // Pass 2: Same line & rule, updated dynamic message (e.g. CTL-001, BLK-001, NES-001, SQL-003)
     for (let i = 0; i < currentActiveItems.length; i++) {
       if (matchedCurrent[i]) continue;
       const curr = currentActiveItems[i];

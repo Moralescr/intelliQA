@@ -35,7 +35,7 @@ const RE_UNSAFE_C_CALL = new RegExp(
 );
 
 /**
- * Masks C/C++ single-line comments (//...), multi-line block comments (/* ... *\/),
+ * Masks C single-line comments (//...), multi-line block comments (/* ... *\/),
  * double-quoted string literals ("..."), and single-quoted character literals ('...')
  * with spaces of identical length so exact column offsets are preserved.
  */
