@@ -10,6 +10,32 @@ import {
 import { SUPPORTED_EXTENSIONS, isComment } from '../helpers';
 
 /**
+ * Determines whether a member from an IBM i source physical file should be included
+ * in batch source file analysis. Ignores members whose name contains '@' and
+ * validates that the member extension is supported.
+ */
+export function shouldAnalyzeSourceMember(
+  m: { name: string; extension?: string },
+  supported: readonly string[] = SUPPORTED_EXTENSIONS
+): boolean {
+  if (!m.name || m.name.includes('@')) {
+    return false;
+  }
+  const extRaw = m.extension || '';
+  if (!extRaw) {
+    const nameParts = m.name.split('.');
+    if (nameParts.length > 1) {
+      const nameExt = nameParts[nameParts.length - 1].toLowerCase();
+      return supported.includes(nameExt);
+    }
+    return false;
+  }
+  const ext = extRaw.toLowerCase();
+  const cleanExt = ext.startsWith('.') ? ext.slice(1) : ext;
+  return supported.includes(cleanExt);
+}
+
+/**
  * Analyzes IBM i source physical files and members using the Code for IBM i extension API.
  * 
  * @param node Optional tree node passed when command is invoked from IBM i Object Browser.
@@ -169,22 +195,8 @@ export async function runIBMiAnalysis(
     return;
   }
 
-  // Filter supported extensions
-  const supported = SUPPORTED_EXTENSIONS as readonly string[];
-  const membersFiltered = membersToAnalyze.filter(m => {
-    const extRaw = m.extension || '';
-    if (!extRaw) {
-      const nameParts = m.name.split('.');
-      if (nameParts.length > 1) {
-        const nameExt = nameParts[nameParts.length - 1].toLowerCase();
-        return supported.includes(nameExt);
-      }
-      return false;
-    }
-    const ext = extRaw.toLowerCase();
-    const cleanExt = ext.startsWith('.') ? ext.slice(1) : ext;
-    return supported.includes(cleanExt);
-  });
+  // Filter supported extensions and ignore members with '@' in their name
+  const membersFiltered = membersToAnalyze.filter(m => shouldAnalyzeSourceMember(m));
 
   if (membersFiltered.length === 0) {
     const sample = membersToAnalyze.slice(0, 5).map(m =>

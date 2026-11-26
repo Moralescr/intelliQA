@@ -41,6 +41,7 @@ import { RpgReportProvider } from '../reportProvider';
 import { isComment, isRpgFile, isCFile, parseStatements } from '../helpers';
 import { LineMetadata } from '../types';
 import { getAllDiagnostics } from '../exporter';
+import { shouldAnalyzeSourceMember } from '../services/ibmiService';
 import * as vscode from 'vscode';
 import * as path from 'path';
 
@@ -4222,6 +4223,17 @@ function testFunctionalFixes() {
     assert.strictEqual(createLineMetadata(inlineCommentStar).flatMap(l => selectAsteriskRule.checkLine!(l, config, 'test.sqlrpgle')).length, 0, 'SELECT * inside inline comment should pass');
 
     assert.strictEqual(createLineMetadata('plain text').flatMap(l => requireFreeRule.checkLine!(l, config, 'notes.txt')).length, 0, '.txt file should skip FMT-001');
+  }
+
+  // 17. Source file analysis ignores members with '@' in their name while keeping individual file analysis working
+  {
+    assert.strictEqual(shouldAnalyzeSourceMember({ name: 'AZ1190', extension: 'RPGLE' }), true, 'Standard RPGLE member should be analyzed');
+    assert.strictEqual(shouldAnalyzeSourceMember({ name: 'PGM01.sqlrpgle', extension: '' }), true, 'Member with extension in name should be analyzed');
+    assert.strictEqual(shouldAnalyzeSourceMember({ name: 'AZ1190@', extension: 'RPGLE' }), false, 'Member ending with @ should be ignored in source file analysis');
+    assert.strictEqual(shouldAnalyzeSourceMember({ name: '@AZ1190', extension: 'RPGLE' }), false, 'Member starting with @ should be ignored in source file analysis');
+    assert.strictEqual(shouldAnalyzeSourceMember({ name: 'AZ@1190', extension: 'SQLRPGLE' }), false, 'Member containing @ in the middle should be ignored in source file analysis');
+    assert.strictEqual(shouldAnalyzeSourceMember({ name: 'AZ@1190.rpgle', extension: '' }), false, 'Member with @ and extension in name should be ignored in source file analysis');
+    assert.strictEqual(isRpgFile('member:/MYLIB/QRPGLESRC/AZ1190@.RPGLE'), true, 'Individual member with @ opened in editor should still be recognized as RPG file');
   }
 
   console.log('    \x1b[32m✔ All functional bugfix tests passed\x1b[0m');
