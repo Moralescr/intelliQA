@@ -123,7 +123,7 @@ export function activate(context: vscode.ExtensionContext) {
       if (editor && isRpgFile(editor.document)) {
         const doc = editor.document;
         linter.startFreshFileAnalysis(doc.uri);
-        reportProvider.clearSessionHistory();
+        reportProvider.clearOtherScopes(doc.uri);
         linter.analyze(doc, true);
         updateStatusBar(doc);
         if (reportProvider.isOpen()) {
@@ -264,7 +264,7 @@ export function activate(context: vscode.ExtensionContext) {
 
       if (chosenFilter) {
         linter.startFreshFileAnalysis(doc.uri, chosenFilter);
-        reportProvider.clearSessionHistory();
+        reportProvider.clearOtherScopes(doc.uri, chosenFilter);
         const results = linter.analyze(doc, true, chosenFilter);
         updateStatusBar(doc);
         if (reportProvider.isOpen()) {
@@ -315,39 +315,44 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.showReport', () => {
       const editor = getActiveOrVisibleRpgEditor();
+      const batchScopeId = linter.getBatchScopeId();
       let { activeFilter, uriPredicate } = resolveReportFilter();
       let allItems = getAllDiagnostics(diagnosticCollection, uriPredicate);
 
-      // If no items matched and an RPG editor is open (without a conflicting batch filter),
+      // If no items matched and an RPG editor is open (without an active batch context),
       // ensure the open RPG document has been analyzed
-      if (allItems.length === 0 && editor && !linter.getBatchFilter()) {
-        linter.analyze(editor.document, true, activeFilter);
-        ({ activeFilter, uriPredicate } = resolveReportFilter());
-        allItems = getAllDiagnostics(diagnosticCollection, uriPredicate);
-      }
+        if (allItems.length === 0 && editor && !linter.getBatchFilter() && !batchScopeId) {
+          linter.analyze(editor.document, true, activeFilter);
+          ({ activeFilter, uriPredicate } = resolveReportFilter());
+          allItems = getAllDiagnostics(diagnosticCollection, uriPredicate);
+        }
 
-      if (allItems.length === 0) {
-        if (editor && (!linter.getBatchFilter() || linter.doesUriMatchFilter(editor.document.uri, activeFilter))) {
-          reportProvider.showReport(editor.document, [], context.extensionPath, undefined, activeFilter);
+        if (allItems.length === 0) {
+          if (batchScopeId && reportProvider.hasScopeHistory(undefined, activeFilter, batchScopeId)) {
+            reportProvider.showGlobalReport(diagnosticCollection, context.extensionPath, activeFilter, uriPredicate, batchScopeId);
+            return;
+          }
+          if (editor && (!linter.getBatchFilter() || linter.doesUriMatchFilter(editor.document.uri, activeFilter))) {
+            reportProvider.showReport(editor.document, [], context.extensionPath, undefined, activeFilter);
+            return;
+          }
+          vscode.window.showWarningMessage('No hay problemas para generar el reporte.');
           return;
         }
-        vscode.window.showWarningMessage('No hay problemas para generar el reporte.');
-        return;
-      }
 
-      const fileUris = new Set(allItems.map(i => i.uri.toString().toLowerCase()));
-      const editorUriLower = editor?.document.uri.toString().toLowerCase();
+        const fileUris = new Set(allItems.map(i => i.uri.toString().toLowerCase()));
+        const editorUriLower = editor?.document.uri.toString().toLowerCase();
 
-      if (fileUris.size > 1 || !editor || !editorUriLower || !fileUris.has(editorUriLower)) {
-        reportProvider.showGlobalReport(diagnosticCollection, context.extensionPath, activeFilter, uriPredicate);
-      } else {
-        let diagnostics = diagnosticCollection.get(editor.document.uri);
-        if ((!diagnostics || diagnostics.length === 0) && allItems.length > 0) {
-          diagnostics = diagnosticCollection.get(allItems[0].uri);
-        }
-        reportProvider.showReport(editor.document, Array.from(diagnostics || []), context.extensionPath, undefined, activeFilter);
-      }
-    })
+          if (batchScopeId || fileUris.size > 1 || !editor || !editorUriLower || !fileUris.has(editorUriLower)) {
+            reportProvider.showGlobalReport(diagnosticCollection, context.extensionPath, activeFilter, uriPredicate, batchScopeId);
+          } else {
+            let diagnostics = diagnosticCollection.get(editor.document.uri);
+            if ((!diagnostics || diagnostics.length === 0) && allItems.length > 0) {
+              diagnostics = diagnosticCollection.get(allItems[0].uri);
+            }
+            reportProvider.showReport(editor.document, Array.from(diagnostics || []), context.extensionPath, undefined, activeFilter);
+          }
+        })
   );
 
   // Command: Export all problems in Problems tab to CSV
@@ -369,9 +374,8 @@ export function activate(context: vscode.ExtensionContext) {
   // Command: Analyze IBM i source physical file
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.analyzeIBMiSourceFile', async (node?: any) => {
-      reportProvider.clearSessionHistory();
       try {
-        await runIBMiAnalysis(node, linter, diagnosticCollection);
+        await runIBMiAnalysis(node, linter, diagnosticCollection, reportProvider);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         outputChannel.error(`Error durante el análisis por lotes en IBM i: ${msg}`);

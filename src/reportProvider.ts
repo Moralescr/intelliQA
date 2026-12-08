@@ -30,8 +30,38 @@ export class RpgReportProvider {
     return `${this.normalizeUri(item.uri)}::${item.rule}::${item.line}:${item.column}::${item.message}`;
   }
 
+  private getScopeKey(uri?: vscode.Uri, activeFilter?: FilterScope, batchScopeId?: string): string {
+    const filterTag = activeFilter && activeFilter.type !== 'ALL'
+      ? `${activeFilter.type}::${activeFilter.projectId || activeFilter.label || ''}`
+      : 'ALL';
+    if (uri) {
+      return `${this.normalizeUri(uri)}::${filterTag}`;
+    }
+    const baseScope = batchScopeId ? `batch::${batchScopeId.trim().toUpperCase()}` : '__global__';
+    return `${baseScope}::${filterTag}`;
+  }
+
   clearSessionHistory(): void {
     this.sessionHistory.clear();
+  }
+
+  clearOtherScopes(uri?: vscode.Uri, activeFilter?: FilterScope, batchScopeId?: string): void {
+    const targetScopeKey = this.getScopeKey(uri, activeFilter, batchScopeId);
+    for (const [key, item] of this.sessionHistory.entries()) {
+      if (item.scopeKey !== targetScopeKey) {
+        this.sessionHistory.delete(key);
+      }
+    }
+  }
+
+  hasScopeHistory(uri?: vscode.Uri, activeFilter?: FilterScope, batchScopeId?: string): boolean {
+    const targetScopeKey = this.getScopeKey(uri, activeFilter, batchScopeId);
+    for (const item of this.sessionHistory.values()) {
+      if (item.scopeKey === targetScopeKey) {
+        return true;
+      }
+    }
+    return false;
   }
 
   isOpen(): boolean {
@@ -44,7 +74,8 @@ export class RpgReportProvider {
     extensionPath: string,
     diagnosticCollection?: vscode.DiagnosticCollection,
     activeFilter?: FilterScope,
-    uriFilter?: (uri: vscode.Uri) => boolean
+    uriFilter?: (uri: vscode.Uri) => boolean,
+    batchScopeId?: string
   ): Promise<void> {
     if (this.panel) {
       const oldPanel = this.panel;
@@ -52,10 +83,7 @@ export class RpgReportProvider {
       oldPanel.dispose();
     }
 
-    const filterTag = activeFilter && activeFilter.type !== 'ALL'
-      ? `${activeFilter.type}::${activeFilter.projectId || activeFilter.label || ''}`
-      : 'ALL';
-    const scopeKey = document ? `${this.normalizeUri(document.uri)}::${filterTag}` : `__global__::${filterTag}`;
+    const scopeKey = this.getScopeKey(document?.uri, activeFilter, batchScopeId);
 
     const title = document
       ? `📋 Reporte RPG: ${path.basename(document.fileName)}`
@@ -104,9 +132,17 @@ export class RpgReportProvider {
 
     // 1. Sync current active items with session history under this exact scopeKey (1-to-1 matching)
     const previousInScope: ReportItem[] = [];
+    const previousByUri = new Map<string, ReportItem[]>();
     for (const item of this.sessionHistory.values()) {
       if (item.scopeKey === scopeKey) {
         previousInScope.push(item);
+        const normUri = this.normalizeUri(item.uri);
+        let bucket = previousByUri.get(normUri);
+        if (!bucket) {
+          bucket = [];
+          previousByUri.set(normUri, bucket);
+        }
+        bucket.push(item);
       }
     }
 
@@ -116,254 +152,255 @@ export class RpgReportProvider {
     // Pass 1: Exact match (normalized URI + rule + line + message)
     for (let i = 0; i < currentActiveItems.length; i++) {
       const curr = currentActiveItems[i];
-      const currUri = this.normalizeUri(curr.uri);
-      const match = previousInScope.find(prev =>
-        !usedPrevKeys.has(prev.key) &&
-        this.normalizeUri(prev.uri) === currUri &&
-        prev.rule === curr.rule &&
-        prev.line === curr.line &&
-        prev.message === curr.message
-      );
-      if (match) {
-        usedPrevKeys.add(match.key);
-        matchedCurrent[i] = match;
+      const candidates = previousByUri.get(this.normalizeUri(curr.uri));
+        if (!candidates) continue;
+        const match = candidates.find(prev =>
+          !usedPrevKeys.has(prev.key) &&
+          prev.rule === curr.rule &&
+          prev.line === curr.line &&
+          prev.message === curr.message
+        );
+        if (match) {
+          usedPrevKeys.add(match.key);
+          matchedCurrent[i] = match;
+        }
       }
-    }
 
     // Pass 2: Same line & rule, updated dynamic message (e.g. CTL-001, BLK-001, NES-001, SQL-003)
     for (let i = 0; i < currentActiveItems.length; i++) {
-      if (matchedCurrent[i]) continue;
-      const curr = currentActiveItems[i];
-      const currUri = this.normalizeUri(curr.uri);
-      const match = previousInScope.find(prev =>
-        !usedPrevKeys.has(prev.key) &&
-        this.normalizeUri(prev.uri) === currUri &&
-        prev.rule === curr.rule &&
-        prev.line === curr.line
-      );
-      if (match) {
-        usedPrevKeys.add(match.key);
-        matchedCurrent[i] = match;
-      }
-    }
+        if (matchedCurrent[i]) continue;
+        const curr = currentActiveItems[i];
+      const candidates = previousByUri.get(this.normalizeUri(curr.uri));
+          if (!candidates) continue;
+          const match = candidates.find(prev =>
+            !usedPrevKeys.has(prev.key) &&
+            prev.rule === curr.rule &&
+            prev.line === curr.line
+          );
+          if (match) {
+            usedPrevKeys.add(match.key);
+            matchedCurrent[i] = match;
+          }
+        }
 
     // Pass 3: Shifted line (same normalized URI + rule + message, closest line distance)
     for (let i = 0; i < currentActiveItems.length; i++) {
-      if (matchedCurrent[i]) continue;
-      const curr = currentActiveItems[i];
-      const currUri = this.normalizeUri(curr.uri);
-      let bestMatch: ReportItem | undefined;
-      let bestDist = Infinity;
-      for (const prev of previousInScope) {
-        if (usedPrevKeys.has(prev.key)) continue;
-        if (
-          this.normalizeUri(prev.uri) === currUri &&
-          prev.rule === curr.rule &&
-          prev.message === curr.message
-        ) {
-          const dist = Math.abs(prev.line - curr.line);
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestMatch = prev;
-          }
-        }
-      }
-      if (bestMatch) {
-        usedPrevKeys.add(bestMatch.key);
-        matchedCurrent[i] = bestMatch;
-      }
-    }
-
-    // Pass 4: File-level rules (CTL-001, FMT-001, CPY-002, SQL-005) where both line and message changed in the same file
-    for (let i = 0; i < currentActiveItems.length; i++) {
-      if (matchedCurrent[i]) continue;
-      const curr = currentActiveItems[i];
-      if (!SINGLE_INSTANCE_FILE_RULES.has(curr.rule)) continue;
-      const currUri = this.normalizeUri(curr.uri);
-      const match = previousInScope.find(prev =>
-        !usedPrevKeys.has(prev.key) &&
-        this.normalizeUri(prev.uri) === currUri &&
-        prev.rule === curr.rule
-      );
-      if (match) {
-        usedPrevKeys.add(match.key);
-        matchedCurrent[i] = match;
-      }
-    }
-
-    for (let i = 0; i < currentActiveItems.length; i++) {
-      const curr = currentActiveItems[i];
-      const existing = matchedCurrent[i];
-      if (existing) {
-        existing.uri = curr.uri;
-        existing.fileName = curr.fileName;
-        existing.line = curr.line;
-        existing.column = curr.column;
-        existing.message = curr.message;
-        existing.severity = curr.severity;
-        existing.severityText = curr.severityText;
-        if (existing.status === 'RESOLVED') {
-          existing.status = 'ACTIVE';
-          existing.statusText = 'Sin iniciar';
-        }
-      } else {
-        const itemKey = `${scopeKey}::${this.normalizeUri(curr.uri)}::${curr.rule}::${curr.line}:${curr.column}::${++this.keyCounter}`;
-        this.sessionHistory.set(itemKey, {
-          ...curr,
-          status: 'ACTIVE',
-          statusText: 'Sin iniciar',
-          key: itemKey,
-          scopeKey
-        });
-      }
-    }
-
-    // 2. Mark items in history that no longer appear in active diagnostics as RESOLVED,
-    //    unless another active diagnostic for the same line+rule (or file-scope rule) still exists
-    const activeLineRules = new Set(
-      currentActiveItems.map(c => `${this.normalizeUri(c.uri)}::${c.rule}::${c.line}`)
-    );
-    const activeFileSingleRules = new Set(
-      currentActiveItems
-        .filter(c => SINGLE_INSTANCE_FILE_RULES.has(c.rule))
-        .map(c => `${this.normalizeUri(c.uri)}::${c.rule}`)
-    );
-
-    for (const prev of previousInScope) {
-      if (!usedPrevKeys.has(prev.key)) {
-        const normUri = this.normalizeUri(prev.uri);
-        const lineRuleKey = `${normUri}::${prev.rule}::${prev.line}`;
-        const fileRuleKey = `${normUri}::${prev.rule}`;
-        if (activeLineRules.has(lineRuleKey) || activeFileSingleRules.has(fileRuleKey)) {
-          this.sessionHistory.delete(prev.key);
-        } else {
-          prev.status = 'RESOLVED';
-          prev.statusText = 'Corregido';
-        }
-      }
-    }
-
-    // 3. Gather all items in scope for this report
-    const itemsToReport: ReportItem[] = Array.from(this.sessionHistory.values()).filter(item => item.scopeKey === scopeKey);
-
-    // Sort by filename then line number
-    itemsToReport.sort((a, b) => {
-      if (a.fileName !== b.fileName) {
-        return a.fileName.localeCompare(b.fileName);
-      }
-      return a.line - b.line;
-    });
-
-    const nonce = this.getNonce();
-    try {
-      this.panel.webview.html = await this.generateHtml(document, itemsToReport, nonce, extensionPath, activeFilter);
-    } catch (err) {
-      this.panel.webview.html = `<h3>Error al cargar el reporte: ${(err as Error).message}</h3>`;
-    }
-
-    this.panel.webview.onDidReceiveMessage(async (msg) => {
-      if (msg.command === 'goToLine') {
-        const line = Number(msg.line);
-        const col = Number(msg.col || 0);
-        const uriStr = msg.uri;
-        const diagMessage = msg.message || '';
-        const diagRule = msg.rule || '';
-        if (!isNaN(line) && line >= 0 && !isNaN(col) && col >= 0) {
-          try {
-            const targetUri = uriStr ? vscode.Uri.parse(uriStr) : document?.uri;
-            if (targetUri && ['file', 'member', 'untitled'].includes(targetUri.scheme)) {
-              // Reuse an already-visible editor if available
-              let editor = vscode.window.visibleTextEditors.find(
-                e => e.document.uri.toString() === targetUri.toString()
-              );
-              if (!editor) {
-                const doc = await vscode.workspace.openTextDocument(targetUri);
-                editor = await vscode.window.showTextDocument(doc, {
-                  viewColumn: vscode.ViewColumn.One,
-                  preserveFocus: false,
-                  preview: false
-                });
-              } else {
-                // Bring the existing editor into focus
-                await vscode.window.showTextDocument(editor.document, {
-                  viewColumn: editor.viewColumn,
-                  preserveFocus: false,
-                  preview: false
-                });
-              }
-
-              // Smart position validation: verify the diagnostic still exists at the reported line
-              let targetLine = line;
-              if (diagMessage && editor.document.lineCount > 0) {
-                // Check if the current diagnostics still have a match at the original position
-                const currentDiags = vscode.languages.getDiagnostics(targetUri);
-                const exactMatch = currentDiags.find(d =>
-                  d.range.start.line === targetLine &&
-                  d.message === diagMessage &&
-                  String(d.code || '') === diagRule
-                );
-
-                if (!exactMatch) {
-                  // Search in nearby lines (±20) for the same diagnostic
-                  const searchRadius = 20;
-                  const startSearch = Math.max(0, targetLine - searchRadius);
-                  const endSearch = Math.min(editor.document.lineCount - 1, targetLine + searchRadius);
-
-                  const nearbyMatch = currentDiags.find(d =>
-                    d.range.start.line >= startSearch &&
-                    d.range.start.line <= endSearch &&
-                    d.message === diagMessage &&
-                    String(d.code || '') === diagRule
-                  );
-
-                  if (nearbyMatch) {
-                    targetLine = nearbyMatch.range.start.line;
-                  }
+          if (matchedCurrent[i]) continue;
+          const curr = currentActiveItems[i];
+          const candidates = previousByUri.get(this.normalizeUri(curr.uri));
+          if (!candidates) continue;
+          let bestMatch: ReportItem | undefined;
+          let bestDist = Infinity;
+            for (const prev of candidates) {
+              if (usedPrevKeys.has(prev.key)) continue;
+              if (
+                prev.rule === curr.rule &&
+                prev.message === curr.message
+              ) {
+                const dist = Math.abs(prev.line - curr.line);
+                if (dist < bestDist) {
+                  bestDist = dist;
+                  bestMatch = prev;
                 }
               }
-
-              const pos = new vscode.Position(targetLine, col);
-              editor.selection = new vscode.Selection(pos, pos);
-              editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
             }
-          } catch (e) {
-            console.error('Error al abrir ubicación en el reporte:', e);
+            if (bestMatch) {
+              usedPrevKeys.add(bestMatch.key);
+              matchedCurrent[i] = bestMatch;
+            }
           }
-        }
-      } else if (msg.command === 'toggleReview') {
-        if (msg.key && this.sessionHistory.has(msg.key)) {
-          const item = this.sessionHistory.get(msg.key)!;
-          if (item.status !== 'RESOLVED') {
-            item.status = msg.reviewed ? 'REVIEWED' : 'ACTIVE';
-            item.statusText = msg.reviewed ? 'Revisado' : 'Sin iniciar';
+
+          // Pass 4: File-level rules (CTL-001, FMT-001, CPY-002, SQL-005) where both line and message changed in the same file
+          for (let i = 0; i < currentActiveItems.length; i++) {
+            if (matchedCurrent[i]) continue;
+            const curr = currentActiveItems[i];
+            if (!SINGLE_INSTANCE_FILE_RULES.has(curr.rule)) continue;
+      const candidates = previousByUri.get(this.normalizeUri(curr.uri));
+              if (!candidates) continue;
+              const match = candidates.find(prev =>
+                !usedPrevKeys.has(prev.key) &&
+                prev.rule === curr.rule
+              );
+              if (match) {
+                usedPrevKeys.add(match.key);
+                matchedCurrent[i] = match;
+              }
+            }
+
+    for (let i = 0; i < currentActiveItems.length; i++) {
+              const curr = currentActiveItems[i];
+              const existing = matchedCurrent[i];
+              if (existing) {
+                existing.uri = curr.uri;
+                existing.fileName = curr.fileName;
+                existing.line = curr.line;
+                existing.column = curr.column;
+                existing.message = curr.message;
+                existing.severity = curr.severity;
+                existing.severityText = curr.severityText;
+                if (existing.status === 'RESOLVED') {
+                  existing.status = 'ACTIVE';
+                  existing.statusText = 'Sin iniciar';
+                }
+              } else {
+                const itemKey = `${scopeKey}::${this.normalizeUri(curr.uri)}::${curr.rule}::${curr.line}:${curr.column}::${++this.keyCounter}`;
+                this.sessionHistory.set(itemKey, {
+                  ...curr,
+                  status: 'ACTIVE',
+                  statusText: 'Sin iniciar',
+                  key: itemKey,
+                  scopeKey
+                });
+              }
+            }
+
+            // 2. Mark items in history that no longer appear in active diagnostics as RESOLVED,
+            //    unless another active diagnostic for the same line+rule (or file-scope rule) still exists
+            const activeLineRules = new Set(
+              currentActiveItems.map(c => `${this.normalizeUri(c.uri)}::${c.rule}::${c.line}`)
+            );
+            const activeFileSingleRules = new Set(
+              currentActiveItems
+                .filter(c => SINGLE_INSTANCE_FILE_RULES.has(c.rule))
+                .map(c => `${this.normalizeUri(c.uri)}::${c.rule}`)
+            );
+
+            for (const prev of previousInScope) {
+              if (!usedPrevKeys.has(prev.key)) {
+                const normUri = this.normalizeUri(prev.uri);
+                const lineRuleKey = `${normUri}::${prev.rule}::${prev.line}`;
+                const fileRuleKey = `${normUri}::${prev.rule}`;
+                if (activeLineRules.has(lineRuleKey) || activeFileSingleRules.has(fileRuleKey)) {
+                  this.sessionHistory.delete(prev.key);
+                } else {
+                  prev.status = 'RESOLVED';
+                  prev.statusText = 'Corregido';
+                }
+              }
+            }
+
+            // 3. Gather all items in scope for this report
+            const itemsToReport: ReportItem[] = Array.from(this.sessionHistory.values()).filter(item => item.scopeKey === scopeKey);
+
+            // Sort by filename then line number
+            itemsToReport.sort((a, b) => {
+              if (a.fileName !== b.fileName) {
+                return a.fileName.localeCompare(b.fileName);
+              }
+              return a.line - b.line;
+            });
+
+            const nonce = this.getNonce();
+            try {
+              this.panel.webview.html = await this.generateHtml(document, itemsToReport, nonce, extensionPath, activeFilter);
+            } catch (err) {
+              this.panel.webview.html = `<h3>Error al cargar el reporte: ${(err as Error).message}</h3>`;
+            }
+
+            this.panel.webview.onDidReceiveMessage(async (msg) => {
+              if (msg.command === 'goToLine') {
+                const line = Number(msg.line);
+                const col = Number(msg.col || 0);
+                const uriStr = msg.uri;
+                const diagMessage = msg.message || '';
+                const diagRule = msg.rule || '';
+                if (!isNaN(line) && line >= 0 && !isNaN(col) && col >= 0) {
+                  try {
+                    const targetUri = uriStr ? vscode.Uri.parse(uriStr) : document?.uri;
+                    if (targetUri && ['file', 'member', 'untitled'].includes(targetUri.scheme)) {
+                      // Reuse an already-visible editor if available
+                      let editor = vscode.window.visibleTextEditors.find(
+                        e => e.document.uri.toString() === targetUri.toString()
+                      );
+                      if (!editor) {
+                        const doc = await vscode.workspace.openTextDocument(targetUri);
+                        editor = await vscode.window.showTextDocument(doc, {
+                          viewColumn: vscode.ViewColumn.One,
+                          preserveFocus: false,
+                          preview: false
+                        });
+                      } else {
+                        // Bring the existing editor into focus
+                        await vscode.window.showTextDocument(editor.document, {
+                          viewColumn: editor.viewColumn,
+                          preserveFocus: false,
+                          preview: false
+                        });
+                      }
+
+                      // Smart position validation: verify the diagnostic still exists at the reported line
+                      let targetLine = line;
+                      if (diagMessage && editor.document.lineCount > 0) {
+                        // Check if the current diagnostics still have a match at the original position
+                        const currentDiags = vscode.languages.getDiagnostics(targetUri);
+                        const exactMatch = currentDiags.find(d =>
+                          d.range.start.line === targetLine &&
+                          d.message === diagMessage &&
+                          String(d.code || '') === diagRule
+                        );
+
+                        if (!exactMatch) {
+                          // Search in nearby lines (±20) for the same diagnostic
+                          const searchRadius = 20;
+                          const startSearch = Math.max(0, targetLine - searchRadius);
+                          const endSearch = Math.min(editor.document.lineCount - 1, targetLine + searchRadius);
+
+                          const nearbyMatch = currentDiags.find(d =>
+                            d.range.start.line >= startSearch &&
+                            d.range.start.line <= endSearch &&
+                            d.message === diagMessage &&
+                            String(d.code || '') === diagRule
+                          );
+
+                          if (nearbyMatch) {
+                            targetLine = nearbyMatch.range.start.line;
+                          }
+                        }
+                      }
+
+                      const pos = new vscode.Position(targetLine, col);
+                      editor.selection = new vscode.Selection(pos, pos);
+                      editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
+                    }
+                  } catch (e) {
+                    console.error('Error al abrir ubicación en el reporte:', e);
+                  }
+                }
+              } else if (msg.command === 'toggleReview') {
+                if (msg.key && this.sessionHistory.has(msg.key)) {
+                  const item = this.sessionHistory.get(msg.key)!;
+                  if (item.status !== 'RESOLVED') {
+                    item.status = msg.reviewed ? 'REVIEWED' : 'ACTIVE';
+                    item.statusText = msg.reviewed ? 'Revisado' : 'Sin iniciar';
+                  }
+                }
+              } else if (msg.command === 'resetReviews') {
+                for (const item of itemsToReport) {
+                  if (item.status === 'REVIEWED') {
+                    item.status = 'ACTIVE';
+                    item.statusText = 'Sin iniciar';
+                  }
+                }
+              } else if (msg.command === 'clearHistory') {
+                this.clearSessionHistory();
+                if (this.panel) {
+                  this.showReport(document, diagnostics, extensionPath, diagnosticCollection, activeFilter, uriFilter, batchScopeId);
+                }
+              } else if (msg.command === 'exportExcel' || msg.command === 'exportCSV') {
+                await exportDiagnosticsToCSV(itemsToReport);
+              }
+            });
           }
-        }
-      } else if (msg.command === 'resetReviews') {
-        for (const item of itemsToReport) {
-          if (item.status === 'REVIEWED') {
-            item.status = 'ACTIVE';
-            item.statusText = 'Sin iniciar';
-          }
-        }
-      } else if (msg.command === 'clearHistory') {
-        this.clearSessionHistory();
-        if (this.panel) {
-          this.showReport(document, diagnostics, extensionPath, diagnosticCollection, activeFilter, uriFilter);
-        }
-      } else if (msg.command === 'exportExcel' || msg.command === 'exportCSV') {
-        await exportDiagnosticsToCSV(itemsToReport);
-      }
-    });
-  }
 
   async showGlobalReport(
-    diagnosticCollection: vscode.DiagnosticCollection,
-    extensionPath: string,
-    activeFilter?: FilterScope,
-    uriFilter?: (uri: vscode.Uri) => boolean
-  ): Promise<void> {
-    await this.showReport(undefined, [], extensionPath, diagnosticCollection, activeFilter, uriFilter);
-  }
+            diagnosticCollection: vscode.DiagnosticCollection,
+            extensionPath: string,
+            activeFilter ?: FilterScope,
+    uriFilter ?: (uri: vscode.Uri) => boolean,
+            batchScopeId ?: string
+          ): Promise < void> {
+            await this.showReport(undefined, [], extensionPath, diagnosticCollection, activeFilter, uriFilter, batchScopeId);
+          }
 
   private escapeHtml(str: string): string {
     return str

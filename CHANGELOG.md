@@ -39,7 +39,8 @@ Todas las novedades y cambios notables del proyecto **IntelliQA RPG Linter** ser
   - Exclusión automática de miembros temporales o de respaldo cuyo nombre contenga el carácter `@` al ejecutar el análisis por lotes de un archivo físico de fuentes (*Source Physical File*), preservando la posibilidad de analizar y visualizar errores normalmente cuando un miembro con `@` es abierto de manera individual en el editor.
 - **Filtrado por proyecto y aislamiento de reporte**:
   - Aislamiento de diagnósticos y limpieza de filtros previos al ejecutar análisis individual explícito (`startFreshFileAnalysis`).
-  - Emparejamiento exacto 1 a 1 de hallazgos en historial de sesión para evitar falsos estados de "Corregido" en el reporte.
+  - Limpieza selectiva del historial de sesión por alcance (`clearOtherScopes`): conserva el seguimiento de ítems **Revisado** y **Corregido** al reanalizar el mismo archivo/filtro o el mismo archivo físico de fuentes (SPF) + filtro en auditorías por lotes IBM i, limpiando automáticamente alcances anteriores al cambiar de objetivo.
+  - Emparejamiento exacto 1 a 1 de hallazgos en historial de sesión (indexado por URI para mayor rendimiento en lotes grandes) para evitar falsos estados de "Corregido" en el reporte.
   - Soporte para reglas de alcance de archivo (`fileScope`: `FMT-001`, `CTL-001`, `CPY-002`, `SQL-005`) bajo filtro de proyecto.
   - Ampliación de lectura del historial de modificaciones de encabezado hasta 500 líneas.
 - **Correcciones de precisión y rendimiento en reglas**:

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { IntelliQA } from '../intelliQA';
+import { RpgReportProvider } from '../reportProvider';
 import {
   parseProjectChangeLog,
   resolveUserFilterInput,
@@ -110,7 +111,8 @@ function analyzeMemberWithFilter(
 export async function runIBMiAnalysis(
   node: any,
   linter: IntelliQA,
-  diagnosticCollection: vscode.DiagnosticCollection
+  diagnosticCollection: vscode.DiagnosticCollection,
+  reportProvider?: RpgReportProvider
 ): Promise<void> {
   const codeForIBMiExtension = vscode.extensions.getExtension('halcyontechltd.code-for-ibmi');
   if (!codeForIBMiExtension) {
@@ -254,7 +256,10 @@ export async function runIBMiAnalysis(
     }
   }
 
+  const batchScopeId = `${library}/${sourceFile}`;
   linter.setBatchFilter(batchFilter);
+  linter.setBatchScope(batchScopeId);
+  reportProvider?.clearOtherScopes(undefined, batchFilter, batchScopeId);
   const filterLabel = batchFilter ? ` [Proyecto: ${batchFilter.label}]` : '';
 
   // Run analysis in block with progress notification
@@ -362,14 +367,18 @@ export async function runIBMiAnalysis(
     msg = `Análisis de ${library}/${sourceFile} finalizado: ${analyzedCount} miembro(s) analizado(s) con éxito.${errorCount > 0 ? ` ${errorCount} errores al cargar.` : ''}${detailMsg}`;
   }
 
-  if (totalDiagnosticsCount > 0) {
-    const selection = await vscode.window.showInformationMessage(msg, 'Ver Reporte Completo', 'Exportar a CSV');
-    if (selection === 'Ver Reporte Completo') {
-      await vscode.commands.executeCommand('intelliQA.showReport');
-    } else if (selection === 'Exportar a CSV') {
-      await vscode.commands.executeCommand('intelliQA.exportExcel');
+    const hasBatchHistory = reportProvider?.hasScopeHistory(undefined, batchFilter, batchScopeId) ?? false;
+    if (totalDiagnosticsCount > 0 || hasBatchHistory) {
+      const buttons = totalDiagnosticsCount > 0
+        ? ['Ver Reporte Completo', 'Exportar a CSV']
+        : ['Ver Reporte Completo'];
+      const selection = await vscode.window.showInformationMessage(msg, ...buttons);
+      if (selection === 'Ver Reporte Completo') {
+        await vscode.commands.executeCommand('intelliQA.showReport');
+      } else if (selection === 'Exportar a CSV') {
+        await vscode.commands.executeCommand('intelliQA.exportExcel');
+      }
+    } else {
+      vscode.window.showInformationMessage(msg);
     }
-  } else {
-    vscode.window.showInformationMessage(msg);
   }
-}

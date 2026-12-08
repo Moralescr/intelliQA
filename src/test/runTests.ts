@@ -3876,6 +3876,78 @@ async function testReportProvider() {
   assert.strictEqual(resolvedInReport[0].line, 21, 'Resolved IND-002 must be the one from 1-based line 21');
   assert.ok(activeInReport.some(i => i.rule === 'CTL-001' && i.message === ctlMsg2), 'CTL-001 message must update in-place');
 
+  // Verify clearOtherScopes preserves same-scope history (REVIEWED + RESOLVED) and isolates other files/filters
+  provider.clearSessionHistory();
+  await provider.showReport(
+    mockDoc,
+    [
+      makeDiag(10, 'IND-002', indMsg),
+      makeDiag(20, 'IND-002', indMsg)
+    ],
+    rootDir
+  );
+  const initialMap = (provider as any).sessionHistory as Map<string, any>;
+  for (const item of initialMap.values()) {
+    item.status = 'REVIEWED';
+    item.statusText = 'Revisado';
+  }
+  // Re-run analysis on the same file (simulating intelliQA.runAnalysis) after fixing line 10
+  provider.clearOtherScopes(mockDoc.uri);
+  await provider.showReport(mockDoc, [makeDiag(20, 'IND-002', indMsg)], rootDir);
+
+  historyItems = Array.from(initialMap.values());
+  assert.strictEqual(historyItems.length, 2, 'clearOtherScopes on same file must preserve both items');
+  assert.strictEqual(historyItems.filter(i => i.status === 'RESOLVED').length, 1, 'Fixed REVIEWED item must transition to RESOLVED');
+  assert.strictEqual(historyItems.filter(i => i.status === 'REVIEWED').length, 1, 'Remaining REVIEWED item must keep REVIEWED status');
+
+  // Switching to another file must clear previous file history
+  const otherDoc = {
+    uri: vscode.Uri.file('C:/tmp/OTHER.rpgle'),
+    fileName: 'C:/tmp/OTHER.rpgle'
+  } as any;
+  provider.clearOtherScopes(otherDoc.uri);
+  assert.strictEqual(initialMap.size, 0, 'clearOtherScopes on a different file must clear previous file history');
+
+  // Switching project filter on the same file must clear previous project filter history
+  const scopeFilterQ1190 = { type: 'SINGLE_PROJECT' as const, projectId: 'Q1190', label: 'Q1190', tags: new Set(['CL01']) };
+  const scopeFilterQ2000 = { type: 'SINGLE_PROJECT' as const, projectId: 'Q2000', label: 'Q2000', tags: new Set(['CL02']) };
+  await provider.showReport(mockDoc, [makeDiag(10, 'IND-002', indMsg)], rootDir, undefined, scopeFilterQ1190);
+  assert.strictEqual(initialMap.size, 1, 'Q1190 report should record 1 item');
+  provider.clearOtherScopes(mockDoc.uri, scopeFilterQ1190);
+  assert.strictEqual(initialMap.size, 1, 'Same file + same project filter must preserve history');
+  provider.clearOtherScopes(mockDoc.uri, scopeFilterQ2000);
+  assert.strictEqual(initialMap.size, 0, 'Changing project filter must clear previous project history');
+
+  // Option B: IBM i batch scope preserves history on same SPF + filter, and clears on different SPF or filter
+  const batchUri1 = vscode.Uri.parse('member:/MYLIB/QRPGLESRC/MBR1.rpgle');
+  const batchUri2 = vscode.Uri.parse('member:/MYLIB/QRPGLESRC/MBR2.rpgle');
+  const batchMap = new Map<vscode.Uri, vscode.Diagnostic[]>();
+  const batchDiagCollection = {
+    set(u: vscode.Uri, d: vscode.Diagnostic[]) { batchMap.set(u, d); },
+    delete(u: vscode.Uri) { batchMap.delete(u); },
+    forEach(cb: (u: vscode.Uri, d: vscode.Diagnostic[]) => void) {
+      batchMap.forEach((d, u) => cb(u, d));
+    }
+  } as any;
+  batchDiagCollection.set(batchUri1, [makeDiag(5, 'IND-002', indMsg)]);
+  batchDiagCollection.set(batchUri2, [makeDiag(8, 'IND-002', indMsg)]);
+
+  await provider.showGlobalReport(batchDiagCollection, rootDir, scopeFilterQ1190, undefined, 'MYLIB/QRPGLESRC');
+  assert.strictEqual(initialMap.size, 2, 'Initial batch report must track both members');
+  assert.strictEqual(provider.hasScopeHistory(undefined, scopeFilterQ1190, 'MYLIB/QRPGLESRC'), true, 'hasScopeHistory must be true for active batch scope');
+
+  // Re-run same batch after fixing MBR1
+  batchDiagCollection.delete(batchUri1);
+  provider.clearOtherScopes(undefined, scopeFilterQ1190, 'MYLIB/QRPGLESRC');
+  await provider.showGlobalReport(batchDiagCollection, rootDir, scopeFilterQ1190, undefined, 'MYLIB/QRPGLESRC');
+  historyItems = Array.from(initialMap.values());
+  assert.strictEqual(historyItems.filter(i => i.status === 'RESOLVED').length, 1, 'Fixed member item in same batch SPF must transition to RESOLVED');
+  assert.strictEqual(historyItems.filter(i => i.status === 'ACTIVE').length, 1, 'Remaining member item in same batch SPF must remain ACTIVE');
+
+  // Switching to another SPF must clear the previous batch history
+  provider.clearOtherScopes(undefined, scopeFilterQ1190, 'OTHERLIB/QRPGLESRC');
+  assert.strictEqual(initialMap.size, 0, 'Switching IBM i SPF must clear previous batch history');
+
   console.log('    \x1b[32m✔ All reportProvider tests passed\x1b[0m');
 }
 

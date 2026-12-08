@@ -78,6 +78,7 @@ export class IntelliQA {
   private diagnosticsFilterByUri = new Map<string, FilterScope | undefined>();
   private lastUriByFilterKey = new Map<string, vscode.Uri>();
   private batchProjectFilter?: FilterScope;
+  private batchScopeId?: string;
   public lastActiveFilter?: FilterScope;
 
   constructor(diagnosticCollection: vscode.DiagnosticCollection, rules: Rule[] = DEFAULT_RULES) {
@@ -148,12 +149,21 @@ export class IntelliQA {
     }
   }
 
+  getBatchScopeId(): string | undefined {
+    return this.batchScopeId;
+  }
+
+  setBatchScope(scopeId?: string): void {
+    this.batchScopeId = scopeId ? scopeId.trim().toUpperCase() : undefined;
+  }
+
   resetAllFilters(): void {
     this.activeFilters.clear();
     this.diagnosticsFilterByUri.clear();
     this.lastUriByFilterKey.clear();
     this.lastAnalyzedMap.clear();
     this.batchProjectFilter = undefined;
+    this.batchScopeId = undefined;
     this.lastActiveFilter = undefined;
   }
 
