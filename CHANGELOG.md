@@ -8,6 +8,11 @@ Todas las novedades y cambios notables del proyecto **IntelliQA RPG Linter** ser
 
 ## [1.1.0] - 2026-12-05
 
+### Notas de Actualización (Upgrade Notes)
+- **Cambio de publisher (`moralescrDev` → `moralescr`)**: el identificador de la extensión cambia a `moralescr.intelliqa`. Es necesario **desinstalar la versión 1.0.0** antes de instalar la 1.1.0 para evitar diagnósticos duplicados.
+- **Reglas nuevas habilitadas por defecto**: `DEF-002` y `C-001` están activas por defecto, por lo que pueden aparecer nuevos hallazgos en fuentes existentes.
+- **Exclusiones previas sin efecto**: las entradas de `intelliQA.ignoreList`, los comentarios `// intelliqa-ignore*` y la configuración de `TAG-001` (`requireChangeTag`) ya no son reconocidos.
+
 ### Agregado (Added)
 - **Soporte para lenguaje C en IBM i (`C-001`)**:
   - Detección de 17 funciones C inseguras o propensas a *buffer overflow* y *format string* (`gets`, `scanf`, `fscanf`, `sscanf`, `vscanf`, `vfscanf`, `vsscanf`, `strcpy`, `strcat`, `wcscpy`, `wcscat`, `sprintf`, `vsprintf`, `printf`, `fprintf`, `vprintf`, `vfprintf`) en archivos `.c`, `.h` y `.sqlc`.
@@ -21,11 +26,15 @@ Todas las novedades y cambios notables del proyecto **IntelliQA RPG Linter** ser
 - **Reporte HTML interactivo**:
   - Año dinámico en el pie de página de copyright (`{{currentYear}}`) y actualización del pie de página con crédito de autoría (`Developed by Adrián Morales`).
   - Limpieza de los badges de estado (`Corregido`, `Revisado`, `Pendiente`) eliminando los íconos emoji (`✅`, `🔴`) para una presentación más sobria.
+- **Exportación a CSV alineada al filtro activo**:
+  - La exportación (`RPG: Exportar problemas a CSV`) respeta el filtro de proyecto/tarea activo (`Qxxxx` / `CLxx`), evitando mezclar hallazgos de otros archivos o proyectos.
+- **Interfaz de configuración de reglas**:
+  - Agregados los interruptores de las nuevas reglas `DEF-002` (subcampos de DS sin usar) y `C-001` (funciones inseguras en C) en `RPG: Configurar reglas de IntelliQA`.
 - **Documentación, empaquetado y metadatos del paquete**:
   - Actualización del `publisher` y URLs del repositorio a `moralescr` en `package.json` y `README.md`, y traducción de `README.md` al español.
   - Agregados metadatos de Marketplace (`bugs`, `galleryBanner`, categoría `Chat`) y validación automática (`typecheck` + `test`) en `vscode:prepublish`.
   - Exclusión de archivos de gramática sin usar (`syntaxes/**`, `language-configuration.json`) del paquete `.vsix` mediante `.vscodeignore`.
-  - Actualización de `README.md` y `docs/RULES_MANUAL.md` con el conteo de 28 reglas activas y la documentación del filtro de miembros con `@`.
+  - Actualización de `README.md` y `docs/RULES_MANUAL.md` con el conteo de 28 reglas activas (27 en 1.0.0: +`C-001`, +`DEF-002`, −`TAG-001`) y la documentación del filtro de miembros con `@`.
 - **Análisis de archivos de fuentes IBM i**:
   - Exclusión automática de miembros temporales o de respaldo cuyo nombre contenga el carácter `@` al ejecutar el análisis por lotes de un archivo físico de fuentes (*Source Physical File*), preservando la posibilidad de analizar y visualizar errores normalmente cuando un miembro con `@` es abierto de manera individual en el editor.
 - **Filtrado por proyecto y aislamiento de reporte**:
@@ -99,19 +108,17 @@ Herramientas en tiempo de diseño orientadas a la productividad, corrección gui
 
 ### Catálogo de Reglas Técnicas (Linter Rulebook)
 
-El motor cuenta con 28 reglas automatizadas que validan estándares de código RPG Full Free, CLLE y C para IBM i:
+El motor cuenta con 27 reglas automatizadas que validan estándares de código RPG Full Free y CLLE para IBM i:
 
 | Código | Descripción | Severidad por Defecto |
 | :--- | :--- | :--- |
 | `ARI-001` | Prevención de desbordamiento en operaciones aritméticas (`+`, `-`, `*`, `/`, `**`) | Warning |
 | `BIF-001` | Asignación de funciones integradas (`%found`, `%eof`, `%equal`) a variables/indicadores | Error |
 | `BLK-001` | Límite máximo de líneas por bloque de control de flujo | Warning |
-| `C-001` | Detección de funciones C inseguras o propensas a *buffer overflow* y *format string* | Warning |
 | `CPY-001` | Validación de librerías en directivas `/copy` e `/include` (`*LIBL`, `LIBFTP`, `CGIDEV2`) | Error |
 | `CPY-002` | Validación de avisos de copyright y formato de encabezado corporativo | Error |
 | `CTL-001` | Parámetros obligatorios en directivas `CTL-OPT` (`DFTACTGRP`, `ALWNULL`, etc.) | Error |
 | `DEF-001` | Detección de variables, constantes, prototipos o estructuras de datos sin usar | Information |
-| `DEF-002` | Detección de subcampos de estructuras de datos (`DCL-DS`) sin usar | Information |
 | `FIL-001` | Validación de operaciones y modos de uso (`USAGE`) contra la declaración de archivos | Warning |
 | `FIL-002` | Exigencia de `OPEN` y `CLOSE` explícitos en archivos declarados con `USROPN` | Warning |
 | `FMT-001` | Requerir directiva `**FREE` al inicio obligatorio del archivo | Warning |
@@ -129,5 +136,6 @@ El motor cuenta con 28 reglas automatizadas que validan estándares de código R
 | `SQL-004` | Evitar ejecución de SQL dinámico a partir de cadenas (`PREPARE` / `EXECUTE IMMEDIATE`) | Warning |
 | `SQL-005` | Requerir `EXEC SQL SET OPTION DATFMT = *ISO;` en programas SQLRPGLE con fechas | Warning |
 | `SUB-001` | Subrutinas declaradas que nunca son invocadas | Information |
+| `TAG-001` | Líneas modificadas en la sesión activa sin la etiqueta de cambio (`CLxx`) del proyecto activo | Warning |
 | `VAR-001` | Variables independientes sin inicialización explícita mediante `INZ` | Warning |
 | `VAR-002` | Prohibición de literales vacíos (`''` o `' '`); exigir `*BLANKS` o `CLEAR` | Information |
