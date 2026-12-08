@@ -2,7 +2,6 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { IntelliQA } from './intelliQA';
 import { RpgReportProvider } from './reportProvider';
-import { IntelliQACodeActionProvider } from './codeActions';
 import { registerChatParticipant } from './chatParticipant';
 import { showSettingsUI } from './settingsUI';
 import { runIBMiAnalysis } from './services/ibmiService';
@@ -22,7 +21,9 @@ let diagnosticCollection: vscode.DiagnosticCollection;
 let reportProvider: RpgReportProvider;
 
 export function activate(context: vscode.ExtensionContext) {
-  console.log('IntelliQA activado');
+  const outputChannel = vscode.window.createOutputChannel('IntelliQA', { log: true });
+  context.subscriptions.push(outputChannel);
+  outputChannel.info('IntelliQA activado');
 
   diagnosticCollection = vscode.languages.createDiagnosticCollection('intelliQA');
   context.subscriptions.push(diagnosticCollection);
@@ -369,36 +370,14 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand('intelliQA.analyzeIBMiSourceFile', async (node?: any) => {
       reportProvider.clearSessionHistory();
-      await runIBMiAnalysis(node, linter, diagnosticCollection);
-    })
-  );
-
-  // Command: Ignore rule temporarily in-memory (per session/editor)
-  context.subscriptions.push(
-    vscode.commands.registerCommand('intelliQA.ignoreRule', async (uri: vscode.Uri, ruleId: string) => {
-      const relPath = vscode.workspace.asRelativePath(uri);
-      if (!linter.hasSessionIgnore(relPath, ruleId)) {
-        linter.addSessionIgnore(relPath, ruleId);
-        vscode.window.showInformationMessage(`Ignorada regla ${ruleId} temporalmente para el archivo ${relPath} (se restablecerá al cerrar el archivo).`);
-
-        // Re-analyze document to update diagnostics
-        const doc = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri.toString());
-        if (doc) {
-          linter.analyze(doc);
-        }
+      try {
+        await runIBMiAnalysis(node, linter, diagnosticCollection);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        outputChannel.error(`Error durante el análisis por lotes en IBM i: ${msg}`);
+        vscode.window.showErrorMessage(`Error durante el análisis por lotes en IBM i: ${msg}`);
       }
     })
-  );
-
-  // Register Code Actions Provider for RPGLE and C files (supporting all schemes like file, member, etc.)
-  context.subscriptions.push(
-    vscode.languages.registerCodeActionsProvider(
-      [{ language: 'rpgle' }, { language: 'c' }],
-      new IntelliQACodeActionProvider(),
-      {
-        providedCodeActionKinds: IntelliQACodeActionProvider.providedCodeActionKinds
-      }
-    )
   );
 
   // Analyze already open RPG files after extension activation completes

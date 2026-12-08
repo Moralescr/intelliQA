@@ -516,13 +516,6 @@
       opacity: 0.4;
     }
 
-    .heart {
-      color: var(--error);
-      display: inline-block;
-      font-size: 0.95rem;
-      transition: transform 0.2s ease;
-    }
-
     .report-footer:hover .heart {
       transform: scale(1.15);
     }
@@ -717,14 +710,20 @@
 
   <footer class="report-footer">
     <p>
-      <span>© 2026 <strong>IntelliQA</strong>. All rights reserved.</span>
+      <span>© <span id="copyright-year">{{currentYear}}</span> <strong>IntelliQA</strong>. All rights reserved.</span>
       <span class="footer-dot">•</span>
-      <span>Made with <span class="heart">♥</span></span>
+      <span>Developed by <strong>Adrián Morales</strong></span>
     </p>
   </footer>
 
   <script nonce="{{nonce}}">
     const vscode = acquireVsCodeApi();
+
+    // Ensure copyright year is populated dynamically even if template was cached
+    const yearSpan = document.getElementById('copyright-year');
+    if (yearSpan) {
+      yearSpan.textContent = new Date().getFullYear().toString();
+    }
 
     // Setup navigation event listeners on rows (ignoring click on checkbox)
     document.querySelectorAll('.diag-row').forEach(row => {
@@ -762,10 +761,10 @@
           if (statusPill && !row.classList.contains('is-resolved')) {
             if (isChecked) {
               statusPill.className = 'status-pill pill-reviewed';
-              statusPill.textContent = '✅ Revisado';
+              statusPill.textContent = 'Revisado';
             } else {
               statusPill.className = 'status-pill pill-pending';
-              statusPill.textContent = '🔴 Pendiente';
+              statusPill.textContent = 'Pendiente';
             }
           }
         }
@@ -790,7 +789,7 @@
           const statusPill = row.querySelector('.status-pill');
           if (statusPill) {
             statusPill.className = 'status-pill pill-pending';
-            statusPill.textContent = '🔴 Pendiente';
+            statusPill.textContent = 'Pendiente';
           }
         });
         vscode.postMessage({ command: 'resetReviews' });

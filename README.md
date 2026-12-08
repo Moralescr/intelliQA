@@ -1,13 +1,13 @@
 # IntelliQA RPG Linter
 
-The **IntelliQA RPG Linter** VS Code extension empowers developers and QA teams to automate code standards review, modernize legacy patterns, and audit deliverables for **RPGLE (RPG Full Free)**, **CLLE**, and **C** on **IBM i**. Designed to integrate seamlessly with the [Code for IBM i](https://marketplace.visualstudio.com/items?itemName=halcyontechltd.code-for-ibmi) ecosystem, IntelliQA provides instant inline diagnostics, project-based change filtering (`Qxxxx`/`CLxx`), interactive webview reporting, and an integrated AI assistant to keep your IBM i codebase clean, compliant, and modern.
+La extensión de VS Code **IntelliQA RPG Linter** permite a desarrolladores y equipos de QA automatizar la revisión de estándares de código, modernizar patrones heredados y auditar entregables para **RPGLE (RPG Full Free)**, **CLLE** y **C** en **IBM i**. Diseñada para integrarse de forma fluida con el ecosistema de [Code for IBM i](https://marketplace.visualstudio.com/items?itemName=halcyontechltd.code-for-ibmi), IntelliQA ofrece diagnósticos en tiempo real en el editor, filtrado de cambios por proyecto (`Qxxxx`/`CLxx`), reportes interactivos en webview y un asistente de IA integrado para mantener tu base de código IBM i limpia, moderna y en cumplimiento con los estándares.
 
-* **Real-Time Linting:** Enforce 29 automated quality rules covering modern RPG Full Free syntax, SQL injection, arithmetic overflow, obsolete opcodes, unsafe C functions, and control flow limits.
-* **Project & Task Filtering:** Filter diagnostics to focus exclusively on lines modified by your active project (`Qxxxx` / `CLxx`), with header change log parsing and zero-normalization.
-* **Batch IBM i Audit:** Analyze all members of an IBM i Source Physical File (SPF) directly from the Code for IBM i Object Browser.
-* **Interactive Reports:** Track session findings with quality scores, issue lifecycle statuses (*Open*, *In Review*, *Fixed*), and direct click-to-code navigation.
-* **Export to CSV:** Export audit findings into a structured, Excel-compatible CSV (UTF-8 with BOM) with 14 pre-formatted columns for QA certification.
-* **AI Assistant (`@intelliQA`):** Built-in chat participant to explain violations (`/explicar`), modernize legacy code (`/refactorizar`), and answer RPGLE queries (`/assistant`).
-* **Configurable Severities:** Customize rule severity levels (`Error`, `Warning`, `Information`, `Hint`) and thresholds through an intuitive graphical settings UI.
+* **Análisis en Tiempo Real:** Aplica 28 reglas automatizadas de calidad que cubren sintaxis moderna RPG Full Free, inyección SQL, desbordamiento aritmético, códigos de operación obsoletos, funciones inseguras en C y límites de flujo de control.
+* **Filtrado por Proyecto y Tarea:** Filtra los diagnósticos para enfocarte exclusivamente en las líneas modificadas por tu proyecto activo (`Qxxxx` / `CLxx`), con lectura automática del historial de cambios en el encabezado y normalización de ceros.
+* **Auditoría por Lotes en IBM i:** Analiza todos los miembros de un archivo físico de fuentes (*Source Physical File* - SPF) directamente desde el Explorador de Objetos de Code for IBM i (ignorando automáticamente miembros temporales o de respaldo cuyo nombre contenga `@`, aunque siguen pudiendo analizarse de forma individual al abrirlos en el editor).
+* **Reportes Interactivos:** Da seguimiento a los hallazgos de la sesión con puntuación de calidad (*Quality Score*), estados del ciclo de vida (*Pendiente*, *Revisado*, *Corregido*) y navegación directa al código con un clic.
+* **Exportación a CSV:** Exporta los hallazgos de la auditoría a un archivo CSV estructurado y compatible con Excel (UTF-8 con BOM) con 14 columnas preformateadas para certificación de QA.
+* **Asistente de IA (`@intelliQA`):** Participante de chat integrado para explicar infracciones (`/explicar`), modernizar código heredado (`/refactorizar`) y responder consultas sobre RPGLE (`/assistant`).
+* **Severidades Configurables:** Personaliza los niveles de severidad de cada regla (`Error`, `Warning`, `Information`, `Hint`) y sus umbrales mediante una interfaz gráfica de configuración intuitiva.
 
-Check out the full rules manual and detailed documentation [here](docs/RULES_MANUAL.md)!
+¡Consulta el manual completo de reglas y la documentación detallada [aquí](https://github.com/Moralescr/intelliQA/blob/main/docs/RULES_MANUAL.md)!

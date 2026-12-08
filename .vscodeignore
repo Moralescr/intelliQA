@@ -15,4 +15,8 @@ package-lock.json
 .git/**
 .gitignore
 
+# Unused grammar files (syntax highlighting provided by IBM i Languages)
+syntaxes/**
+language-configuration.json
+
 

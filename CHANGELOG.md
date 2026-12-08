@@ -4,14 +4,30 @@ Todas las novedades y cambios notables del proyecto **IntelliQA RPG Linter** ser
 
 ## [Unreleased]
 
+---
+
+## [1.1.0] - 2026-12-05
+
 ### Agregado (Added)
 - **Soporte para lenguaje C en IBM i (`C-001`)**:
   - Detección de 17 funciones C inseguras o propensas a *buffer overflow* y *format string* (`gets`, `scanf`, `fscanf`, `sscanf`, `vscanf`, `vfscanf`, `vsscanf`, `strcpy`, `strcat`, `wcscpy`, `wcscat`, `sprintf`, `vsprintf`, `printf`, `fprintf`, `vprintf`, `vfprintf`) en archivos `.c`, `.h` y `.sqlc`.
   - Integración de `C-001` y `CPY-002` en análisis individual, exportación CSV, reporte webview y análisis por lotes de miembros IBM i.
 - **Regla de subcampos sin usar (`DEF-002`)**:
   - Detección de subcampos declarados en estructuras de datos (`DCL-DS`) internas que no se referencian en la lógica del programa, con salvaguardas para uso global de la estructura, `OVERLAY`, `*N` y arreglos de DS (`dsArr(i).subcampo`).
+- **Canal de salida dedicado (`Output → IntelliQA`)**:
+  - Reemplazo de `console.log` por un `LogOutputChannel` nativo de VS Code para registrar activación y errores de análisis por lotes en IBM i.
 
 ### Modificado y Mejorado (Changed & Improved)
+- **Reporte HTML interactivo**:
+  - Año dinámico en el pie de página de copyright (`{{currentYear}}`) y actualización del pie de página con crédito de autoría (`Developed by Adrián Morales`).
+  - Limpieza de los badges de estado (`Corregido`, `Revisado`, `Pendiente`) eliminando los íconos emoji (`✅`, `🔴`) para una presentación más sobria.
+- **Documentación, empaquetado y metadatos del paquete**:
+  - Actualización del `publisher` y URLs del repositorio a `moralescr` en `package.json` y `README.md`, y traducción de `README.md` al español.
+  - Agregados metadatos de Marketplace (`bugs`, `galleryBanner`, categoría `Chat`) y validación automática (`typecheck` + `test`) en `vscode:prepublish`.
+  - Exclusión de archivos de gramática sin usar (`syntaxes/**`, `language-configuration.json`) del paquete `.vsix` mediante `.vscodeignore`.
+  - Actualización de `README.md` y `docs/RULES_MANUAL.md` con el conteo de 28 reglas activas y la documentación del filtro de miembros con `@`.
+- **Análisis de archivos de fuentes IBM i**:
+  - Exclusión automática de miembros temporales o de respaldo cuyo nombre contenga el carácter `@` al ejecutar el análisis por lotes de un archivo físico de fuentes (*Source Physical File*), preservando la posibilidad de analizar y visualizar errores normalmente cuando un miembro con `@` es abierto de manera individual en el editor.
 - **Filtrado por proyecto y aislamiento de reporte**:
   - Aislamiento de diagnósticos y limpieza de filtros previos al ejecutar análisis individual explícito (`startFreshFileAnalysis`).
   - Emparejamiento exacto 1 a 1 de hallazgos en historial de sesión para evitar falsos estados de "Corregido" en el reporte.
@@ -23,12 +39,10 @@ Todas las novedades y cambios notables del proyecto **IntelliQA RPG Linter** ser
   - Alineada la severidad por defecto de `deprecatedOpcodes` a `Warning` en manual, configuración y fallback de motor.
 
 ### Eliminado (Removed)
-- **Eliminación de supresión por comentarios (`intelliqa-ignore`)**:
-  - Se removieron completamente las directivas `// intelliqa-ignore*` del código fuente; las acciones rápidas ahora registran supresiones temporales en sesión o exclusiones permanentes en `settings.json`.
+- **Eliminación completa de mecanismos de exclusión por archivo (`intelliqa-ignore`, `ignoreRule` e `ignoreList`)**:
+  - Se removieron completamente las directivas `// intelliqa-ignore*`, la supresión temporal en sesión (`intelliQA.ignoreRule`), la lista de exclusiones por archivo (`intelliQA.ignoreList`) y el proveedor de acciones rápidas (`codeActions.ts`). El control de reglas se gestiona exclusivamente desde la configuración global de la extensión (`RPG: Configurar reglas de IntelliQA`).
 - **Eliminación de regla `TAG-001` (`requireChangeTag`)**:
   - Se removió la regla `TAG-001`, su configuración en `package.json` y el rastreo de diferencias de sesión (`computeModifiedLines`, `originalDocumentLines`, `sessionModifiedLines`).
-- **Eliminación de soporte y referencias a C++**:
-  - Se removieron las extensiones y menciones a `.cpp`, `.hpp`, `.sqlcpp` y el evento de activación `onLanguage:cpp`, conservando soporte exclusivamente para C (`.c`, `.h`, `.sqlc`).
 
 ---
 

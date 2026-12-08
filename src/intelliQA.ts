@@ -70,7 +70,6 @@ export const DEFAULT_RULES: Rule[] = [
 
 export class IntelliQA {
   public isBatchAnalyzing: boolean = false;
-  private sessionIgnores = new Map<string, Set<string>>();
   private diagnosticCollection: vscode.DiagnosticCollection;
   private config!: vscode.WorkspaceConfiguration;
   private allRules: Rule[];
@@ -102,28 +101,6 @@ export class IntelliQA {
 
   private updateConfig() {
     this.config = vscode.workspace.getConfiguration('intelliQA');
-  }
-
-  // Session Ignores Encapsulation (H3)
-  addSessionIgnore(uriOrPath: vscode.Uri | string, ruleId: string): void {
-    const filename = typeof uriOrPath === 'string' ? uriOrPath : vscode.workspace.asRelativePath(uriOrPath);
-    let fileIgnores = this.sessionIgnores.get(filename);
-    if (!fileIgnores) {
-      fileIgnores = new Set<string>();
-      this.sessionIgnores.set(filename, fileIgnores);
-    }
-    fileIgnores.add(ruleId.toUpperCase());
-  }
-
-  hasSessionIgnore(uriOrPath: vscode.Uri | string, ruleId: string): boolean {
-    const filename = typeof uriOrPath === 'string' ? uriOrPath : vscode.workspace.asRelativePath(uriOrPath);
-    const fileIgnores = this.sessionIgnores.get(filename);
-    return fileIgnores ? fileIgnores.has(ruleId.toUpperCase()) : false;
-  }
-
-  clearSessionIgnores(uriOrPath: vscode.Uri | string): void {
-    const filename = typeof uriOrPath === 'string' ? uriOrPath : vscode.workspace.asRelativePath(uriOrPath);
-    this.sessionIgnores.delete(filename);
   }
 
   private getFilterKey(uri: vscode.Uri): string {
@@ -213,7 +190,6 @@ export class IntelliQA {
     if (!this.batchProjectFilter && this.activeFilters.size === 0) {
       this.lastActiveFilter = undefined;
     }
-    this.clearSessionIgnores(uri);
   }
 
   analyze(document: vscode.TextDocument, force: boolean = false, filter?: FilterScope): LintResult[] {
@@ -287,26 +263,6 @@ export class IntelliQA {
       });
     }
 
-    // Load configured and temporary session ignores
-    const fileIgnoredRules = new Set<string>();
-
-    // Load ignores from configuration settings
-    const ignoreList = this.config.get<Record<string, string[]>>('ignoreList', {});
-    const fileIgnores = ignoreList[filename] || [];
-    for (const item of fileIgnores) {
-      if (!item.includes(':')) {
-        fileIgnoredRules.add(item.toUpperCase());
-      }
-    }
-
-    // Load ignores from temporary session ignores
-    const tempIgnores = this.sessionIgnores.get(filename) || new Set<string>();
-    for (const item of tempIgnores) {
-      if (!item.includes(':')) {
-        fileIgnoredRules.add(item.toUpperCase());
-      }
-    }
-
     // Parse statements once and share across all document rules
     const cachedStatements = parseStatements(linesMetadata);
 
@@ -363,14 +319,10 @@ export class IntelliQA {
       }
     }
 
-    // Filter results using ignore maps and project filter
+    // Filter results using project filter
     const filteredResults = results.filter(result => {
       const ruleName = result.rule.toUpperCase();
       const line = result.line;
-
-      if (fileIgnoredRules.has('*') || fileIgnoredRules.has(ruleName)) {
-        return false;
-      }
 
       if (activeFilter && activeFilter.type !== 'ALL') {
         if (fileScopeRules.has(ruleName)) {

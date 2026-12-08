@@ -869,7 +869,7 @@ Este manual describe en detalle las **28 reglas** implementadas en la extensión
 ### 1. Análisis de Archivos Físicos de Fuente Remotos (IBM i)
 Desde el explorador de objetos de la extensión **Code for IBM i**, es posible dar clic derecho sobre cualquier archivo físico de fuentes (ejemplo: `QRPGLESRC` o `QTEST`) y seleccionar **`RPG: Analizar miembros del archivo fuente`**.
 * Presenta un menú inicial para elegir si se desea analizar el archivo completo o **filtrar por un proyecto/tarea específico (`Qxxxx` / `CLxx`)**.
-* Examina todos los miembros remotos soportados (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`, `.c`, `.h`, `.sqlc`) en lotes paralelos.
+* Examina todos los miembros remotos soportados (`.rpgle`, `.sqlrpgle`, `.clle`, `.pf`, `.lf`, `.prtf`, `.dspf`, `.txt`, `.c`, `.h`, `.sqlc`) en lotes paralelos, excluyendo automáticamente los miembros temporales o de respaldo cuyo nombre contenga `@` (aunque estos siguen analizándose normalmente si se abren de forma individual en el editor).
 * Consolida todos los hallazgos en el panel de Problemas de VS Code y emite un resumen interactivo al finalizar.
 
 ### 2. Exportación a CSV (`.csv`)
@@ -920,39 +920,9 @@ Ejecutando **`RPG: Analizar por Proyecto / Tarea (Qxxxx / CLxx)`** o haciendo cl
 * **Reglas globales de archivo (`fileScope: true`):** Las reglas de alcance general (`CTL-001`, `FMT-001`, `CPY-002` y `SQL-005`) se conservan siempre visibles y se reportan independientemente del filtro activo, para asegurar que el archivo cumpla con los estándares obligatorios de compilación, copyright y directivas de formato.
 * **Aislamiento de análisis y cambio de contexto:** Al analizar un archivo con filtro de proyecto o al abrir un fuente de otro proyecto y solicitar su análisis, IntelliQA limpia de inmediato los diagnósticos anteriores (`startFreshFileAnalysis()`), asegurando que no se arrastren problemas del archivo o proyecto anterior y enfocándose al 100% en el fuente actual.
 * **Trazabilidad 1-a-1 en Historial de Sesión:** El reporte interactivo y la exportación a CSV realizan el seguimiento de incidencias mediante emparejamiento exacto por archivo, línea y columna. Esto previene que variaciones en mensajes dinámicos marquen falsos estados de "Corregido" y evita colapsar múltiples infracciones de una misma regla en una sola línea.
-* **Diagnósticos Directos (Modo Plano):** Todos los problemas se reportan directamente línea por línea en el panel de Problemas de VS Code, facilitando la navegación inmediata y las acciones de corrección rápida (QuickFix).
+* **Diagnósticos Directos (Modo Plano):** Todos los problemas se reportan directamente línea por línea en el panel de Problemas de VS Code, facilitando la navegación inmediata al código afectado.
 * **Persistencia:** El filtro se mantiene activo durante la edición del archivo y se limpia al cerrarlo.
 * **Reporte HTML:** Si se genera el reporte interactivo con un filtro activo, incluye un **banner destacado** con el nombre y código del proyecto filtrado.
-
----
-
-## Mecanismos de Exclusión e Ignorado de Reglas
-
-Para situaciones donde una regla no deba aplicar a un archivo o contexto específico, IntelliQA provee mecanismos limpios y controlados que no contaminan el código fuente.
-
-### 1. Eliminación de Directivas en Código Fuente (Comentarios Ignorados)
-Se ha **eliminado completamente** del motor de análisis el soporte de directivas de exclusión mediante comentarios en el código fuente:
-* `// intelliqa-ignore`
-* `// intelliqa-ignore-line`
-* `// intelliqa-ignore-next-line`
-* `// intelliqa-ignore-file`
-
-**Justificación:** Esta eliminación garantiza la limpieza y estandarización del código fuente en los repositorios corporativos de IBM i y Git, evitando comentarios propietarios o marcas no estándar en programas de producción compartidos.
-
-### 2. Mecanismos Oficiales Vigentes
-
-#### A. Acción Rápida de Corrección (QuickFix en Sesión)
-Al situar el cursor sobre cualquier advertencia o error en el editor y presionar `Ctrl+.` (o clic en el ícono de la bombilla de corrección), se ofrece la opción **`Ignorar regla [REGLA] temporalmente para este archivo`**.
-* Esta acción silencia la regla exclusivamente durante la sesión de trabajo activa en memoria.
-* **No modifica ni altera el código fuente**, manteniendo el archivo completamente limpio.
-
-#### B. Configuración Permanente por Archivo (`settings.json`)
-Es posible definir exclusiones persistentes y controladas por archivo a través del archivo de configuración de VS Code (`.vscode/settings.json` o configuración de usuario):
-```json
-"intelliQA.ignoreList": {
-  "src/AM2600.rpgle": ["DEF-001", "OPC-001"]
-}
-```
 
 ---
 

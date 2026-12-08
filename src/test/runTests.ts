@@ -3742,19 +3742,6 @@ function testHelpersAndEncapsulation() {
   assert.strictEqual(isRpgFile(''), false, 'empty should be false');
   assert.strictEqual(isRpgFile(undefined), false, 'undefined should be false');
 
-  // Test Session Ignores encapsulation in IntelliQA
-  const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
-  const linter = new IntelliQA(mockCollection);
-
-  assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'DEF-001'), false);
-  linter.addSessionIgnore('my_program.rpgle', 'DEF-001');
-  assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'DEF-001'), true);
-  assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'def-001'), true, 'Case insensitive check');
-  assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'VAR-001'), false);
-
-  linter.clearSessionIgnores('my_program.rpgle');
-  assert.strictEqual(linter.hasSessionIgnore('my_program.rpgle', 'DEF-001'), false);
-
   console.log('    \x1b[32m✔ All helpers and encapsulation tests passed\x1b[0m');
 }
 
@@ -3828,6 +3815,8 @@ async function testReportProvider() {
   assert.ok(htmlWithItems.includes('class="rule-cell"'), 'Report must include rule-cell class for responsive layout');
   assert.ok(htmlWithItems.includes('class="loc-cell"'), 'Report must include loc-cell class for responsive layout');
   assert.ok(htmlWithItems.includes('class="msg-cell"'), 'Report must include msg-cell class for responsive layout');
+  assert.ok(!htmlWithItems.includes('{{currentYear}}'), 'Report must replace {{currentYear}} with actual year');
+  assert.ok(htmlWithItems.includes(`© <span id="copyright-year">${new Date().getFullYear()}</span>`), 'Report must render current year in copyright');
 
   // Verify showReport 1-to-1 matching:
   // 1) Multiple occurrences of the same rule with identical message on different lines are NOT collapsed
@@ -3994,7 +3983,7 @@ function testFunctionalFixes() {
   console.log('  Running functional bugfix & edge-case tests...');
   const config = createMockConfig();
 
-  // 1. intelliqa-ignore comment directives removed (must NOT suppress diagnostics); sessionIgnores still works
+  // 1. intelliqa-ignore comment directives removed (must NOT suppress diagnostics)
   {
     const mockCollection = { set: () => { }, delete: () => { }, get: () => [] } as any;
     const linter = new IntelliQA(mockCollection);
@@ -4012,10 +4001,6 @@ function testFunctionalFixes() {
     const results = linter.analyzeTextContent(uri, code);
     const indErrors = results.filter(r => r.rule === 'IND-002');
     assert.strictEqual(indErrors.length, 2, 'Comment directives intelliqa-ignore* must no longer suppress IND-002');
-
-    linter.addSessionIgnore(uri, 'IND-002');
-    const suppressedResults = linter.analyzeTextContent(uri, code);
-    assert.strictEqual(suppressedResults.filter(r => r.rule === 'IND-002').length, 0, 'Session ignores must still suppress IND-002');
   }
 
   // 2. B12: parseStatements respects '//', '/*', and ';' inside RPG string literals

@@ -2,14 +2,21 @@
   "name": "intelliqa",
   "displayName": "IntelliQA RPG Linter",
   "description": "Revisión de estándares de código RPG Full Free, CLLE y C para IBM i",
-  "version": "1.0.0",
-  "publisher": "moralescrDev",
+  "version": "1.1.0",
+  "publisher": "moralescr",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/moralescrDev/intelliQA"
+    "url": "https://github.com/moralescr/intelliQA"
   },
-  "homepage": "https://github.com/moralescrDev/intelliQA#readme",
+  "homepage": "https://github.com/moralescr/intelliQA#readme",
+  "bugs": {
+    "url": "https://github.com/moralescr/intelliQA/issues"
+  },
+  "galleryBanner": {
+    "color": "#1e1e1e",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -23,7 +30,8 @@
   ],
   "categories": [
     "Linters",
-    "Programming Languages"
+    "Programming Languages",
+    "Chat"
   ],
   "keywords": [
     "RPG",
@@ -616,18 +624,14 @@
           "minimum": 1,
           "maximum": 20,
           "description": "Máximo de cláusulas JOIN permitidas por sentencia SQL (aplica solo a .sqlrpgle). Valor por defecto: 3."
-        },
-        "intelliQA.ignoreList": {
-          "type": "object",
-          "default": {},
-          "description": "Lista de reglas y parámetros ignorados por archivo/programa."
         }
       }
     },
     "diagnosticCollection": "intelliQA"
   },
   "scripts": {
-    "vscode:prepublish": "npm run esbuild-base -- --minify",
+    "vscode:prepublish": "npm run typecheck && npm test && npm run esbuild-base -- --minify",
+    "typecheck": "tsc -p ./ --noEmit",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "esbuild-base": "esbuild src/extension.ts --bundle --outdir=out --external:vscode --format=cjs --platform=node",

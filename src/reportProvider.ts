@@ -444,11 +444,11 @@ export class RpgReportProvider {
 
       let statusBadge = '';
       if (isResolved) {
-        statusBadge = '<span class="status-pill pill-resolved">✅ Corregido</span>';
+        statusBadge = '<span class="status-pill pill-resolved">Corregido</span>';
       } else if (isReviewed) {
-        statusBadge = '<span class="status-pill pill-reviewed">✅ Revisado</span>';
+        statusBadge = '<span class="status-pill pill-reviewed">Revisado</span>';
       } else {
-        statusBadge = '<span class="status-pill pill-pending">🔴 Pendiente</span>';
+        statusBadge = '<span class="status-pill pill-pending">Pendiente</span>';
       }
 
       const icon = d.severity === vscode.DiagnosticSeverity.Error ? '🔴' :
@@ -547,6 +547,7 @@ export class RpgReportProvider {
       .replace(/\{\{errorsCount\}\}/g, errors.length.toString())
       .replace(/\{\{warningsCount\}\}/g, warnings.length.toString())
       .replace(/\{\{infosCount\}\}/g, infos.length.toString())
+      .replace(/\{\{currentYear\}\}/g, new Date().getFullYear().toString())
       .replace(/\{\{rulesSummary\}\}/g, rulesSummary || '<span style="color: var(--text-dim)">Sin violaciones detectadas</span>')
       .replace(/\{\{problemsDetail\}\}/g, problemsDetail);
 
